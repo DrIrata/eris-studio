@@ -234,8 +234,9 @@ kbd { font: 11px var(--mono); background: var(--bg2); border: 1px solid var(--li
 .emuoverlay div { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: var(--akzent); color: #1b1404; font-size: 26px; padding-left: 4px; }
 .emuoverlay:hover div { background: #f2b456; }
 .emustatus { font: 11px var(--mono); color: var(--text2); padding: 3px 10px; background: var(--bg2); border-top: 1px solid var(--linie); border-bottom: 1px solid var(--linie); white-space: nowrap; overflow: hidden; }
-.emudbg { display: grid; grid-template-rows: 28px 1fr; min-height: 0; }
-.emutabs { display: flex; padding-left: 4px; border-bottom: 1px solid var(--linie); }
+.emudbg { display: grid; grid-template-rows: auto 1fr; min-height: 0; }
+.emutabs { display: flex; flex-wrap: wrap; min-height: 28px; padding-left: 4px; border-bottom: 1px solid var(--linie); }
+.emutabs .utab { height: 28px; flex: none; white-space: nowrap; }
 .emudbginhalt { overflow: auto; min-height: 0; font: 12px/1.5 var(--mono); padding: 4px 0; }
 .emureg { padding: 4px 10px 6px; color: var(--text2); border-bottom: 1px solid var(--linie); }
 .emureg b { color: var(--akzent2); font-weight: normal; margin-left: 6px; }
@@ -988,6 +989,20 @@ html.eclipse .paneltitel .vtitel, html.eclipse .paneltitel .ptext { font-family:
 .emumenue { position: fixed; z-index: 2000; display: flex; flex-direction: column; background: var(--bg2, #2a2b2f); border: 1px solid var(--rand, #444); border-radius: 8px; padding: 4px; box-shadow: 0 6px 24px rgba(0,0,0,.35); }
 .emumenue button { background: none; border: 0; color: var(--text, #ddd); text-align: left; padding: 7px 12px; border-radius: 5px; font: 13px var(--ui); cursor: pointer; white-space: nowrap; }
 .emumenue button:hover { background: var(--akzent, #4f8fe0); color: #fff; }
+/* Joystick-Tasten selbst belegen */
+.joytastenraster{display:grid;grid-template-columns:auto 1fr 1fr;gap:6px 10px;align-items:center;margin:10px 0 14px}
+.joytastenraster b{text-align:center;font-size:12px;opacity:.75}
+.joytaste{min-width:120px;font-family:ui-monospace,Menlo,monospace}
+.joytaste.wartet{border-color:#ff8c3c;box-shadow:0 0 0 2px rgba(255,140,60,.35);animation:joyBlink 1s ease-in-out infinite}
+@keyframes joyBlink{50%{opacity:.6}}
+#status .sttakte { color: var(--akzent, #ff9b4a); cursor: help; }
+.emulade { position: absolute; top: 8px; right: 8px; padding: 4px 10px 6px; border-radius: 8px; background: rgba(10,12,18,.82); color: #ffcf9e; font: 11px var(--mono, monospace); pointer-events: none; border: 1px solid rgba(255,140,60,.45); }
+.emulade i { display: block; height: 2px; margin-top: 3px; background: #ff8c3c; border-radius: 2px; }
+.projektarten { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 12px; }
+.projektart { display: grid; grid-template-columns: auto 1fr; gap: 0 8px; align-items: center; padding: 7px 10px; border: 1px solid var(--linie); border-radius: 8px; cursor: pointer; }
+.projektart input { grid-row: span 2; }
+.projektart span { font-size: 11px; color: var(--text2); }
+.projektart.an { border-color: var(--akzent); background: rgba(232,163,61,.08); }
 </style>
 </head>
 <body>
@@ -1081,6 +1096,7 @@ html.eclipse .paneltitel .vtitel, html.eclipse .paneltitel .ptext { font-family:
     <span id="stBau">Bereit</span>
     <span id="stHaupt"></span>
     <span class="luecke"></span>
+    <span id="stTakte" class="sttakte"></span>
     <span id="stPos"></span>
     <span id="stDatei"></span>
     <span title="Eigener Editor – ohne fremde Bibliotheken">Editor: ErisEdit 1.0</span>
@@ -1982,13 +1998,34 @@ const OPS = {
  sta:{zp:0x85,zpx:0x95,abs:0x8D,absx:0x9D,absy:0x99,indx:0x81,indy:0x91},
  stx:{zp:0x86,zpy:0x96,abs:0x8E}, sty:{zp:0x84,zpx:0x94,abs:0x8C},
 };
+// undokumentierte („illegale“) Befehle – Namen wie in MADS (ASO RLN LSE RRD SAX LAX DCP ISB ANC ALR ARR
+// ANE ANX SBX LAS SHA SHS SHX SHY NPO CIM) und die üblichen anderen Schreibweisen
+const UNDOK_OPS = {
+ slo:{zp:0x07,zpx:0x17,abs:0x0F,absx:0x1F,absy:0x1B,indx:0x03,indy:0x13},
+ rla:{zp:0x27,zpx:0x37,abs:0x2F,absx:0x3F,absy:0x3B,indx:0x23,indy:0x33},
+ sre:{zp:0x47,zpx:0x57,abs:0x4F,absx:0x5F,absy:0x5B,indx:0x43,indy:0x53},
+ rra:{zp:0x67,zpx:0x77,abs:0x6F,absx:0x7F,absy:0x7B,indx:0x63,indy:0x73},
+ sax:{zp:0x87,zpy:0x97,abs:0x8F,indx:0x83},
+ lax:{imm:0xAB,zp:0xA7,zpy:0xB7,abs:0xAF,absy:0xBF,indx:0xA3,indy:0xB3},
+ dcp:{zp:0xC7,zpx:0xD7,abs:0xCF,absx:0xDF,absy:0xDB,indx:0xC3,indy:0xD3},
+ isc:{zp:0xE7,zpx:0xF7,abs:0xEF,absx:0xFF,absy:0xFB,indx:0xE3,indy:0xF3},
+ anc:{imm:0x0B}, alr:{imm:0x4B}, arr:{imm:0x6B}, ane:{imm:0x8B}, lxa:{imm:0xAB}, sbx:{imm:0xCB}, usbc:{imm:0xEB},
+ las:{absy:0xBB}, sha:{absy:0x9F,indy:0x93}, shs:{absy:0x9B}, shy:{absx:0x9C}, shx:{absy:0x9E},
+};
+const UNDOK_NAMEN = { aso:'slo', rln:'rla', lse:'sre', rrd:'rra', isb:'isc', dcm:'dcp', anx:'lxa', oal:'lxa', xaa:'ane', asr:'alr',
+  lar:'las', lae:'las', ahx:'sha', axa:'sha', tas:'shs', sxa:'shx', sya:'shy', say:'shy', usb:'usbc' };
+for (const k in UNDOK_NAMEN) UNDOK_OPS[k] = UNDOK_OPS[UNDOK_NAMEN[k]];
+const NOP_OPS = {imm:0x80,zp:0x04,zpx:0x14,abs:0x0C,absx:0x1C};   // nop mit Operand (MADS: NPO), auch dop/skb/top/skw
+const UNDOK_IMPL = {jam:0x02,kil:0x02,cim:0x02,hlt:0x02};
+Object.assign(OPS, UNDOK_OPS); OPS['nop.'] = NOP_OPS;
 const IMPL = {brk:0x00,clc:0x18,cld:0xD8,cli:0x58,clv:0xB8,dex:0xCA,dey:0x88,inx:0xE8,iny:0xC8,
   nop:0xEA,pha:0x48,php:0x08,pla:0x68,plp:0x28,rti:0x40,rts:0x60,sec:0x38,sed:0xF8,
   sei:0x78,tax:0xAA,tay:0xA8,tsx:0xBA,txa:0x8A,txs:0x9A,tya:0x98};
 const BR = {bcc:0x90,bcs:0xB0,beq:0xF0,bmi:0x30,bne:0xD0,bpl:0x10,bvc:0x50,bvs:0x70};
 const JLANG = {jeq:'beq',jne:'bne',jcc:'bcc',jcs:'bcs',jmi:'bmi',jpl:'bpl',jvc:'bvc',jvs:'bvs'};
 const GEGEN = {beq:'bne',bne:'beq',bcc:'bcs',bcs:'bcc',bmi:'bpl',bpl:'bmi',bvc:'bvs',bvs:'bvc'};
-const MNEMONICS = new Set([...Object.keys(OPS),...Object.keys(IMPL),...Object.keys(BR),
+Object.assign(IMPL, UNDOK_IMPL);
+const MNEMONICS = new Set([...Object.keys(OPS),...Object.keys(IMPL),'npo','dop','skb','top','skw',...Object.keys(BR),
   ...Object.keys(JLANG),'mva','mvx','mvy','mwa','mwx','mwy','inw','dew','add','sub','phr','plr','adw','sbw','adb','sbb',
   'req','rne','rcc','rcs','rmi','rpl','rvc','rvs','seq','sne','scc','scs','smi','spl','svc','svs']);
 
@@ -3254,6 +3291,7 @@ class Assembler {
     const ms = mn.match(/^([a-z]{3})\.([zbwa])$/);
     if (ms) { mn = ms[1]; zwang = 'zb'.includes(ms[2]) ? 'zp' : 'abs'; }
 
+    if (mn === 'npo' || mn === 'dop' || mn === 'skb' || mn === 'top' || mn === 'skw' || (mn === 'nop' && a && a.trim())) { mn = 'nop.'; }
     if (mn in IMPL) { this.emit([IMPL[mn]]); return; }
     if (mn === 'phr' || mn === 'plr') { /* unten */ }
     if (mn in BR) {
@@ -3662,13 +3700,15 @@ const ZYK = [
  2,6,2,8,3,3,5,5,2,2,2,2,4,4,6,6, 2,5,2,8,4,4,6,6,2,4,2,7,4,4,7,7];
 
 // Adressierungsart je Opcode (für Disassembler): 0 impl,1 imm,2 zp,3 zpx,4 zpy,5 abs,6 absx,7 absy,8 indx,9 indy,10 ind,11 rel,12 akku
-const ZUSTAND_OHNE = new Set(['modul', 'ed', 'haltepunkte', 'spur', 'beiHalt', 'nachStart', 'tonLesen', 'tonSchreib', 'wachen', 'wachTreffer', 'bedingungen', 'verlaufPuf', 'lastZeile', 'lastBild', 'intStapel', 'vb', 'vbW', 'vbWA', 'vbWB', 'vbWBA', 'profil', 'profilN', 'profilBilder', 'profilI', 'profilIN', 'profilRuf', 'profilCnt', 'wachLog', 'bildLog', 'bildLogN', 'bildLogLetzt', 'basicHandler', 'stopAdressen']);
+const ZUSTAND_OHNE = new Set(['sioLetzt', 'modul', 'ed', 'haltepunkte', 'spur', 'beiHalt', 'nachStart', 'tonLesen', 'tonSchreib', 'wachen', 'wachTreffer', 'bedingungen', 'verlaufPuf', 'lastZeile', 'lastBild', 'intStapel', 'vb', 'vbW', 'vbWA', 'vbWB', 'vbWBA', 'profil', 'profilN', 'profilBilder', 'profilI', 'profilIN', 'profilRuf', 'profilCnt', 'wachLog', 'bildLog', 'bildLogN', 'bildLogLetzt', 'basicHandler', 'stopAdressen']);
 // beim Zurückspulen (Schnappschüsse im Speicher) zusätzlich nicht kopieren
 const SCHNAPP_OHNE = new Set([...ZUSTAND_OHNE, 'bildIdx', 'tonPuffer', 'tonPufferR', 'rom', 'laufwerke', 'basicRom', 'gtiaLog', 'gtiaStart']);
 SCHNAPP_OHNE.delete('intStapel'); SCHNAPP_OHNE.delete('ed');
 const FP_EINSPRUNG = new Set([0xD800, 0xD8E6, 0xD9AA, 0xD9D2, 0xDA44, 0xDA46, 0xDA48, 0xDA51, 0xDA60, 0xDA66, 0xDADB, 0xDB28, 0xDBA1, 0xDBAF, 0xDC00, 0xDD40, 0xDD89, 0xDD8D, 0xDD98, 0xDD9C, 0xDDA7, 0xDDAB, 0xDDB6, 0xDDC0, 0xDDCC, 0xDE95, 0xDECD, 0xDED1]);
 const MODUS = new Uint8Array(256);
 const NAME = new Array(256).fill('???');
+const UNDOK = new Array(256).fill(null);      // Name des undokumentierten Befehls (NAME bleibt '???')
+const SEITE_PLUS = new Uint8Array(256);
 (function () {
   const d = {
     adc:[0x69,1,0x65,2,0x75,3,0x6D,5,0x7D,6,0x79,7,0x61,8,0x71,9], and:[0x29,1,0x25,2,0x35,3,0x2D,5,0x3D,6,0x39,7,0x21,8,0x31,9],
@@ -3687,7 +3727,25 @@ const NAME = new Array(256).fill('???');
     sei:[0x78,0], tax:[0xAA,0], tay:[0xA8,0], tsx:[0xBA,0], txa:[0x8A,0], txs:[0x9A,0], tya:[0x98,0],
   };
   for (const n in d) for (let i = 0; i < d[n].length; i += 2) { NAME[d[n][i]] = n; MODUS[d[n][i]] = d[n][i + 1]; }
+  // undokumentierte („illegale“) Befehle: Namen wie in MADS, Adressierungsart für die Ausführung
+  const u = {
+    slo:[0x07,2,0x17,3,0x0F,5,0x1F,6,0x1B,7,0x03,8,0x13,9], rla:[0x27,2,0x37,3,0x2F,5,0x3F,6,0x3B,7,0x23,8,0x33,9],
+    sre:[0x47,2,0x57,3,0x4F,5,0x5F,6,0x5B,7,0x43,8,0x53,9], rra:[0x67,2,0x77,3,0x6F,5,0x7F,6,0x7B,7,0x63,8,0x73,9],
+    sax:[0x87,2,0x97,4,0x8F,5,0x83,8], lax:[0xA7,2,0xB7,4,0xAF,5,0xBF,7,0xA3,8,0xB3,9],
+    dcp:[0xC7,2,0xD7,3,0xCF,5,0xDF,6,0xDB,7,0xC3,8,0xD3,9], isc:[0xE7,2,0xF7,3,0xEF,5,0xFF,6,0xFB,7,0xE3,8,0xF3,9],
+    anc:[0x0B,1,0x2B,1], alr:[0x4B,1], arr:[0x6B,1], ane:[0x8B,1], lxa:[0xAB,1], sbx:[0xCB,1], usbc:[0xEB,1],
+    las:[0xBB,7], sha:[0x9F,7,0x93,9], shs:[0x9B,7], shy:[0x9C,6], shx:[0x9E,7],
+    nop:[0x80,1,0x82,1,0x89,1,0xC2,1,0xE2,1,0x04,2,0x44,2,0x64,2,0x14,3,0x34,3,0x54,3,0x74,3,0xD4,3,0xF4,3,0x0C,5,0x1C,6,0x3C,6,0x5C,6,0x7C,6,0xDC,6,0xFC,6,0x1A,0,0x3A,0,0x5A,0,0x7A,0,0xDA,0,0xFA,0],
+    jam:[0x02,0,0x12,0,0x22,0,0x32,0,0x42,0,0x52,0,0x62,0,0x72,0,0x92,0,0xB2,0,0xD2,0,0xF2,0],
+  };
+  for (const n in u) for (let i = 0; i < u[n].length; i += 2) { UNDOK[u[n][i]] = n; MODUS[u[n][i]] = u[n][i + 1]; }
+  // +1 Takt beim Überschreiten einer Seitengrenze: nur lesende Befehle (abs,x / abs,y / (zp),y)
+  for (const o of [0x1D,0x3D,0x5D,0x7D,0xBC,0xBD,0xDD,0xFD, 0x19,0x39,0x59,0x79,0xB9,0xBE,0xD9,0xF9, 0x11,0x31,0x51,0x71,0xB1,0xD1,0xF1,
+    0xBF,0xB3,0xBB,0x1C,0x3C,0x5C,0x7C,0xDC,0xFC]) SEITE_PLUS[o] = 1;
 })();
+// Stabilität der undokumentierten Befehle: s = stabil, u = instabil (je nach Chip/Temperatur), j = hält die CPU an
+const UNDOK_ART = { slo: 's', rla: 's', sre: 's', rra: 's', sax: 's', lax: 's', dcp: 's', isc: 's', anc: 's', alr: 's', arr: 's', sbx: 's', usbc: 's', las: 's', nop: 's',
+  ane: 'u', lxa: 'u', sha: 'u', shs: 'u', shy: 'u', shx: 'u', jam: 'j' };
 const LAENGE = [1, 2, 2, 2, 2, 3, 3, 3, 2, 2, 3, 2, 1];
 
 // ------------------------------------------------------------------ ANTIC-Modi
@@ -4522,10 +4580,10 @@ class Atari {
       case 3: adr = (this.lies(pc + 1) + this.x) & 0xFF; this.pc = (pc + 2) & 0xFFFF; break;
       case 4: adr = (this.lies(pc + 1) + this.y) & 0xFF; this.pc = (pc + 2) & 0xFFFF; break;
       case 5: adr = this.lies16(pc + 1); this.pc = (pc + 3) & 0xFFFF; break;
-      case 6: { const b = this.lies16(pc + 1); adr = (b + this.x) & 0xFFFF; if ((b & 0xFF00) !== (adr & 0xFF00) && (op & 0x0F) !== 0x0E && op !== 0x9D) z++; this.pc = (pc + 3) & 0xFFFF; break; }
-      case 7: { const b = this.lies16(pc + 1); adr = (b + this.y) & 0xFFFF; if ((b & 0xFF00) !== (adr & 0xFF00) && op !== 0x99) z++; this.pc = (pc + 3) & 0xFFFF; break; }
+      case 6: { const b = this.lies16(pc + 1); adr = (b + this.x) & 0xFFFF; if ((b & 0xFF00) !== (adr & 0xFF00) && SEITE_PLUS[op]) z++; this.pc = (pc + 3) & 0xFFFF; break; }
+      case 7: { const b = this.lies16(pc + 1); adr = (b + this.y) & 0xFFFF; if ((b & 0xFF00) !== (adr & 0xFF00) && SEITE_PLUS[op]) z++; this.pc = (pc + 3) & 0xFFFF; break; }
       case 8: { const zp = (this.lies(pc + 1) + this.x) & 0xFF; adr = this.ram[zp] | (this.ram[(zp + 1) & 0xFF] << 8); this.pc = (pc + 2) & 0xFFFF; break; }
-      case 9: { const zp = this.lies(pc + 1); const b = this.ram[zp] | (this.ram[(zp + 1) & 0xFF] << 8); adr = (b + this.y) & 0xFFFF; if ((b & 0xFF00) !== (adr & 0xFF00) && op !== 0x91) z++; this.pc = (pc + 2) & 0xFFFF; break; }
+      case 9: { const zp = this.lies(pc + 1); const b = this.ram[zp] | (this.ram[(zp + 1) & 0xFF] << 8); adr = (b + this.y) & 0xFFFF; if ((b & 0xFF00) !== (adr & 0xFF00) && SEITE_PLUS[op]) z++; this.pc = (pc + 2) & 0xFFFF; break; }
       case 10: { const b = this.lies16(pc + 1); adr = this.lies(b) | (this.lies((b & 0xFF00) | ((b + 1) & 0xFF)) << 8); this.pc = (pc + 3) & 0xFFFF; break; }
       case 11: { const o = this.lies(pc + 1); adr = (pc + 2 + (o < 128 ? o : o - 256)) & 0xFFFF; this.pc = (pc + 2) & 0xFFFF; break; }
       default: this.pc = (pc + 1) & 0xFFFF;
@@ -4592,7 +4650,7 @@ class Atari {
       case 0x90: verzweige(!this.fc); break; case 0xB0: verzweige(this.fc); break;
       case 0xD0: verzweige(!this.fz); break; case 0xF0: verzweige(this.fz); break;
       case 0xEA: break;
-      default: this.illegal(op, adr); break;
+        default: this.illegal(op, adr, z); break;
     }
     return z;
   }
@@ -4607,14 +4665,33 @@ class Atari {
     }
     this.schreib(adr, v);
   }
-  illegal(op, adr) {
-    // einige häufige undokumentierte Befehle, Rest als NOP
-    switch (op) {
-      case 0xA7: case 0xB7: case 0xAF: case 0xBF: case 0xA3: case 0xB3: this.a = this.x = this.lies(adr); this.setzeNZ(this.a); break; // LAX
-      case 0x87: case 0x97: case 0x8F: case 0x83: this.schreib(adr, this.a & this.x); break;          // SAX
-      case 0x02: case 0x12: case 0x22: case 0x32: case 0x42: case 0x52: case 0x62: case 0x72: case 0x92: case 0xB2: case 0xD2: case 0xF2:
-        this.pc = (this.pc - 1) & 0xFFFF; this.gestoppt = true; break;                                     // KIL
-      default: break;
+  illegal(op, adr, z) {
+    // undokumentierte Befehle wie auf dem echten 6502C („Sally“); instabile mit üblichen Werten
+    let v;
+    const H = d => ((((adr - d) & 0xFFFF) >> 8) + 1) & 0xFF;     // oberes Adressbyte + 1 (SHA/SHX/SHY/SHS)
+    switch (UNDOK[op]) {
+      case 'slo': v = this.lies(adr); this.fc = v >> 7; v = (v << 1) & 0xFF; this.schreibZ(adr, v, z); this.a |= v; this.setzeNZ(this.a); break;
+      case 'rla': { v = this.lies(adr); const c = this.fc; this.fc = v >> 7; v = ((v << 1) | c) & 0xFF; this.schreibZ(adr, v, z); this.a &= v; this.setzeNZ(this.a); break; }
+      case 'sre': v = this.lies(adr); this.fc = v & 1; v >>= 1; this.schreibZ(adr, v, z); this.a ^= v; this.setzeNZ(this.a); break;
+      case 'rra': { v = this.lies(adr); const c = this.fc; this.fc = v & 1; v = (v >> 1) | (c << 7); this.schreibZ(adr, v, z); this.adc(v); break; }
+      case 'sax': this.schreibZ(adr, this.a & this.x, z); break;
+      case 'lax': this.a = this.x = this.lies(adr); this.setzeNZ(this.a); break;
+      case 'dcp': v = (this.lies(adr) - 1) & 0xFF; this.schreibZ(adr, v, z); this.vgl(this.a, v); break;
+      case 'isc': v = (this.lies(adr) + 1) & 0xFF; this.schreibZ(adr, v, z); this.sbc(v); break;
+      case 'anc': this.a &= this.lies(adr); this.setzeNZ(this.a); this.fc = this.a >> 7; break;
+      case 'alr': this.a &= this.lies(adr); this.fc = this.a & 1; this.a >>= 1; this.setzeNZ(this.a); break;
+      case 'arr': this.a &= this.lies(adr); this.a = (this.a >> 1) | (this.fc << 7); this.setzeNZ(this.a); this.fc = (this.a >> 6) & 1; this.fv = ((this.a >> 6) ^ (this.a >> 5)) & 1; break;
+      case 'ane': this.a = (this.a | 0xEF) & this.x & this.lies(adr); this.setzeNZ(this.a); break;
+      case 'lxa': this.a = this.x = (this.a | 0xEE) & this.lies(adr); this.setzeNZ(this.a); break;
+      case 'sbx': { const t = (this.a & this.x) - this.lies(adr); this.fc = t >= 0 ? 1 : 0; this.x = t & 0xFF; this.setzeNZ(this.x); break; }
+      case 'usbc': this.sbc(this.lies(adr)); break;
+      case 'las': this.a = this.x = this.s = this.lies(adr) & this.s; this.setzeNZ(this.a); break;
+      case 'sha': this.schreibZ(adr, this.a & this.x & H(this.y), z); break;
+      case 'shs': this.s = this.a & this.x; this.schreibZ(adr, this.s & H(this.y), z); break;
+      case 'shy': this.schreibZ(adr, this.y & H(this.x), z); break;
+      case 'shx': this.schreibZ(adr, this.x & H(this.y), z); break;
+      case 'jam': this.pc = (this.pc - 1) & 0xFFFF; this.gestoppt = true; break;
+      default: break;                                   // NOP-Varianten
     }
   }
 
@@ -6239,6 +6316,7 @@ class Atari {
       return;
     }
     const disk = dev >= 0x31 && dev <= 0x38 ? this.laufwerke[(dev - 0x31) + (unit >= 1 && unit <= 8 && dev === 0x31 ? unit - 1 : 0)] : null;
+    if (disk) this.sioLetzt = { lw: (dev - 0x30) + (unit >= 1 && unit <= 8 && dev === 0x31 ? unit - 1 : 0), sektor: aux, cmd, bild: this.bildNr, gesamt: disk.anzahl || 0 };
     if (disk && disk.schreibschutz && (cmd === 0x50 || cmd === 0x57 || cmd === 0x21 || cmd === 0x22)) st = 0x90;
     else if (!disk) st = 0x8A;                                   // Zeitüberschreitung (kein Gerät)
     else {
@@ -6331,7 +6409,7 @@ class Atari {
       const name = symbole && symbole.get ? (v => symbole.get(v)) : () => null;
       const h2 = v => '$' + v.toString(16).toUpperCase().padStart(2, '0');
       const h4 = v => { const s = name(v); return s || '$' + v.toString(16).toUpperCase().padStart(4, '0'); };
-      let t = NAME[op];
+      let t = NAME[op] === '???' && UNDOK[op] ? UNDOK[op] : NAME[op];
       switch (md) {
         case 1: t += ' #' + h2(b1); break;
         case 2: t += ' ' + (name(b1) || h2(b1)); break;
@@ -6355,7 +6433,7 @@ class Atari {
   register() { return { a: this.a, x: this.x, y: this.y, s: this.s, pc: this.pc, p: this.pStatus(), zeile: this.zeile, takt: this.takt, bank: (this.portb >> 2) & 3, portb: this.portb }; }
 }
 
-const API = { Atari, MODULTYPEN, modulTypenFuer, SPEICHER, palette, paletteSetzen, paletteVersion, paletteAlsAct, paletteAngleichen, REGLER_NEUTRAL, TASTEN, BREITE, HOEHE, ZEILEN, ZYKLEN, ERSTE_ZEILE, NAME, MODUS, LAENGE };
+const API = { ZYK, UNDOK, UNDOK_ART, SEITE_PLUS, Atari, MODULTYPEN, modulTypenFuer, SPEICHER, palette, paletteSetzen, paletteVersion, paletteAlsAct, paletteAngleichen, REGLER_NEUTRAL, TASTEN, BREITE, HOEHE, ZEILEN, ZYKLEN, ERSTE_ZEILE, NAME, MODUS, LAENGE };
 if (typeof module !== 'undefined' && module.exports) module.exports = API;
 else global.ErisEmuKern = API;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -7572,6 +7650,7 @@ function anzeigen(container) {
   canvas = el('canvas'); canvas.width = K.BREITE; canvas.height = K.HOEHE; canvas.tabIndex = 0;
   canvas.title = 'Klicken, um Tastatur und Joystick zu übernehmen';
   bildbox.appendChild(canvas);
+  ladeAnz = el('div', 'emulade'); ladeAnz.style.display = 'none'; bildbox.appendChild(ladeAnz);
   overlay = el('div', 'emuoverlay'); overlay.innerHTML = '<div>▶</div><span>Programm bauen und starten (F5)<br>oder eine .xex / .atr hierher ziehen</span>';
   overlay.onclick = () => { if (E.letzteXex) weiter(); else if (window.ErisStudio) ErisStudio.bauen(true); };
   const laden = el('button', 'knopf emuladen', '💾 Diskette / Programm laden …');
@@ -8388,6 +8467,7 @@ function schleife(t) {
   if (E.turbo) emu.tonLesen = emu.tonSchreib;
   bildMalen();
   if (E.laeuft && !E.fremd && E.letzteXex && (statusZaehler & 15) === 7) absturzPruefen();
+  ladeAnzeigen();
   if (E.laeuft && (statusZaehler++ & 15) === 0) { statusZeigen(); if (E.ansicht === 'beob') beobAktualisieren(); if (E.ansicht === 'profil' && emu.profil && (statusZaehler & 63) === 1) dbgZeichnen(); }
 }
 let statusZaehler = 0;
@@ -8492,21 +8572,47 @@ function tonUmschalten() {
 
 // ------------------------------------------------------------------ Eingabe
 // Pro Port wählbar (⚙ bzw. Klick auf die Anzeige unter dem Bild):
-//   tastatur – Port 1: Pfeile + Leertaste/Strg/⌘, Port 2: WASD + linke Umschalt/Q
+//   tastatur – frei belegbar; Standard Port 1: Pfeile + ⌘, Port 2: WASD + linke Umschalt/Q
 //   maus     – Maus/Trackpad über dem Bild: Abstand zur Bildmitte = Richtung, Klick = Feuer
 //   paddle   – Maus/Trackpad waagrecht = Drehknopf, Klick = Paddle-Knopf
 //   gamepad  – USB-Joystick/Gamepad (1. Gamepad → erster Port mit „gamepad“ usw.)
 //   aus      – nichts angeschlossen
 const QUELLEN = { tastatur: 'Tastatur', maus: 'Maus/Trackpad', paddle: 'Paddle (Maus)', gamepad: 'USB-Joystick', aus: 'aus' };
-E.quelle = [merk.get('quelle1', 'tastatur'), merk.get('quelle2', 'tastatur')];
+E.quelle = [merk.get('quelle1', 'tastatur'), merk.get('quelle2', 'aus')];
 for (let n = 0; n < 2; n++) if (!(E.quelle[n] in QUELLEN)) E.quelle[n] = 'tastatur';
 Object.defineProperty(E, 'tastJoy', { get: () => E.quelle.includes('tastatur'), configurable: true });
 
 let joy = [0, 0], consol = { start: 0, select: 0, option: 0 };
 const feuerTasten = [new Set(), new Set()];      // gerade gehaltene Feuertasten je Port
-const JOY1 = { ArrowUp: 1, ArrowDown: 2, ArrowLeft: 4, ArrowRight: 8 };
-const JOY2 = { KeyW: 1, KeyS: 2, KeyA: 4, KeyD: 8 };
-const FEUER = [new Set(['Space', 'ControlLeft', 'ControlRight', 'AltRight', 'MetaLeft', 'MetaRight', 'OSLeft', 'OSRight']), new Set(['ShiftLeft', 'KeyQ'])];
+// Joystick-Tasten: frei belegbar (⚙ Einstellungen → Joystick-Tasten), gemerkt als 'joytasten'
+// Standard Port 1: Pfeile + ⌘ (Befehlstaste links/rechts), Port 2: W A S D + linke Umschalttaste/Q
+const JOY_STANDARD = [
+  { hoch: 'ArrowUp', runter: 'ArrowDown', links: 'ArrowLeft', rechts: 'ArrowRight', feuer: 'MetaLeft', feuer2: 'MetaRight' },
+  { hoch: 'KeyW', runter: 'KeyS', links: 'KeyA', rechts: 'KeyD', feuer: 'ShiftLeft', feuer2: 'KeyQ' },
+];
+let JOYTASTEN = JOY_STANDARD.map((t, n) => Object.assign({}, t, (merk.get('joytasten', null) || [])[n] || {}));
+let JOY1 = {}, JOY2 = {}, FEUER = [new Set(), new Set()];
+function joyTastenAnwenden() {
+  const tab = t => { const o = {}; if (t.hoch) o[t.hoch] = 1; if (t.runter) o[t.runter] = 2; if (t.links) o[t.links] = 4; if (t.rechts) o[t.rechts] = 8; return o; };
+  JOY1 = tab(JOYTASTEN[0]); JOY2 = tab(JOYTASTEN[1]);
+  FEUER = JOYTASTEN.map(t => { const f = new Set(); for (const c of [t.feuer, t.feuer2]) if (c) { f.add(c); if (c === 'MetaLeft') f.add('OSLeft'); if (c === 'MetaRight') f.add('OSRight'); } return f; });
+}
+joyTastenAnwenden();
+// Tastenname sprachneutral (Symbole), z. B. ↑ · L⌘ · ␣ · Q
+function tastenName(c) {
+  if (!c) return '–';
+  const fest = { ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Space: '␣', Enter: '⏎', Tab: '⇥', Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', IntlBackslash: '<',
+    MetaLeft: 'L⌘', MetaRight: 'R⌘', OSLeft: 'L⌘', OSRight: 'R⌘', ShiftLeft: 'L⇧', ShiftRight: 'R⇧', ControlLeft: 'L⌃', ControlRight: 'R⌃', AltLeft: 'L⌥', AltRight: 'R⌥', CapsLock: '⇪', Home: '↖', End: '↘', PageUp: '⇞', PageDown: '⇟', Insert: 'Ins', Delete: '⌦' };
+  if (fest[c]) return fest[c];
+  if (/^Key[A-Z]$/.test(c)) return c.slice(3);
+  if (/^Digit\d$/.test(c)) return c.slice(5);
+  if (/^Numpad/.test(c)) return 'Num ' + c.slice(6).replace('Add', '+').replace('Subtract', '-').replace('Multiply', '*').replace('Divide', '/').replace('Decimal', '.').replace('Enter', '⏎');
+  return c;
+}
+function joyBelegung(n) {
+  const t = JOYTASTEN[n];
+  return [t.hoch, t.runter, t.links, t.rechts].map(tastenName).join(' ') + ' + ' + [t.feuer, t.feuer2].filter(Boolean).map(tastenName).join(' / ');
+}
 const IST_META = c => c === 'MetaLeft' || c === 'MetaRight' || c === 'OSLeft' || c === 'OSRight';
 let maus = { joy: 0, feuer: 0, pot: 114, ueber: false };
 
@@ -8553,14 +8659,33 @@ function modifierAbgleich(e) {
   const weg = (set, codes) => { for (const c of codes) if (set.delete(c)) neu = true; };
   for (const set of feuerTasten) {
     if (!e.metaKey) weg(set, ['MetaLeft', 'MetaRight', 'OSLeft', 'OSRight']);
-    if (!e.shiftKey) weg(set, ['ShiftLeft']);
+    if (!e.shiftKey) weg(set, ['ShiftLeft', 'ShiftRight']);
     if (!e.ctrlKey) weg(set, ['ControlLeft', 'ControlRight']);
-    if (!e.altKey) weg(set, ['AltRight']);
+    if (!e.altKey) weg(set, ['AltLeft', 'AltRight']);
   }
   if (neu) eingabeSenden();
 }
 // kleine Anzeige unter dem Bild: Quelle, Richtung, Feuer – Klick wechselt die Quelle
-let joyAnz = null;
+let joyAnz = null, ladeAnz = null, ladeSicht = false;
+// Laufwerksanzeige oben rechts im Bild: welches Laufwerk gerade welchen Sektor liest/schreibt
+let ladeExtern = null;   // Hinweis von außen (z. B. FujiNet lädt eine Diskette aus dem Netz)
+function ladeHinweis(text, anteil) {
+  ladeExtern = { text, anteil: anteil || 0, bis: Date.now() + 1500 };
+  if (!ladeAnz) return;
+  ladeAnz.innerHTML = '<span></span><i style="width:' + Math.round((anteil || 0) * 100) + '%"></i>'; ladeAnz.firstChild.textContent = text; ladeAnz.__t = text;
+  ladeAnz.style.display = ''; ladeSicht = true;
+}
+function ladeAnzeigen() {
+  if (!ladeAnz) return;
+  if (ladeExtern && Date.now() < ladeExtern.bis) return;
+  const s = emu.sioLetzt, an = !!(s && emu.bildNr - s.bild < 20 && emu.bildNr >= s.bild);
+  if (an) {
+    const TL = (de, en) => window.ErisSprache && ErisSprache.T ? ErisSprache.T(de, en) : de;
+    const t = '💾 D' + s.lw + ': ' + (s.cmd === 0x52 ? TL('lädt', 'loading') : s.cmd === 0x50 || s.cmd === 0x57 ? TL('schreibt', 'writing') : 'Status') + (s.cmd === 0x52 || s.cmd === 0x50 || s.cmd === 0x57 ? ' – ' + TL('Sektor', 'sector') + ' ' + s.sektor + (s.gesamt ? ' / ' + s.gesamt : '') : '');
+    if (ladeAnz.__t !== t) { ladeAnz.__t = t; ladeAnz.innerHTML = '<span></span><i style="width:' + (s.gesamt ? Math.min(100, Math.round(s.sektor * 100 / s.gesamt)) : 0) + '%"></i>'; ladeAnz.firstChild.textContent = t; }
+  }
+  if (an !== ladeSicht) { ladeSicht = an; ladeAnz.style.display = an ? '' : 'none'; }
+}
 function joyAnzeigen() {
   if (!joyAnz) return;
   for (let n = 0; n < 2; n++) {
@@ -8578,7 +8703,7 @@ function quelleSetzen(n, q) {
   E.quelle[n] = q; merk.set('quelle' + (n + 1), q);
   eingabeLoslassen();
   if (canvas) canvas.style.cursor = E.quelle.some(x => x === 'maus' || x === 'paddle') ? 'crosshair' : '';
-  if (window.ErisStudio) ErisStudio.konsole('Joystick-Port ' + (n + 1) + ': ' + QUELLEN[q] + ({ tastatur: n ? ' (W A S D + linke Umschalttaste oder Q)' : ' (Pfeiltasten + Leertaste, Strg oder ⌘)', maus: ' (Maus über dem Bild bewegen, Klick = Feuer)', paddle: ' (Maus waagrecht = Drehknopf, Klick = Knopf)', gamepad: ' (USB-Joystick/Gamepad anschließen und einen Knopf drücken)' }[q] || ''), 'info');
+  if (window.ErisStudio) ErisStudio.konsole('Joystick-Port ' + (n + 1) + ': ' + QUELLEN[q] + ({ tastatur: ' (' + joyBelegung(n) + ')', maus: ' (Maus über dem Bild bewegen, Klick = Feuer)', paddle: ' (Maus waagrecht = Drehknopf, Klick = Knopf)', gamepad: ' (USB-Joystick/Gamepad anschließen und einen Knopf drücken)' }[q] || ''), 'info');
 }
 // Laufwerks-Menü D1–D4
 function laufwerkMenue(anker) {
@@ -8641,7 +8766,7 @@ function quellenMenue(n, anker) {
   const m = el('div', 'joymenue');
   m.appendChild(el('div', 'joymenuetitel', 'Joystick-Port ' + (n + 1) + ' steuern mit …'));
   const ico = { tastatur: '⌨', maus: '🖱', paddle: '🎛', gamepad: '🎮', aus: '–' };
-  const hilfe = { tastatur: n ? 'W A S D + linke Umschalttaste / Q' : 'Pfeiltasten + Leertaste / Strg / ⌘', maus: 'Zeiger von der Mitte weg = Richtung, Klick = Feuer', paddle: 'Zeiger waagrecht = Drehknopf, Klick = Knopf', gamepad: 'USB-Joystick oder Gamepad', aus: 'nichts angeschlossen' };
+  const hilfe = { tastatur: joyBelegung(n), maus: 'Zeiger von der Mitte weg = Richtung, Klick = Feuer', paddle: 'Zeiger waagrecht = Drehknopf, Klick = Knopf', gamepad: 'USB-Joystick oder Gamepad', aus: 'nichts angeschlossen' };
   for (const k of Object.keys(QUELLEN)) {
     const z = el('div', 'joymenuepunkt' + (E.quelle[n] === k ? ' gewaehlt' : ''));
     z.innerHTML = '<span class="ico">' + ico[k] + '</span><b>' + QUELLEN[k] + '</b><small>' + hilfe[k] + '</small>';
@@ -8707,7 +8832,7 @@ function tasteRunter(e) {
   if (c === 'F3') { consol.select = 1; eingabeSenden(); return; }
   if (c === 'F4') { consol.option = 1; eingabeSenden(); return; }
   if (schreibModus() && schreibTaste(e)) return;
-  // ⌥ + Leertaste = echte Atari-Leertaste (die Leertaste allein ist Feuer)
+  // ⌥ + Leertaste = echte Atari-Leertaste (falls die Leertaste als Feuer belegt ist)
   if (c === 'Space' && e.altKey) { if (!e.repeat) { emu.tasteDruecken(K.TASTEN.Space, false, false); atariLeer = true; } return; }
   for (let n = 0; n < 2; n++) {
     if (E.quelle[n] !== 'tastatur') continue;
@@ -8917,7 +9042,7 @@ function dbgZeichnen() {
       box.appendChild(el('div', 'emuklein', 'Ein Bild hat ' + gesamt.toLocaleString('de-DE') + ' Zyklen (' + K.ZEILEN + ' Zeilen × ' + K.ZYKLEN + '). „frei“ enthält auch die Zyklen, die ANTIC für Bildschirm-DMA braucht, und Wartezeit an WSYNC.' + (maxDli ? ' Meiste DLI-Zeit in Zeile ' + maxZ + ': ' + maxDli + ' Zyklen.' : '')));
     }
   } else {
-    box.innerHTML = '<div class="emuhilfe"><b>Steuerung je Port wählbar:</b> Klick auf <b>J1</b>/<b>J2</b> unter dem Bild oder ⚙ – Tastatur, Maus/Trackpad, Paddle (Maus), USB-Joystick.<br><b>Tastatur Port 1:</b> Pfeiltasten + Leertaste, Strg oder ⌘<br><b>Atari-Leertaste:</b> ⌥ + Leertaste (die Leertaste allein ist Feuer)<br><b>Tastatur Port 2:</b> W A S D + linke Umschalttaste oder Q<br><b>Maus/Trackpad:</b> Zeiger weg von der Bildmitte = Richtung, Klick = Feuer<br><b>Paddle:</b> Zeiger waagrecht = Drehknopf, Klick = Knopf<br>' +
+    box.innerHTML = '<div class="emuhilfe"><b>Steuerung je Port wählbar:</b> Klick auf <b>J1</b>/<b>J2</b> unter dem Bild oder ⚙ – Tastatur, Maus/Trackpad, Paddle (Maus), USB-Joystick.<br><b>Tastatur Port 1:</b> ' + joyBelegung(0) + '<br><b>Tastatur Port 2:</b> ' + joyBelegung(1) + '<br><b>Belegung ändern:</b> ⚙ Einstellungen → Joystick-Tasten<br><b>Maus/Trackpad:</b> Zeiger weg von der Bildmitte = Richtung, Klick = Feuer<br><b>Paddle:</b> Zeiger waagrecht = Drehknopf, Klick = Knopf<br>' +
       '<b>START</b> F2 · <b>SELECT</b> F3 · <b>OPTION</b> F4 · <b>HELP</b> F6 · <b>BREAK</b> F7, Pause oder (im BASIC) ESC · <b>RESET</b> F9 · <b>Einfügen</b> ⌘V tippt Text in den Atari<br><b>Debugger:</b> F8 Weiter/Pause · F10 Zeile über · F11 Zeile hinein · ⇧F11 raus · ⌥F11 ein Befehl – geht auch im Editor<br>' +
       'Alle anderen Tasten gehen an die Atari-Tastatur (nur wenn das Bild angeklickt ist).<br>Joystick-Belegung abschalten: ⚙ Einstellungen.<br><b>Programme:</b> .xex oder Diskette .atr ins Bild ziehen (bootet von D1:).</div>';
   }
@@ -8968,6 +9093,52 @@ function parseAdresse(t) {
 function haltepunktUmschalten(a) { if (E.haltepunkte.has(a)) E.haltepunkte.delete(a); else E.haltepunkte.add(a); emu.haltepunkte = E.haltepunkte; }
 function haltZeigen() { if (E.beiHalt) E.beiHalt(emu.pc); if (E.ansicht === 'beob') beobAktualisieren('halt'); }
 function ausfuehrMarkeWeg() { if (E.beiWeiter) E.beiWeiter(); }
+
+// ------------------------------------------------------------------ Joystick-Tasten selbst belegen
+function joyTastenDialog() {
+  const s = el('div', 'schleier'), d = el('div', 'dialog joytastendialog');
+  s.style.zIndex = 140;
+  d.appendChild(el('h3', null, 'Joystick-Tasten'));
+  d.appendChild(el('p', null, 'Klick auf ein Feld und drück die gewünschte Taste. Esc bricht ab, ⌫ löscht das Feld.'));
+  const NAMEN = [['hoch', 'Hoch'], ['runter', 'Runter'], ['links', 'Links'], ['rechts', 'Rechts'], ['feuer', 'Feuer'], ['feuer2', 'Feuer 2']];
+  const raster = el('div', 'joytastenraster');
+  raster.appendChild(el('span')); raster.appendChild(el('b', null, 'Joystick 1')); raster.appendChild(el('b', null, 'Joystick 2'));
+  const knoepfe = [];
+  let warte = null;
+  const zeigen = () => { for (const [b, n, k] of knoepfe) { b.textContent = tastenName(JOYTASTEN[n][k]); b.classList.toggle('wartet', false); } };
+  const speichern = () => { merk.set('joytasten', JOYTASTEN); joyTastenAnwenden(); eingabeLoslassen(); joyAnzeigen(); };
+  for (const [k, name] of NAMEN) {
+    raster.appendChild(el('span', null, name));
+    for (let n = 0; n < 2; n++) {
+      const b = el('button', 'knopf joytaste');
+      b.onclick = () => { zeigen(); warte = [n, k, b]; b.textContent = 'Taste drücken …'; b.classList.add('wartet'); };
+      knoepfe.push([b, n, k]); raster.appendChild(b);
+    }
+  }
+  d.appendChild(raster);
+  const fang = e => {
+    if (!warte) { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); zu(); } return; }
+    e.preventDefault(); e.stopImmediatePropagation();
+    const [n, k] = warte; warte = null;
+    if (e.code === 'Escape') { zeigen(); return; }
+    if (e.code === 'Backspace') { JOYTASTEN[n][k] = ''; }
+    else {
+      // dieselbe Taste darf nur einmal belegt sein: anderswo freimachen
+      for (const t of JOYTASTEN) for (const [kk] of NAMEN) if (t[kk] === e.code) t[kk] = '';
+      JOYTASTEN[n][k] = e.code;
+    }
+    speichern(); zeigen();
+  };
+  const loslassen = e => { if (s.isConnected) { e.stopImmediatePropagation(); } };
+  window.addEventListener('keydown', fang, true); window.addEventListener('keyup', loslassen, true);
+  const zu = () => { window.removeEventListener('keydown', fang, true); window.removeEventListener('keyup', loslassen, true); s.remove(); if (canvas) canvas.focus(); };
+  const r = el('div', 'reihe');
+  const std = el('button', 'knopf', 'Standard'); std.onclick = () => { JOYTASTEN = JOY_STANDARD.map(t => Object.assign({}, t)); speichern(); zeigen(); };
+  const ok = el('button', 'knopf haupt', 'Fertig'); ok.onclick = zu;
+  r.append(std, ok); d.appendChild(r);
+  s.onmousedown = e => { if (e.target === s) zu(); };
+  s.appendChild(d); document.body.appendChild(s); zeigen();
+}
 
 // ------------------------------------------------------------------ Einstellungen
 function einstellungen() {
@@ -9112,10 +9283,11 @@ function einstellungen() {
   for (let n = 0; n < 2; n++) {
     const l = el('label', 'emuopt'); l.appendChild(el('span', null, 'Joystick-Port ' + (n + 1) + ': '));
     const sel = el('select', 'emuwahl');
-    for (const [k, t] of Object.entries(QUELLEN)) { const o = el('option', null, t + (k === 'tastatur' ? (n ? ' (WASD + Umschalt/Q)' : ' (Pfeile + Leertaste/⌘)') : '')); o.value = k; o.selected = E.quelle[n] === k; sel.appendChild(o); }
+    for (const [k, t] of Object.entries(QUELLEN)) { const o = el('option', null, t + (k === 'tastatur' ? ' (' + joyBelegung(n) + ')' : '')); o.value = k; o.selected = E.quelle[n] === k; sel.appendChild(o); }
     sel.onchange = () => { quelleSetzen(n, sel.value); joyAnzeigen(); };
     l.appendChild(sel); d.appendChild(l);
   }
+  { const r = el('div', 'reihe'); const b = el('button', 'knopf', '⌨ Joystick-Tasten …'); b.onclick = () => joyTastenDialog(); r.appendChild(b); d.appendChild(r); }
   const p = el('p'); p.innerHTML = 'Betriebssystem: <b>' + ((emu.alt ? rom800 : eigenesRom) ? 'eigenes ROM geladen' : 'Eris-OS (frei, eingebaut)') + '</b><br>Du kannst ein Original-OS-ROM laden – 16 KB (z. B. ATARIXL.ROM) für XL/XE, 10 KB (OS-B, z. B. ATARIOSB.ROM) für 400/800. Es wird nur im Browser gespeichert.';
   d.appendChild(p);
   // Zustand speichern / laden (Spielstand, oder um einen Fehler genau zu zeigen)
@@ -9174,7 +9346,7 @@ function romDatei(b, name) {
 
 window.ErisEmu = {
   get canvas() { return canvas; },
-  emu, E, anzeigen, starten, einschalten, tippen, aufnahmeStart, aufnahmeStopp, registerSpielen, registerStopp, sapStarten, zeilenSchritt, debugTaste, beobDazu, beobWert, raus, spulenUmschalten, profilStart, profilStop, profilAuswerten, gross: an => grossUmschalten(an), zustandSpeichern, zustandLaden, groesse, pause, weiter, schritt, ueber, haltepunktUmschalten, dbgZeichnen,
+  ladeHinweis, modulEinstecken, emu, E, anzeigen, starten, einschalten, tippen, aufnahmeStart, aufnahmeStopp, registerSpielen, registerStopp, sapStarten, zeilenSchritt, debugTaste, beobDazu, beobWert, raus, spulenUmschalten, profilStart, profilStop, profilAuswerten, gross: an => grossUmschalten(an), zustandSpeichern, zustandLaden, groesse, pause, weiter, schritt, ueber, haltepunktUmschalten, dbgZeichnen,
   setzeSymbole(sym) { E.symbole = new Map(); const kurz = {}; for (const k in sym) { const v = sym[k]; if (v === undefined || k.startsWith('__') || k.includes('.__')) continue; const n = k.split('.').pop(); const alt = E.symbole.get(v & 0xFFFF); if (!alt || alt.length > n.length || alt.includes('.')) E.symbole.set(v & 0xFFFF, n); } },
 };
 })();
@@ -10769,7 +10941,37 @@ window.ErisWoerter = {
 "Alles andere – Assembler, Compiler, Emulator, Eris-OS, Eris BASIC und Werkzeuge – ist selbst geschrieben.": "Everything else – assembler, compilers, emulator, Eris-OS, Eris BASIC and tools – is written from scratch.",
 "Eris Studio ist Freeware: Du darfst es kostenlos für jeden Zweck nutzen und unverändert kostenlos weitergeben. Verändern, Verkaufen und der Einbau in andere Produkte sind nicht erlaubt. Den vollständigen Lizenztext findest du in LICENSE.txt.": "Eris Studio is freeware: you may use it free of charge for any purpose and pass it on unmodified free of charge. Modifying it, selling it and including it in other products is not permitted. The full license text is in LICENSE.txt.",
 "Der Text-Editor nutzt CodeMirror 5 von Marijn Haverbeke und anderen (MIT-Lizenz). Alles andere – Assembler, Compiler, Emulator, Eris-OS, Eris BASIC und Werkzeuge – ist selbst geschrieben.": "The text editor uses CodeMirror 5 by Marijn Haverbeke and others (MIT license). Everything else – assembler, compilers, emulator, Eris-OS, Eris BASIC and tools – is written from scratch.",
-"Was du mit Eris Studio erstellst – Quelltexte, Grafiken, Musik, Programme – gehört dir. Du darfst deine Programme frei weitergeben, veröffentlichen und auch verkaufen.": "What you create with Eris Studio – source code, graphics, music, programs – belongs to you. You may freely share, publish and even sell your programs."
+"Was du mit Eris Studio erstellst – Quelltexte, Grafiken, Musik, Programme – gehört dir. Du darfst deine Programme frei weitergeben, veröffentlichen und auch verkaufen.": "What you create with Eris Studio – source code, graphics, music, programs – belongs to you. You may freely share, publish and even sell your programs.",
+"⌨ Joystick-Tasten …": "⌨ Joystick keys …",
+"Joystick-Tasten": "Joystick keys",
+"Klick auf ein Feld und drück die gewünschte Taste. Esc bricht ab, ⌫ löscht das Feld.": "Click a field and press the key you want. Esc cancels, ⌫ clears the field.",
+"Hoch": "Up",
+"Runter": "Down",
+"Links": "Left",
+"Rechts": "Right",
+"Feuer": "Fire",
+"Feuer 2": "Fire 2",
+"Joystick 1": "Joystick 1",
+"Joystick 2": "Joystick 2",
+"Taste drücken …": "Press a key …",
+"Standard": "Default",
+"Fertig": "Done",
+"Tastatur Port 1:": "Keyboard port 1:",
+"Tastatur Port 2:": "Keyboard port 2:",
+"Belegung ändern:": "Change keys:",
+"⚙ Einstellungen → Joystick-Tasten": "⚙ Settings → Joystick keys",
+"Undokumentierte Befehle": "Undocumented instructions",
+"lädt": "loading",
+"schreibt": "writing",
+"Sektor": "sector",
+"Art des Programms:": "Program type:",
+"Anlegen": "Create",
+"💾 Programm (.xex)": "💾 Program (.xex)",
+"💿 Bootdiskette (.atr)": "💿 Boot disk (.atr)",
+"📼 Kassette (.cas)": "📼 Tape (.cas)",
+"🎮 Steckmodul 8 KB (.car)": "🎮 Cartridge 8 KB (.car)",
+"🎮 Steckmodul 16 KB (.car)": "🎮 Cartridge 16 KB (.car)",
+"🎮 XEGS-Modul 32 KB (.car)": "🎮 XEGS cartridge 32 KB (.car)"
 },
 "muster": [
 [
@@ -10837,6 +11039,10 @@ window.ErisWoerter = {
 "💾 $1 – bootable disk ($2 of $3 sectors used, $4 bytes) downloaded"
 ],
 [
+"✓ (Steckmodul 8 KB|Steckmodul 16 KB|XEGS-Steckmodul 32 KB \\(4 Bänke\\)): (.+) \\((\\d+) Bytes\\)",
+"✓ Cartridge: $2 ($3 bytes)"
+],
+[
 "Hier wird eine Deklaration \\(BYTE, CARD, INT …\\) oder PROC/FUNC erwartet, gefunden: „(.*)“",
 "A declaration (BYTE, CARD, INT …) or PROC/FUNC is expected here, found: “$1”"
 ],
@@ -10893,6 +11099,10 @@ window.ErisWoerter = {
 "OS ROM loaded: $1 – used for the Atari 400/800 (⚙ → Computer)"
 ],
 [
+"✓ Bootdiskette \\((\\d+) Sektoren Boot-Code\\): (.+) \\((\\d+) Bytes\\)",
+"✓ Boot disk ($1 sectors of boot code): $2 ($3 bytes)"
+],
+[
 "Ein BASIC-ROM muss genau 8 KB groß sein \\((.+) hat (\\d+) Bytes\\)",
 "A BASIC ROM must be exactly 8 KB ($1 has $2 bytes)"
 ],
@@ -10915,6 +11125,10 @@ window.ErisWoerter = {
 [
 "(\\S+) braucht einen Dateinamen als Text, z\\. B\\. \"D:NAME\"",
 "$1 needs a file name as text, e.g. \"D:NAME\""
+],
+[
+"▣ Neues Projekt (.+) angelegt \\((.+), Hauptdatei (.+)\\)\\.",
+"▣ New project $1 created ($2, main file $3)."
 ],
 [
 "Zeichen (\\d+) \\((\\S+)\\)  ·  Adresse im Zeichensatz: (.*)",
@@ -10975,6 +11189,10 @@ window.ErisWoerter = {
 [
 "Zustand zum Speichern übergeben: (.+) \\((\\d+) KB\\)",
 "State handed over for saving: $1 ($2 KB)"
+],
+[
+"✓ Kassette \\((\\d+) Blöcke\\): (.+) \\((\\d+) Bytes\\)",
+"✓ Tape ($1 records): $2 ($3 bytes)"
 ],
 [
 "▶ läuft   PC (\\S+)   Bank (\\S+)   OS-ROM aus(.*)",
@@ -11143,6 +11361,10 @@ window.ErisWoerter = {
 [
 "⚡ Live: (\\d+) Bytes? übernommen(.*)",
 "⚡ Live: $1 bytes taken over$2"
+],
+[
+"Port (\\d): aus – klicken zum Ändern",
+"Port $1: off – click to change"
 ],
 [
 "(.+): (\\d+) Takte, (\\d+) Noten(.*)",
@@ -13352,7 +13574,49 @@ window.ErisWoerterSprachen = {
 "Alles andere – Assembler, Compiler, Emulator, Eris-OS, Eris BASIC und Werkzeuge – ist selbst geschrieben.": "Todo lo demás – ensamblador, compiladores, emulador, Eris-OS, Eris BASIC y herramientas – está escrito desde cero.",
 "Eris Studio ist Freeware: Du darfst es kostenlos für jeden Zweck nutzen und unverändert kostenlos weitergeben. Verändern, Verkaufen und der Einbau in andere Produkte sind nicht erlaubt. Den vollständigen Lizenztext findest du in LICENSE.txt.": "Eris Studio es freeware: puedes usarlo gratis para cualquier fin y compartirlo gratis sin modificar. No está permitido modificarlo, venderlo ni incluirlo en otros productos. El texto completo de la licencia está en LICENSE.txt.",
 "Der Text-Editor nutzt CodeMirror 5 von Marijn Haverbeke und anderen (MIT-Lizenz). Alles andere – Assembler, Compiler, Emulator, Eris-OS, Eris BASIC und Werkzeuge – ist selbst geschrieben.": "El editor de texto usa CodeMirror 5 de Marijn Haverbeke y otros (licencia MIT). Todo lo demás – ensamblador, compiladores, emulador, Eris-OS, Eris BASIC y herramientas – está escrito desde cero.",
-"Was du mit Eris Studio erstellst – Quelltexte, Grafiken, Musik, Programme – gehört dir. Du darfst deine Programme frei weitergeben, veröffentlichen und auch verkaufen.": "Lo que creas con Eris Studio – código fuente, gráficos, música, programas – te pertenece. Puedes compartir, publicar e incluso vender libremente tus programas."
+"Was du mit Eris Studio erstellst – Quelltexte, Grafiken, Musik, Programme – gehört dir. Du darfst deine Programme frei weitergeben, veröffentlichen und auch verkaufen.": "Lo que creas con Eris Studio – código fuente, gráficos, música, programas – te pertenece. Puedes compartir, publicar e incluso vender libremente tus programas.",
+"⌨ Joystick-Tasten …": "⌨ Teclas del joystick …",
+"Joystick-Tasten": "Teclas del joystick",
+"Klick auf ein Feld und drück die gewünschte Taste. Esc bricht ab, ⌫ löscht das Feld.": "Haz clic en un campo y pulsa la tecla deseada. Esc cancela, ⌫ borra el campo.",
+"Hoch": "Arriba",
+"Runter": "Abajo",
+"Links": "Izquierda",
+"Rechts": "Derecha",
+"Feuer": "Disparo",
+"Feuer 2": "Disparo 2",
+"Joystick 1": "Joystick 1",
+"Joystick 2": "Joystick 2",
+"Taste drücken …": "Pulsa una tecla …",
+"Standard": "Predeterminado",
+"Fertig": "Listo",
+"Tastatur Port 1:": "Teclado puerto 1:",
+"Tastatur Port 2:": "Teclado puerto 2:",
+"Belegung ändern:": "Cambiar teclas:",
+"⚙ Einstellungen → Joystick-Tasten": "⚙ Ajustes → Teclas del joystick",
+"Undokumentierte Befehle": "Instrucciones no documentadas",
+"Das Ergebnis hängt vom einzelnen Prozessor, der Temperatur oder DMA ab – auf einem anderen Atari kann es anders aussehen. Siehe 6502-Referenz → Undokumentierte Befehle.": "El resultado depende del procesador concreto, la temperatura o el DMA – en otro Atari puede ser distinto. Ver referencia 6502 → Instrucciones no documentadas.",
+"Nur zur Info. Manche Emulatoren oder Prozessor-Ersatzkarten (65C02/65816) kennen ihn nicht.": "Solo para información. Algunos emuladores o CPU de sustitución (65C02/65816) no lo admiten.",
+"Nur RESET hilft danach. Wenn das Absicht ist (z. B. als Falle), mit ; ok markieren.": "Después solo ayuda RESET. Si es intencionado (p. ej. como trampa), márcalo con ; ok.",
+"Befehle": "Instrucciones",
+"Schleife": "bucle",
+"Durchlauf": "pasada",
+"ohne DMA; eine Rasterzeile hat 114 Takte": "sin DMA; una línea de barrido tiene 114 ciclos",
+"Höchstwert: Seitengrenze bei abs,x / abs,y / (zp),y überschritten, Verzweigungen genommen": "Máximo: cruce de página con abs,x / abs,y / (zp),y, saltos tomados",
+"Schleife: pro Durchlauf": "Bucle: por pasada",
+"der letzte Durchlauf (ohne Sprung) ist 1 Takt kürzer": "la última pasada (sin salto) es 1 ciclo más corta",
+"Unterprogramme (jsr) sind nur mit 6 Takten für den Aufruf gezählt, ihr Inhalt nicht.": "Las subrutinas (jsr) solo cuentan 6 ciclos de la llamada, no su contenido.",
+"Befehle markiert": "instrucciones seleccionadas",
+"lädt": "cargando",
+"schreibt": "escribiendo",
+"Sektor": "sector",
+"Art des Programms:": "Tipo de programa:",
+"Anlegen": "Crear",
+"💾 Programm (.xex)": "💾 Programa (.xex)",
+"💿 Bootdiskette (.atr)": "💿 Disquete de arranque (.atr)",
+"📼 Kassette (.cas)": "📼 Cinta (.cas)",
+"🎮 Steckmodul 8 KB (.car)": "🎮 Cartucho 8 KB (.car)",
+"🎮 Steckmodul 16 KB (.car)": "🎮 Cartucho 16 KB (.car)",
+"🎮 XEGS-Modul 32 KB (.car)": "🎮 Cartucho XEGS 32 KB (.car)"
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "“$1” no está en la carpeta abierta. El navegador solo puede mirar en carpetas que permitas – añade la carpeta superior (p. ej. “Atari”) como carpeta de búsqueda:",
@@ -13564,7 +13828,12 @@ window.ErisWoerterSprachen = {
 "OS-ROM geladen: (.+) \\(Atari 400/800\\)": "ROM del OS cargada: $1 (Atari 400/800)",
 "Steckmodul: Modultyp (\\d+) wird noch nicht unterstützt": "Cartucho: el tipo $1 aún no está soportado",
 "Steckmodul: Unbekannte Modulgröße: (\\d+) Bytes": "Cartucho: tamaño desconocido: $1 bytes",
-"Steckmodul: Größe passt nicht zum Modultyp (.+): (\\d+) Bytes": "Cartucho: el tamaño no encaja con el tipo $1: $2 bytes"
+"Steckmodul: Größe passt nicht zum Modultyp (.+): (\\d+) Bytes": "Cartucho: el tamaño no encaja con el tipo $1: $2 bytes",
+"▣ Neues Projekt (.+) angelegt \\((.+), Hauptdatei (.+)\\)\\.": "▣ Nuevo proyecto $1 creado ($2, archivo principal $3).",
+"✓ Bootdiskette \\((\\d+) Sektoren Boot-Code\\): (.+) \\((\\d+) Bytes\\)": "✓ Disquete de arranque ($1 sectores de código): $2 ($3 bytes)",
+"✓ Kassette \\((\\d+) Blöcke\\): (.+) \\((\\d+) Bytes\\)": "✓ Cinta ($1 bloques): $2 ($3 bytes)",
+"✓ (Steckmodul 8 KB|Steckmodul 16 KB|XEGS-Steckmodul 32 KB \\(4 Bänke\\)): (.+) \\((\\d+) Bytes\\)": "✓ Cartucho: $2 ($3 bytes)",
+"Port (\\d): aus – klicken zum Ändern": "Puerto $1: apagado – clic para cambiar"
 },
 "teile": {
 "nicht gefunden": "no encontrado",
@@ -13679,7 +13948,10 @@ window.ErisWoerterSprachen = {
 ".BANK $1: MADS does not take over bank numbers – the blocks are written in source order.": ".BANK $1: MADS no toma los números de banco – los bloques se escriben en el orden de la fuente.",
 "$1 (sine/cosine table) does not exist in MADS – please enter the values by hand or generate them with a tool.": "$1 (tabla de seno/coseno) no existe en MADS – introduce los valores a mano o genéralos con una herramienta.",
 "Unknown Atasm directive $1 – taken over unchanged.": "Directiva Atasm desconocida $1 – se tomó sin cambios.",
-"Macro $1: parameter with computed number could not be inserted.": "Macro $1: no se pudo insertar un parámetro con número calculado."
+"Macro $1: parameter with computed number could not be inserted.": "Macro $1: no se pudo insertar un parámetro con número calculado.",
+"Unstable undocumented instruction $1 (line $2).": "Instrucción no documentada inestable $1 (línea $2).",
+"Undocumented instruction $1 (line $2) – stable, behaves the same on every Atari.": "Instrucción no documentada $1 (línea $2) – estable, funciona igual en todos los Atari.",
+"JAM at $1 (line $2) – the processor stops here.": "JAM en $1 (línea $2) – aquí el procesador se detiene."
 }
 },
 "fr": {
@@ -15388,7 +15660,49 @@ window.ErisWoerterSprachen = {
 "Alles andere – Assembler, Compiler, Emulator, Eris-OS, Eris BASIC und Werkzeuge – ist selbst geschrieben.": "Tout le reste – assembleur, compilateurs, émulateur, Eris-OS, Eris BASIC et outils – est écrit de A à Z.",
 "Eris Studio ist Freeware: Du darfst es kostenlos für jeden Zweck nutzen und unverändert kostenlos weitergeben. Verändern, Verkaufen und der Einbau in andere Produkte sind nicht erlaubt. Den vollständigen Lizenztext findest du in LICENSE.txt.": "Eris Studio est un freeware : tu peux l'utiliser gratuitement pour tout usage et le transmettre gratuitement sans modification. Il est interdit de le modifier, de le vendre ou de l'intégrer à d'autres produits. Le texte complet de la licence se trouve dans LICENSE.txt.",
 "Der Text-Editor nutzt CodeMirror 5 von Marijn Haverbeke und anderen (MIT-Lizenz). Alles andere – Assembler, Compiler, Emulator, Eris-OS, Eris BASIC und Werkzeuge – ist selbst geschrieben.": "L'éditeur de texte utilise CodeMirror 5 de Marijn Haverbeke et d'autres (licence MIT). Tout le reste – assembleur, compilateurs, émulateur, Eris-OS, Eris BASIC et outils – est écrit de A à Z.",
-"Was du mit Eris Studio erstellst – Quelltexte, Grafiken, Musik, Programme – gehört dir. Du darfst deine Programme frei weitergeben, veröffentlichen und auch verkaufen.": "Ce que tu crées avec Eris Studio – code source, graphismes, musique, programmes – t'appartient. Tu peux librement partager, publier et même vendre tes programmes."
+"Was du mit Eris Studio erstellst – Quelltexte, Grafiken, Musik, Programme – gehört dir. Du darfst deine Programme frei weitergeben, veröffentlichen und auch verkaufen.": "Ce que tu crées avec Eris Studio – code source, graphismes, musique, programmes – t'appartient. Tu peux librement partager, publier et même vendre tes programmes.",
+"⌨ Joystick-Tasten …": "⌨ Touches du joystick …",
+"Joystick-Tasten": "Touches du joystick",
+"Klick auf ein Feld und drück die gewünschte Taste. Esc bricht ab, ⌫ löscht das Feld.": "Clique sur un champ et appuie sur la touche voulue. Échap annule, ⌫ efface le champ.",
+"Hoch": "Haut",
+"Runter": "Bas",
+"Links": "Gauche",
+"Rechts": "Droite",
+"Feuer": "Tir",
+"Feuer 2": "Tir 2",
+"Joystick 1": "Joystick 1",
+"Joystick 2": "Joystick 2",
+"Taste drücken …": "Appuie sur une touche …",
+"Standard": "Par défaut",
+"Fertig": "Terminé",
+"Tastatur Port 1:": "Clavier port 1 :",
+"Tastatur Port 2:": "Clavier port 2 :",
+"Belegung ändern:": "Changer les touches :",
+"⚙ Einstellungen → Joystick-Tasten": "⚙ Réglages → Touches du joystick",
+"Undokumentierte Befehle": "Instructions non documentées",
+"Das Ergebnis hängt vom einzelnen Prozessor, der Temperatur oder DMA ab – auf einem anderen Atari kann es anders aussehen. Siehe 6502-Referenz → Undokumentierte Befehle.": "Le résultat dépend du processeur, de la température ou du DMA – il peut être différent sur un autre Atari. Voir référence 6502 → Instructions non documentées.",
+"Nur zur Info. Manche Emulatoren oder Prozessor-Ersatzkarten (65C02/65816) kennen ihn nicht.": "Pour information seulement. Certains émulateurs ou processeurs de remplacement (65C02/65816) ne le connaissent pas.",
+"Nur RESET hilft danach. Wenn das Absicht ist (z. B. als Falle), mit ; ok markieren.": "Seul RESET aide ensuite. Si c'est voulu (p. ex. comme piège), marque-le avec ; ok.",
+"Befehle": "Instructions",
+"Schleife": "boucle",
+"Durchlauf": "passage",
+"ohne DMA; eine Rasterzeile hat 114 Takte": "sans DMA ; une ligne de balayage compte 114 cycles",
+"Höchstwert: Seitengrenze bei abs,x / abs,y / (zp),y überschritten, Verzweigungen genommen": "Maximum : franchissement de page avec abs,x / abs,y / (zp),y, branchements pris",
+"Schleife: pro Durchlauf": "Boucle : par passage",
+"der letzte Durchlauf (ohne Sprung) ist 1 Takt kürzer": "le dernier passage (sans saut) est plus court d'1 cycle",
+"Unterprogramme (jsr) sind nur mit 6 Takten für den Aufruf gezählt, ihr Inhalt nicht.": "Les sous-programmes (jsr) ne comptent que les 6 cycles de l'appel, pas leur contenu.",
+"Befehle markiert": "instructions sélectionnées",
+"lädt": "charge",
+"schreibt": "écrit",
+"Sektor": "secteur",
+"Art des Programms:": "Type de programme :",
+"Anlegen": "Créer",
+"💾 Programm (.xex)": "💾 Programme (.xex)",
+"💿 Bootdiskette (.atr)": "💿 Disquette de boot (.atr)",
+"📼 Kassette (.cas)": "📼 Cassette (.cas)",
+"🎮 Steckmodul 8 KB (.car)": "🎮 Cartouche 8 Ko (.car)",
+"🎮 Steckmodul 16 KB (.car)": "🎮 Cartouche 16 Ko (.car)",
+"🎮 XEGS-Modul 32 KB (.car)": "🎮 Cartouche XEGS 32 Ko (.car)"
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "“$1” n'est pas dans le dossier ouvert. Le navigateur ne peut regarder que dans les dossiers que tu autorises – ajoute le dossier parent (p. ex. “Atari”) comme dossier de recherche :",
@@ -15600,7 +15914,12 @@ window.ErisWoerterSprachen = {
 "OS-ROM geladen: (.+) \\(Atari 400/800\\)": "ROM OS chargée : $1 (Atari 400/800)",
 "Steckmodul: Modultyp (\\d+) wird noch nicht unterstützt": "Cartouche : le type $1 n’est pas encore pris en charge",
 "Steckmodul: Unbekannte Modulgröße: (\\d+) Bytes": "Cartouche : taille inconnue : $1 octets",
-"Steckmodul: Größe passt nicht zum Modultyp (.+): (\\d+) Bytes": "Cartouche : la taille ne correspond pas au type $1 : $2 octets"
+"Steckmodul: Größe passt nicht zum Modultyp (.+): (\\d+) Bytes": "Cartouche : la taille ne correspond pas au type $1 : $2 octets",
+"▣ Neues Projekt (.+) angelegt \\((.+), Hauptdatei (.+)\\)\\.": "▣ Nouveau projet $1 créé ($2, fichier principal $3).",
+"✓ Bootdiskette \\((\\d+) Sektoren Boot-Code\\): (.+) \\((\\d+) Bytes\\)": "✓ Disquette de boot ($1 secteurs de code) : $2 ($3 octets)",
+"✓ Kassette \\((\\d+) Blöcke\\): (.+) \\((\\d+) Bytes\\)": "✓ Cassette ($1 blocs) : $2 ($3 octets)",
+"✓ (Steckmodul 8 KB|Steckmodul 16 KB|XEGS-Steckmodul 32 KB \\(4 Bänke\\)): (.+) \\((\\d+) Bytes\\)": "✓ Cartouche : $2 ($3 octets)",
+"Port (\\d): aus – klicken zum Ändern": "Port $1 : éteint – clique pour changer"
 },
 "teile": {
 "nicht gefunden": "introuvable",
@@ -15715,7 +16034,10 @@ window.ErisWoerterSprachen = {
 ".BANK $1: MADS does not take over bank numbers – the blocks are written in source order.": ".BANK $1 : MADS ne reprend pas les numéros de banque – les blocs sont écrits dans l'ordre de la source.",
 "$1 (sine/cosine table) does not exist in MADS – please enter the values by hand or generate them with a tool.": "$1 (table sinus/cosinus) n'existe pas en MADS – saisis les valeurs à la main ou génère-les avec un outil.",
 "Unknown Atasm directive $1 – taken over unchanged.": "Directive Atasm inconnue $1 – reprise telle quelle.",
-"Macro $1: parameter with computed number could not be inserted.": "Macro $1 : impossible d'insérer un paramètre à numéro calculé."
+"Macro $1: parameter with computed number could not be inserted.": "Macro $1 : impossible d'insérer un paramètre à numéro calculé.",
+"Unstable undocumented instruction $1 (line $2).": "Instruction non documentée instable $1 (ligne $2).",
+"Undocumented instruction $1 (line $2) – stable, behaves the same on every Atari.": "Instruction non documentée $1 (ligne $2) – stable, fonctionne de la même façon sur tous les Atari.",
+"JAM at $1 (line $2) – the processor stops here.": "JAM à $1 (ligne $2) – le processeur s'arrête ici."
 }
 },
 "pl": {
@@ -17424,7 +17746,49 @@ window.ErisWoerterSprachen = {
 "Alles andere – Assembler, Compiler, Emulator, Eris-OS, Eris BASIC und Werkzeuge – ist selbst geschrieben.": "Wszystko inne – asembler, kompilatory, emulator, Eris-OS, Eris BASIC i narzędzia – zostało napisane od podstaw.",
 "Eris Studio ist Freeware: Du darfst es kostenlos für jeden Zweck nutzen und unverändert kostenlos weitergeben. Verändern, Verkaufen und der Einbau in andere Produkte sind nicht erlaubt. Den vollständigen Lizenztext findest du in LICENSE.txt.": "Eris Studio jest freeware: możesz używać go bezpłatnie w dowolnym celu i bezpłatnie przekazywać w niezmienionej postaci. Modyfikowanie, sprzedawanie i wbudowywanie w inne produkty jest niedozwolone. Pełny tekst licencji znajdziesz w LICENSE.txt.",
 "Der Text-Editor nutzt CodeMirror 5 von Marijn Haverbeke und anderen (MIT-Lizenz). Alles andere – Assembler, Compiler, Emulator, Eris-OS, Eris BASIC und Werkzeuge – ist selbst geschrieben.": "Edytor tekstu korzysta z CodeMirror 5 autorstwa Marijna Haverbeke i innych (licencja MIT). Wszystko inne – asembler, kompilatory, emulator, Eris-OS, Eris BASIC i narzędzia – zostało napisane od podstaw.",
-"Was du mit Eris Studio erstellst – Quelltexte, Grafiken, Musik, Programme – gehört dir. Du darfst deine Programme frei weitergeben, veröffentlichen und auch verkaufen.": "To, co tworzysz w Eris Studio – kod źródłowy, grafika, muzyka, programy – należy do ciebie. Możesz swobodnie udostępniać, publikować, a nawet sprzedawać swoje programy."
+"Was du mit Eris Studio erstellst – Quelltexte, Grafiken, Musik, Programme – gehört dir. Du darfst deine Programme frei weitergeben, veröffentlichen und auch verkaufen.": "To, co tworzysz w Eris Studio – kod źródłowy, grafika, muzyka, programy – należy do ciebie. Możesz swobodnie udostępniać, publikować, a nawet sprzedawać swoje programy.",
+"⌨ Joystick-Tasten …": "⌨ Klawisze joysticka …",
+"Joystick-Tasten": "Klawisze joysticka",
+"Klick auf ein Feld und drück die gewünschte Taste. Esc bricht ab, ⌫ löscht das Feld.": "Kliknij pole i naciśnij wybrany klawisz. Esc anuluje, ⌫ czyści pole.",
+"Hoch": "Góra",
+"Runter": "Dół",
+"Links": "Lewo",
+"Rechts": "Prawo",
+"Feuer": "Fire",
+"Feuer 2": "Fire 2",
+"Joystick 1": "Joystick 1",
+"Joystick 2": "Joystick 2",
+"Taste drücken …": "Naciśnij klawisz …",
+"Standard": "Domyślne",
+"Fertig": "Gotowe",
+"Tastatur Port 1:": "Klawiatura port 1:",
+"Tastatur Port 2:": "Klawiatura port 2:",
+"Belegung ändern:": "Zmiana klawiszy:",
+"⚙ Einstellungen → Joystick-Tasten": "⚙ Ustawienia → Klawisze joysticka",
+"Undokumentierte Befehle": "Nieudokumentowane rozkazy",
+"Das Ergebnis hängt vom einzelnen Prozessor, der Temperatur oder DMA ab – auf einem anderen Atari kann es anders aussehen. Siehe 6502-Referenz → Undokumentierte Befehle.": "Wynik zależy od konkretnego procesora, temperatury lub DMA – na innym Atari może wyglądać inaczej. Zobacz dokumentację 6502 → Nieudokumentowane rozkazy.",
+"Nur zur Info. Manche Emulatoren oder Prozessor-Ersatzkarten (65C02/65816) kennen ihn nicht.": "Tylko dla informacji. Niektóre emulatory i zamienne procesory (65C02/65816) go nie znają.",
+"Nur RESET hilft danach. Wenn das Absicht ist (z. B. als Falle), mit ; ok markieren.": "Potem pomaga tylko RESET. Jeśli to zamierzone (np. jako pułapka), oznacz ; ok.",
+"Befehle": "Rozkazy",
+"Schleife": "pętla",
+"Durchlauf": "przebieg",
+"ohne DMA; eine Rasterzeile hat 114 Takte": "bez DMA; linia rastra ma 114 cykli",
+"Höchstwert: Seitengrenze bei abs,x / abs,y / (zp),y überschritten, Verzweigungen genommen": "Maksimum: przekroczona granica strony przy abs,x / abs,y / (zp),y, skoki wykonane",
+"Schleife: pro Durchlauf": "Pętla: na przebieg",
+"der letzte Durchlauf (ohne Sprung) ist 1 Takt kürzer": "ostatni przebieg (bez skoku) jest o 1 cykl krótszy",
+"Unterprogramme (jsr) sind nur mit 6 Takten für den Aufruf gezählt, ihr Inhalt nicht.": "Podprogramy (jsr) liczone są tylko jako 6 cykli wywołania, bez ich zawartości.",
+"Befehle markiert": "rozkazów zaznaczonych",
+"lädt": "wczytuje",
+"schreibt": "zapisuje",
+"Sektor": "sektor",
+"Art des Programms:": "Rodzaj programu:",
+"Anlegen": "Utwórz",
+"💾 Programm (.xex)": "💾 Program (.xex)",
+"💿 Bootdiskette (.atr)": "💿 Dyskietka startowa (.atr)",
+"📼 Kassette (.cas)": "📼 Kaseta (.cas)",
+"🎮 Steckmodul 8 KB (.car)": "🎮 Moduł 8 KB (.car)",
+"🎮 Steckmodul 16 KB (.car)": "🎮 Moduł 16 KB (.car)",
+"🎮 XEGS-Modul 32 KB (.car)": "🎮 Moduł XEGS 32 KB (.car)"
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "„$1” nie znajduje się w otwartym folderze. Przeglądarka może zaglądać tylko do folderów, na które pozwolisz – dodaj folder nadrzędny (np. „Atari”) jako folder wyszukiwania:",
@@ -17636,7 +18000,12 @@ window.ErisWoerterSprachen = {
 "OS-ROM geladen: (.+) \\(Atari 400/800\\)": "Wczytano ROM OS: $1 (Atari 400/800)",
 "Steckmodul: Modultyp (\\d+) wird noch nicht unterstützt": "Cartridge: typ $1 nie jest jeszcze obsługiwany",
 "Steckmodul: Unbekannte Modulgröße: (\\d+) Bytes": "Cartridge: nieznany rozmiar: $1 bajtów",
-"Steckmodul: Größe passt nicht zum Modultyp (.+): (\\d+) Bytes": "Cartridge: rozmiar nie pasuje do typu $1: $2 bajtów"
+"Steckmodul: Größe passt nicht zum Modultyp (.+): (\\d+) Bytes": "Cartridge: rozmiar nie pasuje do typu $1: $2 bajtów",
+"▣ Neues Projekt (.+) angelegt \\((.+), Hauptdatei (.+)\\)\\.": "▣ Utworzono nowy projekt $1 ($2, plik główny $3).",
+"✓ Bootdiskette \\((\\d+) Sektoren Boot-Code\\): (.+) \\((\\d+) Bytes\\)": "✓ Dyskietka startowa ($1 sektorów kodu): $2 ($3 bajtów)",
+"✓ Kassette \\((\\d+) Blöcke\\): (.+) \\((\\d+) Bytes\\)": "✓ Kaseta ($1 bloków): $2 ($3 bajtów)",
+"✓ (Steckmodul 8 KB|Steckmodul 16 KB|XEGS-Steckmodul 32 KB \\(4 Bänke\\)): (.+) \\((\\d+) Bytes\\)": "✓ Moduł: $2 ($3 bajtów)",
+"Port (\\d): aus – klicken zum Ändern": "Port $1: wył. – kliknij, aby zmienić"
 },
 "teile": {
 "nicht gefunden": "nie znaleziono",
@@ -17751,7 +18120,10 @@ window.ErisWoerterSprachen = {
 ".BANK $1: MADS does not take over bank numbers – the blocks are written in source order.": ".BANK $1: MADS nie przejmuje numerów banków – bloki są zapisywane w kolejności źródła.",
 "$1 (sine/cosine table) does not exist in MADS – please enter the values by hand or generate them with a tool.": "$1 (tabela sinusów/cosinusów) nie istnieje w MADS – wpisz wartości ręcznie lub wygeneruj je narzędziem.",
 "Unknown Atasm directive $1 – taken over unchanged.": "Nieznana dyrektywa Atasm $1 – przejęta bez zmian.",
-"Macro $1: parameter with computed number could not be inserted.": "Makro $1: nie udało się wstawić parametru o obliczanym numerze."
+"Macro $1: parameter with computed number could not be inserted.": "Makro $1: nie udało się wstawić parametru o obliczanym numerze.",
+"Unstable undocumented instruction $1 (line $2).": "Niestabilny nieudokumentowany rozkaz $1 (wiersz $2).",
+"Undocumented instruction $1 (line $2) – stable, behaves the same on every Atari.": "Nieudokumentowany rozkaz $1 (wiersz $2) – stabilny, działa tak samo na każdym Atari.",
+"JAM at $1 (line $2) – the processor stops here.": "JAM pod $1 (wiersz $2) – tutaj procesor się zatrzymuje."
 }
 }
 };
@@ -17796,6 +18168,9 @@ kap('workspace', 'Eris Workspace y proyectos', G.start, `
 <li><b>📁 Abrir un solo proyecto</b> – solo una carpeta de proyecto, sin workspace.</li>
 <li>En el navegador, Eris Studio pide acceso una vez por seguridad; después basta con pulsar <b>↺ … volver a abrir</b>.</li>
 </ul>
+<h4>Nuevo proyecto: programa, disquete de arranque, cinta o cartucho</h4>
+<p><b>✨ Nuevo proyecto</b> pide nombre y tipo. Cada plantilla es un solo archivo (variables, display list, programa principal, bucle principal, subrutinas) y funciona al instante con F5: <b>Programa (.xex)</b>, <b>Disquete de arranque (.atr)</b> con cabecera de 6 bytes, <b>Cinta (.cas)</b> con bloques de 128 bytes (600 baudios), <b>Cartucho 8/16 KB (.car)</b> con cabecera en $BFFA y <b>Cartucho XEGS 32 KB</b> con 4 bancos (<code>org $8000,$0000</code> … , cambio con <code>sta $D500</code>).</p>
+<p>El archivo que se genera lo decide la línea <code>; AUSGABE: ATR</code> (o CAS, CAR8, CAR16, XEGS32) en el archivo principal; también puedes ponerla en tus propios proyectos.</p>
 <h4>El árbol</h4>
 <ul>
 <li><b>▣</b> = proyecto (carpeta con fuentes), <b>▤</b> = carpeta, <b>◆</b> = archivo fuente, <b>≡</b> = archivo de texto, <b>▶</b> = programa (.xex), <b>◙</b> = disco (.atr).</li>
@@ -17854,6 +18229,8 @@ kap('editor', 'Editor', G.prog, `
 <tr><td>${k(M + '⌥[')}</td><td>Plegar/desplegar el bloque bajo el cursor</td></tr>
 <tr><td>${k(M + '⇧⌥[')} / ${k(M + '⇧⌥]')}</td><td>Plegar / desplegar todos los bloques</td></tr>
 </table>
+<h4>Contar ciclos</h4>
+<p>Selecciona una o varias líneas: en la barra de estado aparece al instante cuántos ciclos necesita el código seleccionado (⏱), como mínimo y máximo: los cruces de página con <code>abs,x</code> / <code>abs,y</code> / <code>(zp),y</code> y los saltos tomados marcan la diferencia. Si la última instrucción salta al principio de la selección, Eris Studio muestra además los ciclos <b>por pasada del bucle</b>. Las llamadas con <code>jsr</code> solo cuentan 6 ciclos. El DMA (pantalla, jugadores) no está incluido: una línea de barrido tiene 114 ciclos. Para mediciones exactas en el programa en marcha, usa el perfilador del emulador.</p>
 <h4>Plegado</h4>
 <p>Cada <code>.proc … .endp</code>, <code>.macro … .endm</code>, <code>.local</code> y cada tramo entre líneas separadoras se puede plegar con el triangulito del margen. El botón <b>Plegar</b> de arriba pliega o despliega todo a la vez.</p>
 <h4>Esquema</h4>
@@ -18097,9 +18474,9 @@ kap('emulator', 'Emulador', G.emu, `
 </ul>
 <h4>Controles</h4>
 <table>
-<tr><td>Puerto de joystick 1</td><td>Flechas + espacio, Ctrl o ⌘ (disparo)</td></tr>
-<tr><td>Puerto de joystick 2</td><td>W A S D + Mayús izquierda o Q</td></tr>
-<tr><td>Barra espaciadora del Atari</td><td>${k('⌥ espacio')} (el espacio solo es disparo)</td></tr>
+<tr><td>Puerto de joystick 1</td><td>Flechas + ⌘ (disparo) – configurable en ⚙ Ajustes → Teclas del joystick</td></tr>
+<tr><td>Puerto de joystick 2</td><td>W A S D + Mayús izquierda o Q – actívalo primero (clic en J2 → teclado); si no, estas teclas van al teclado del Atari</td></tr>
+<tr><td>Barra espaciadora del Atari</td><td>${k('espacio')} (si el espacio es disparo: ${k('⌥ espacio')})</td></tr>
 <tr><td>START / SELECT / OPTION</td><td>${k('F2')} / ${k('F3')} / ${k('F4')}</td></tr>
 <tr><td>HELP (XL/XE)</td><td>${k('F6')} o el botón HELP bajo la imagen</td></tr>
 <tr><td>Otros mandos</td><td>Pulsa <b>J1</b>/<b>J2</b> bajo la pantalla: teclado, ratón/trackpad, paddle, joystick/gamepad USB</td></tr>
@@ -18722,6 +19099,9 @@ kap('workspace', 'Eris Workspace et projets', G.start, `
 <li><b>📁 Ouvrir un seul projet</b> – juste un dossier de projet, sans workspace.</li>
 <li>Dans le navigateur, Eris Studio demande l'accès une fois pour des raisons de sécurité ; ensuite un clic sur <b>↺ … rouvrir</b> suffit.</li>
 </ul>
+<h4>Nouveau projet : programme, disquette de boot, cassette ou cartouche</h4>
+<p><b>✨ Nouveau projet</b> demande un nom et un type. Chaque modèle tient dans un fichier (variables, display list, programme principal, boucle principale, sous-programmes) et tourne aussitôt avec F5 : <b>Programme (.xex)</b>, <b>Disquette de boot (.atr)</b> avec en-tête de 6 octets, <b>Cassette (.cas)</b> avec blocs de 128 octets (600 bauds), <b>Cartouche 8/16 Ko (.car)</b> avec en-tête en $BFFA et <b>Cartouche XEGS 32 Ko</b> à 4 banques (<code>org $8000,$0000</code> … , changement avec <code>sta $D500</code>).</p>
+<p>Le fichier produit est choisi par la ligne <code>; AUSGABE: ATR</code> (ou CAS, CAR8, CAR16, XEGS32) dans le fichier principal – tu peux aussi l'ajouter à tes propres projets.</p>
 <h4>L'arbre</h4>
 <ul>
 <li><b>▣</b> = projet (dossier avec sources), <b>▤</b> = dossier, <b>◆</b> = fichier source, <b>≡</b> = fichier texte, <b>▶</b> = programme (.xex), <b>◙</b> = disquette (.atr).</li>
@@ -18780,6 +19160,8 @@ kap('editor', 'Éditeur', G.prog, `
 <tr><td>${k(M + '⌥[')}</td><td>Replier/déplier le bloc sous le curseur</td></tr>
 <tr><td>${k(M + '⇧⌥[')} / ${k(M + '⇧⌥]')}</td><td>Replier / déplier tous les blocs</td></tr>
 </table>
+<h4>Compter les cycles</h4>
+<p>Sélectionne une ou plusieurs lignes : la barre d'état affiche aussitôt le nombre de cycles du code sélectionné (⏱), en minimum et maximum : les franchissements de page avec <code>abs,x</code> / <code>abs,y</code> / <code>(zp),y</code> et les branchements pris font la différence. Si la dernière instruction revient au début de la sélection, Eris Studio affiche aussi les cycles <b>par passage de boucle</b>. Les appels <code>jsr</code> ne comptent que 6 cycles. Le DMA (écran, joueurs) n'est pas inclus – une ligne de balayage compte 114 cycles. Pour des mesures exactes dans le programme en cours, utilise le profileur de l'émulateur.</p>
 <h4>Repli</h4>
 <p>Chaque <code>.proc … .endp</code>, <code>.macro … .endm</code>, <code>.local</code> et chaque section entre lignes de séparation se replie avec le petit triangle dans la marge. Le bouton <b>Replier</b> en haut replie ou déplie tout d'un coup.</p>
 <h4>Plan</h4>
@@ -19023,9 +19405,9 @@ kap('emulator', 'Émulateur', G.emu, `
 </ul>
 <h4>Commandes</h4>
 <table>
-<tr><td>Port joystick 1</td><td>Flèches + espace, Ctrl ou ⌘ (tir)</td></tr>
-<tr><td>Port joystick 2</td><td>W A S D + Maj gauche ou Q</td></tr>
-<tr><td>Barre d'espace Atari</td><td>${k('⌥ espace')} (l'espace seul est le tir)</td></tr>
+<tr><td>Port joystick 1</td><td>Flèches + ⌘ (tir) – modifiable dans ⚙ Réglages → Touches du joystick</td></tr>
+<tr><td>Port joystick 2</td><td>W A S D + Maj gauche ou Q – à activer d'abord (clic sur J2 → clavier) ; sinon ces touches vont au clavier Atari</td></tr>
+<tr><td>Barre d'espace Atari</td><td>${k('espace')} (si l'espace sert de tir : ${k('⌥ espace')})</td></tr>
 <tr><td>START / SELECT / OPTION</td><td>${k('F2')} / ${k('F3')} / ${k('F4')}</td></tr>
 <tr><td>HELP (XL/XE)</td><td>${k('F6')} ou le bouton HELP sous l'image</td></tr>
 <tr><td>Autres manettes</td><td>Clique <b>J1</b>/<b>J2</b> sous l'écran : clavier, souris/pavé tactile, paddle, joystick/manette USB</td></tr>
@@ -19648,6 +20030,9 @@ kap('workspace', 'Eris Workspace i projekty', G.start, `
 <li><b>📁 Otwórz pojedynczy projekt</b> – tylko jeden folder projektu, bez workspace'u.</li>
 <li>W przeglądarce Eris Studio ze względów bezpieczeństwa raz pyta o dostęp; potem wystarczy kliknąć <b>↺ … otwórz ponownie</b>.</li>
 </ul>
+<h4>Nowy projekt: program, dyskietka startowa, kaseta lub moduł</h4>
+<p><b>✨ Nowy projekt</b> pyta o nazwę i rodzaj. Każdy szablon to jeden plik (zmienne, display list, program główny, pętla główna, podprogramy) i od razu działa z F5: <b>Program (.xex)</b>, <b>Dyskietka startowa (.atr)</b> z 6-bajtowym nagłówkiem, <b>Kaseta (.cas)</b> z blokami po 128 bajtów (600 bodów), <b>Moduł 8/16 KB (.car)</b> z nagłówkiem pod $BFFA oraz <b>Moduł XEGS 32 KB</b> z 4 bankami (<code>org $8000,$0000</code> … , przełączanie <code>sta $D500</code>).</p>
+<p>O tym, jaki plik powstaje, decyduje wiersz <code>; AUSGABE: ATR</code> (lub CAS, CAR8, CAR16, XEGS32) w pliku głównym – można go dopisać także do własnych projektów.</p>
 <h4>Drzewo</h4>
 <ul>
 <li><b>▣</b> = projekt (folder ze źródłami), <b>▤</b> = folder, <b>◆</b> = plik źródłowy, <b>≡</b> = plik tekstowy, <b>▶</b> = program (.xex), <b>◙</b> = dyskietka (.atr).</li>
@@ -19706,6 +20091,8 @@ kap('editor', 'Edytor', G.prog, `
 <tr><td>${k(M + '⌥[')}</td><td>Zwiń/rozwiń blok pod kursorem</td></tr>
 <tr><td>${k(M + '⇧⌥[')} / ${k(M + '⇧⌥]')}</td><td>Zwiń / rozwiń wszystkie bloki</td></tr>
 </table>
+<h4>Liczenie cykli</h4>
+<p>Zaznacz jeden lub więcej wierszy – na pasku stanu od razu pojawia się, ile cykli potrzebuje zaznaczony kod (⏱), jako wartość najmniejsza i największa: przekroczenie strony przy <code>abs,x</code> / <code>abs,y</code> / <code>(zp),y</code> i wykonane skoki robią różnicę. Jeśli ostatni rozkaz skacze z powrotem na początek zaznaczenia, Eris Studio pokazuje też cykle <b>na jeden przebieg pętli</b>. Wywołania <code>jsr</code> liczą się tylko jako 6 cykli. DMA (ekran, gracze) nie jest wliczone – linia rastra ma 114 cykli. Dokładne pomiary w działającym programie daje profiler w emulatorze.</p>
 <h4>Zwijanie</h4>
 <p>Każde <code>.proc … .endp</code>, <code>.macro … .endm</code>, <code>.local</code> i każdy odcinek między liniami podziału można zwinąć małym trójkątem na marginesie. Przycisk <b>Zwiń</b> u góry zwija lub rozwija wszystko naraz.</p>
 <h4>Konspekt</h4>
@@ -19949,9 +20336,9 @@ kap('emulator', 'Emulator', G.emu, `
 </ul>
 <h4>Sterowanie</h4>
 <table>
-<tr><td>Port joysticka 1</td><td>Strzałki + spacja, Ctrl lub ⌘ (fire)</td></tr>
-<tr><td>Port joysticka 2</td><td>W A S D + lewy Shift lub Q</td></tr>
-<tr><td>Spacja Atari</td><td>${k('⌥ spacja')} (sama spacja to fire)</td></tr>
+<tr><td>Port joysticka 1</td><td>Strzałki + ⌘ (fire) – do zmiany w ⚙ Ustawienia → Klawisze joysticka</td></tr>
+<tr><td>Port joysticka 2</td><td>W A S D + lewy Shift lub Q – najpierw włącz (klik na J2 → klawiatura); inaczej te klawisze trafiają do klawiatury Atari</td></tr>
+<tr><td>Spacja Atari</td><td>${k('spacja')} (jeśli spacja jest ustawiona jako fire: ${k('⌥ spacja')})</td></tr>
 <tr><td>START / SELECT / OPTION</td><td>${k('F2')} / ${k('F3')} / ${k('F4')}</td></tr>
 <tr><td>HELP (XL/XE)</td><td>${k('F6')} lub przycisk HELP pod obrazem</td></tr>
 <tr><td>Inne kontrolery</td><td>Kliknij <b>J1</b>/<b>J2</b> pod ekranem: klawiatura, mysz/gładzik, paddle, joystick/gamepad USB</td></tr>
@@ -20573,6 +20960,16 @@ kap('workspace', 'Eris Workspace and projects', G.start, `
 <li><b>📁 Open single project</b> – just one project folder, without a workspace.</li>
 <li>In the browser, Eris Studio asks once for access for security reasons; after that a click on <b>↺ … reopen</b> is enough.</li>
 </ul>
+<h4>New project: program, boot disk, tape or cartridge</h4>
+<p><b>✨ New project</b> asks for a name and a type. Each template is built in one file (variables, display list, main program, main loop, subroutines) and runs right away with F5:</p>
+<ul>
+<li><b>💾 Program (.xex)</b> – the normal format, starts at $2000.</li>
+<li><b>💿 Boot disk (.atr)</b> – boots without DOS: 6-byte boot header (number of sectors, load address, init), the boot init sets DOSVEC to <code>start</code>.</li>
+<li><b>📼 Tape (.cas)</b> – same header; Eris Studio writes the 128-byte records with checksum (600 baud). On a real Atari hold START at power-on.</li>
+<li><b>🎮 Cartridge 8 KB / 16 KB (.car)</b> – ROM at $A000 or $8000, cartridge header at $BFFA (start, options, init).</li>
+<li><b>🎮 XEGS cartridge 32 KB (.car)</b> – 4 banks: <code>org $8000,$0000</code> … <code>$4000</code> for banks 0–2, <code>org $A000,$6000</code> for the fixed bank 3; switch with <code>sta $D500</code>.</li>
+</ul>
+<p>Which file the build produces is set by the line <code>; AUSGABE: ATR</code> (or CAS, CAR8, CAR16, XEGS32) in the main file – you can put it into your own projects too. F5 starts the result accordingly: disk in D1, tape, or the cartridge gets plugged in.</p>
 <h4>The tree</h4>
 <ul>
 <li><b>▣</b> = project (a folder with sources), <b>▤</b> = folder, <b>◆</b> = source file, <b>≡</b> = text file, <b>▶</b> = program (.xex), <b>◙</b> = disk (.atr).</li>
@@ -20631,6 +21028,8 @@ kap('editor', 'Editor', G.prog, `
 <tr><td>${k(M + '⌥[')}</td><td>Fold/unfold the block under the cursor</td></tr>
 <tr><td>${k(M + '⇧⌥[')} / ${k(M + '⇧⌥]')}</td><td>Fold / unfold all blocks</td></tr>
 </table>
+<h4>Counting cycles</h4>
+<p>Select one or more lines – the status bar at the bottom immediately shows how many cycles the selected code takes (⏱), as minimum and maximum: page crossings with <code>abs,x</code> / <code>abs,y</code> / <code>(zp),y</code> and taken branches make the difference. If the last instruction jumps back to the start of the selection, Eris Studio also shows the cycles <b>per loop pass</b>. Calls with <code>jsr</code> count only 6 cycles. DMA (screen, players) is not included – one scanline has 114 cycles. For exact measurements in the running program, use the profiler in the emulator.</p>
 <h4>Folding</h4>
 <p>Every <code>.proc … .endp</code>, <code>.macro … .endm</code>, <code>.local</code> and every section between divider lines can be folded with the small triangle in the margin. The <b>Fold</b> button at the top folds or unfolds all at once.</p>
 <h4>Outline</h4>
@@ -20866,9 +21265,9 @@ kap('emulator', 'Emulator', G.emu, `
 </ul>
 <h4>Controls</h4>
 <table>
-<tr><td>Joystick port 1</td><td>Arrow keys + space, Ctrl or ⌘ (fire)</td></tr>
-<tr><td>Joystick port 2</td><td>W A S D + left shift or Q</td></tr>
-<tr><td>Atari space bar</td><td>${k('⌥ space')} (space alone is fire)</td></tr>
+<tr><td>Joystick port 1</td><td>Arrow keys + ⌘ (fire) – freely assignable under ⚙ Settings → Joystick keys</td></tr>
+<tr><td>Joystick port 2</td><td>W A S D + left shift or Q – switch on first (click J2 → keyboard); otherwise these keys go to the Atari keyboard</td></tr>
+<tr><td>Atari space bar</td><td>${k('space')} (if space is assigned to fire: ${k('⌥ space')})</td></tr>
 <tr><td>START / SELECT / OPTION</td><td>${k('F2')} / ${k('F3')} / ${k('F4')}</td></tr>
 <tr><td>HELP (XL/XE)</td><td>${k('F6')} or the HELP button below the picture</td></tr>
 <tr><td>Other controllers</td><td>Click <b>J1</b>/<b>J2</b> under the screen: keyboard, mouse/trackpad, paddle, USB joystick/gamepad</td></tr>
@@ -21787,20 +22186,50 @@ function kapitelGrundlagen(EN) {
 
 function kapitelOpcodes(EN) {
   const D = window.ErisHelferDaten;
-  let s = '<p>' + (EN ? 'All 256 opcodes: row = high nibble, column = low nibble. Each cell shows the instruction, the addressing mode and the cycles; a click opens the instruction. Empty cells are illegal opcodes (not supported by MADS without options).'
-    : 'Alle 256 Opcodes: Zeile = oberes Halbbyte, Spalte = unteres Halbbyte. Jede Zelle zeigt Befehl, Adressierungsart und Takte; ein Klick öffnet den Befehl. Leere Zellen sind illegale Opcodes (ohne Optionen nicht in MADS).') + '</p>';
+  let s = '<p>' + (EN ? 'All 256 opcodes: row = high nibble, column = low nibble. Each cell shows the instruction, the addressing mode and the cycles; a click opens the instruction. Cells in <i>italics</i> are undocumented (“illegal”) opcodes: green = stable, orange = unstable, red = halts the CPU – see <a data-kap="undok">Undocumented instructions</a>.'
+    : 'Alle 256 Opcodes: Zeile = oberes Halbbyte, Spalte = unteres Halbbyte. Jede Zelle zeigt Befehl, Adressierungsart und Takte; ein Klick öffnet den Befehl. Zellen in <i>Schrägschrift</i> sind undokumentierte („illegale“) Opcodes: grün = stabil, orange = instabil, rot = hält die CPU an – siehe <a data-kap="undok">Undokumentierte Befehle</a>.') + '</p>';
   s += '<div class="bf-matrix-rahmen"><table class="bf-matrix"><tr><th></th>' + Array.from({ length: 16 }, (_, i) => '<th>' + i.toString(16).toUpperCase() + '</th>').join('') + '</tr>';
   const kurz = { imp: '', acc: 'A', imm: '#', zp: 'zp', zpx: 'zp,X', zpy: 'zp,Y', abs: 'abs', abx: 'abs,X', aby: 'abs,Y', ind: '(ind)', izx: '(zp,X)', izy: '(zp),Y', rel: 'rel' };
   for (let r = 0; r < 16; r++) {
     s += '<tr><th>' + r.toString(16).toUpperCase() + '</th>';
     for (let c = 0; c < 16; c++) {
       const o = D.OPCODES[r * 16 + c];
-      if (!o) { s += '<td class="bf-leer"></td>'; continue; }
+      if (!o) {
+        const u = D.UNDOK_OPCODES && D.UNDOK_OPCODES[r * 16 + c];
+        if (!u) { s += '<td class="bf-leer"></td>'; continue; }
+        s += '<td class="bf-u bf-u' + u.stab + '"><a href="#bu-' + u.undok.replace('*', 'X') + '" data-bu="' + u.undok + '" title="$' + h2(r * 16 + c) + ' – ' + (EN ? { s: 'undocumented, stable', u: 'undocumented, UNSTABLE', j: 'undocumented, halts the CPU' } : { s: 'undokumentiert, stabil', u: 'undokumentiert, INSTABIL', j: 'undokumentiert, hält die CPU an' })[u.stab] + '"><i>' + u.mn.toLowerCase() + '</i><br><small>' + kurz[u.art] + ' ' + (u.takte || '–') + (u.plus ? '*' : '') + '</small></a></td>';
+        continue;
+      }
       s += '<td><a href="#bf-' + o.mn + '" data-bf="' + o.mn + '" title="$' + h2(r * 16 + c) + '"><b>' + o.mn + '</b><br><small>' + kurz[o.art] + ' ' + o.takte + (o.plus ? '*' : '') + '</small></a></td>';
     }
     s += '</tr>';
   }
   s += '</table></div><p><small>' + (EN ? '* +1 cycle across a page (branches: +1 if taken, +2 across a page)' : '* +1 Takt über eine Seitengrenze (Verzweigungen: +1 wenn gesprungen, +2 über eine Seitengrenze)') + '</small></p>';
+  return s;
+}
+
+function kapitelUndok(EN) {
+  const D = window.ErisHelferDaten, T = (de, en) => EN ? en : de;
+  const stabText = { s: T('stabil', 'stable'), u: T('instabil', 'unstable'), j: T('hält die CPU an', 'halts the CPU') };
+  let s = '<p>' + T('Der 6502C („Sally“) im Atari führt auch die 105 Opcodes aus, die MOS nie dokumentiert hat. Viele davon sind <b>stabil</b> – sie verhalten sich auf jedem Atari gleich und werden in Demos und Spielen gern genutzt, weil sie zwei Befehle in einem erledigen und Takte sparen. Einige sind <b>instabil</b>: ihr Ergebnis hängt vom einzelnen Chip, der Temperatur oder von DMA ab. Und die JAM-Opcodes halten den Prozessor an.',
+    'The 6502C (“Sally”) in the Atari also executes the 105 opcodes that MOS never documented. Many are <b>stable</b> – they behave the same on every Atari and are popular in demos and games because they do two things at once and save cycles. Some are <b>unstable</b>: their result depends on the individual chip, temperature or DMA. And the JAM opcodes halt the processor.') + '</p>';
+  s += '<p>' + T('Eris Studio assembliert sie mit den MADS-Namen (ASO RLN LSE RRD SAX LAX DCP ISB ANC ALR ARR ANE ANX SBX LAS SHA SHS SHX SHY NPO CIM) und den gebräuchlichen anderen Namen (SLO RLA SRE RRA ISC DCM XAA LXA AHX TAS SXA SYA DOP TOP JAM KIL …), der Emulator führt sie aus, und die Fehlersuche meldet instabile Befehle als Warnung. Hinweis: 65C02- und 65816-Ersatzprozessoren kennen sie nicht.',
+    'Eris Studio assembles them with the MADS names (ASO RLN LSE RRD SAX LAX DCP ISB ANC ALR ARR ANE ANX SBX LAS SHA SHS SHX SHY NPO CIM) and the usual other names (SLO RLA SRE RRA ISC DCM XAA LXA AHX TAS SXA SYA DOP TOP JAM KIL …), the emulator executes them, and the bug finder reports unstable ones as warnings. Note: 65C02 and 65816 replacement CPUs do not support them.') + '</p>';
+  s += '<div class="bf-index">' + Object.keys(D.UNDOK).map(m => '<a href="#bu-' + m.replace('*', 'X') + '" data-bu="' + m + '" class="bf-u' + D.UNDOK[m].stab + '">' + m.replace('*', '') + '</a>').join('') + '</div>';
+  for (const [mn, u] of Object.entries(D.UNDOK)) {
+    const id = 'bu-' + mn.replace('*', 'X');
+    s += '<div class="bf" id="' + id + '"><div class="bf-kopf"><span class="bf-mn">' + mn.replace('*', '') + '</span><span class="bf-name">' + esc(EN ? u.enKurz : u.kurz) + '</span><span class="bf-stab bf-stab' + u.stab + '">' + stabText[u.stab] + '</span>' + (u.alias.length ? '<span class="bf-op">' + T('auch', 'also') + ': ' + u.alias.join(' ') + '</span>' : '') + '</div>';
+    s += '<p>' + esc(EN ? u.enText : u.text) + '</p>';
+    if (u.flags) s += '<p><small>' + T('Flags', 'Flags') + ': ' + u.flags.split('').join(' ') + '</small></p>';
+    s += '<table class="bf-arten"><tr><th>' + T('Adressierung', 'Addressing mode') + '</th><th>' + T('Schreibweise', 'Syntax') + '</th><th>Opcode</th><th>Bytes</th><th>' + T('Takte', 'Cycles') + '</th></tr>';
+    for (const a of u.arten) {
+      const name = mn === 'NOP*' ? 'nop' : mn.toLowerCase();
+      const schreib = (name + ' ' + (ART_SCHREIB[a.art] || '')).trim();
+      let t = a.takte ? String(a.takte) : '–'; if (a.plus) t += T(' (+1 über eine Seitengrenze)', ' (+1 across a page)');
+      s += '<tr><td>' + ART_NAME[a.art][EN ? 1 : 0] + '</td><td><code>' + esc(schreib) + '</code></td><td><code>$' + h2(a.op) + '</code></td><td>' + a.bytes + '</td><td>' + t + '</td></tr>';
+    }
+    s += '</table></div>';
+  }
   return s;
 }
 
@@ -21810,9 +22239,13 @@ const STIL = `.bf{border:1px solid rgba(128,128,128,.28);border-radius:10px;padd
 .bf-flags{border-collapse:collapse;margin:6px 0}.bf-flags th,.bf-flags td{width:26px;text-align:center;padding:2px 4px;font:12px var(--mono,monospace);border:1px solid rgba(128,128,128,.25)}.bf-flags td.bf-an{background:rgba(232,135,58,.22);font-weight:700}.bf-flags td.bf-aus{opacity:.35}
 .bf-arten{border-collapse:collapse;margin:6px 0 8px}.bf-arten th,.bf-arten td{padding:3px 10px;border-bottom:1px solid rgba(128,128,128,.18);text-align:left;font-size:13px}
 .bf-tipp{opacity:.9;font-size:13px}.bf-index{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0 10px}.bf-index a,.bf-gruppe a{font:12px var(--mono,monospace);padding:2px 6px;border-radius:5px;background:rgba(128,128,128,.14);cursor:pointer;text-decoration:none;color:inherit}.bf-index a:hover,.bf-gruppe a:hover{background:rgba(232,135,58,.3)}
-.bf-gruppe{margin:4px 0}.bf-matrix-rahmen{overflow:auto}.bf-matrix{border-collapse:collapse;font-size:11px}.bf-matrix th{padding:2px 5px;opacity:.7}.bf-matrix td{border:1px solid rgba(128,128,128,.22);padding:2px 3px;text-align:center;min-width:46px}.bf-matrix td a{color:inherit;text-decoration:none;cursor:pointer;display:block}.bf-matrix td a:hover{color:#e8873a}.bf-matrix td.bf-leer{background:rgba(128,128,128,.07)}`;
+.bf-gruppe{margin:4px 0}.bf-matrix-rahmen{overflow:auto}.bf-matrix{border-collapse:collapse;font-size:11px}.bf-matrix th{padding:2px 5px;opacity:.7}.bf-matrix td{border:1px solid rgba(128,128,128,.22);padding:2px 3px;text-align:center;min-width:46px}.bf-matrix td a{color:inherit;text-decoration:none;cursor:pointer;display:block}.bf-matrix td a:hover{color:#e8873a}.bf-matrix td.bf-leer{background:rgba(128,128,128,.07)}
+.bf-matrix td.bf-u i{font-weight:600}.bf-matrix td.bf-us{background:rgba(80,200,120,.10)}.bf-matrix td.bf-uu{background:rgba(255,160,60,.16)}.bf-matrix td.bf-uj{background:rgba(255,80,80,.16)}
+.bf-stab{font-size:11px;padding:1px 8px;border-radius:999px}.bf-stabs{background:rgba(80,200,120,.18)}.bf-stabu{background:rgba(255,160,60,.25)}.bf-stabj{background:rgba(255,80,80,.25)}
+.bf-index a.bf-uu{background:rgba(255,160,60,.22)}.bf-index a.bf-uj{background:rgba(255,80,80,.22)}`;
 
-window.Eris6502 = { I, GRUPPEN, kapitelGrundlagen, kapitelBefehle, kapitelOpcodes, STIL, istBefehl: m => !!I[String(m).toUpperCase()] };
+const undokName = m => { const D = window.ErisHelferDaten; if (!D || !D.UNDOK) return null; m = String(m || '').toUpperCase(); if (m === 'NPO' || m === 'DOP' || m === 'TOP' || m === 'SKB' || m === 'SKW') return 'NOP*'; if (D.UNDOK[m]) return m; for (const k in D.UNDOK) if (D.UNDOK[k].alias.includes(m)) return k; return null; };
+window.Eris6502 = { I, GRUPPEN, kapitelGrundlagen, kapitelBefehle, kapitelOpcodes, kapitelUndok, undokName, STIL, istBefehl: m => !!I[String(m).toUpperCase()] };
 })();
 
 // ============================================================================
@@ -21853,6 +22286,16 @@ const HILFE = [
 <li><b>📁 Einzelnes Projekt öffnen</b> – nur einen Projektordner, ohne Workspace.</li>
 <li>Im Browser fragt Eris Studio aus Sicherheitsgründen einmal nach dem Zugriff; danach reicht ein Klick auf <b>↺ … wieder öffnen</b>.</li>
 </ul>
+<h4>Neues Projekt: Programm, Bootdiskette, Kassette oder Steckmodul</h4>
+<p><b>✨ Neues Projekt</b> fragt nach Namen und Art. Jede Vorlage ist in einer Datei aufgebaut (Variablen, Displayliste, Hauptprogramm, Hauptschleife, Unterprogramme) und läuft sofort mit F5:</p>
+<ul>
+<li><b>💾 Programm (.xex)</b> – das normale Format, Start bei $2000.</li>
+<li><b>💿 Bootdiskette (.atr)</b> – bootet ohne DOS: 6-Byte-Bootkopf (Anzahl Sektoren, Ladeadresse, Init), Boot-Init setzt DOSVEC auf <code>start</code>.</li>
+<li><b>📼 Kassette (.cas)</b> – gleicher Kopf, Eris Studio schreibt die Blöcke zu 128 Bytes mit Prüfsumme (600 Baud). Am echten Atari START beim Einschalten halten.</li>
+<li><b>🎮 Steckmodul 8 KB / 16 KB (.car)</b> – ROM bei $A000 bzw. $8000, Modulkopf bei $BFFA (Start, Optionen, Init).</li>
+<li><b>🎮 XEGS-Modul 32 KB (.car)</b> – 4 Bänke: <code>org $8000,$0000</code> … <code>$4000</code> für Bank 0–2, <code>org $A000,$6000</code> für die feste Bank 3; umschalten mit <code>sta $D500</code>.</li>
+</ul>
+<p>Welche Datei beim Bauen entsteht, bestimmt die Zeile <code>; AUSGABE: ATR</code> (bzw. CAS, CAR8, CAR16, XEGS32) in der Hauptdatei – die kannst du auch in eigene Projekte schreiben. F5 startet das Ergebnis passend: Diskette in D1, Kassette, oder das Modul wird eingesteckt.</p>
 <h4>Der Baum</h4>
 <ul>
 <li><b>▣</b> = Projekt (ein Ordner mit Quelltexten), <b>▤</b> = Ordner, <b>◆</b> = Quelltext, <b>≡</b> = Textdatei, <b>▶</b> = Programm (.xex), <b>◙</b> = Diskette (.atr).</li>
@@ -21912,6 +22355,8 @@ const HILFE = [
 <tr><td>${k(M + '⌥[')}</td><td>Block unter dem Cursor falten/aufklappen</td></tr>
 <tr><td>${k(M + '⇧⌥[')} / ${k(M + '⇧⌥]')}</td><td>Alle Blöcke zuklappen / aufklappen</td></tr>
 </table>
+<h4>Takte zählen</h4>
+<p>Markiere eine oder mehrere Zeilen – unten in der Statusleiste erscheint sofort, wie viele Takte der markierte Code braucht (⏱), als kleinster und größter Wert: Seitengrenzen bei <code>abs,x</code> / <code>abs,y</code> / <code>(zp),y</code> und genommene Verzweigungen machen den Unterschied. Springt der letzte Befehl an den Anfang der Markierung zurück, zeigt Eris Studio zusätzlich die Takte <b>pro Schleifendurchlauf</b>. Aufrufe mit <code>jsr</code> zählen nur mit 6 Takten. DMA (Bildschirm, Spieler) ist nicht eingerechnet – eine Rasterzeile hat 114 Takte. Genaue Messungen im laufenden Programm liefert der Profiler im Emulator.</p>
 <h4>Falten</h4>
 <p>Jede <code>.proc … .endp</code>, <code>.macro … .endm</code>, <code>.local</code> und jeder Abschnitt zwischen Trennlinien lässt sich über das kleine Dreieck am Rand zuklappen. Der Knopf <b>Falten</b> oben klappt alle auf einmal zu oder auf.</p>
 <h4>Gliederung</h4>
@@ -22211,9 +22656,9 @@ ende    jmp ende
 </ul>
 <h4>Bedienung</h4>
 <table>
-<tr><td>Joystick Port 1</td><td>Pfeiltasten + Leertaste, Strg oder ⌘ (Feuer)</td></tr>
-<tr><td>Joystick Port 2</td><td>W A S D + linke Umschalttaste oder Q</td></tr>
-<tr><td>Atari-Leertaste</td><td>${k('⌥ Leertaste')} (die Leertaste allein ist Feuer)</td></tr>
+<tr><td>Joystick Port 1</td><td>Pfeiltasten + ⌘ (Feuer) – frei belegbar unter ⚙ Einstellungen → Joystick-Tasten</td></tr>
+<tr><td>Joystick Port 2</td><td>W A S D + linke Umschalttaste oder Q – erst einschalten (Klick auf J2 → Tastatur); sonst gehen diese Tasten an die Atari-Tastatur</td></tr>
+<tr><td>Atari-Leertaste</td><td>${k('Leertaste')} (ist die Leertaste als Feuer belegt: ${k('⌥ Leertaste')})</td></tr>
 <tr><td>START / SELECT / OPTION</td><td>${k('F2')} / ${k('F3')} / ${k('F4')}</td></tr>
 <tr><td>HELP (XL/XE)</td><td>${k('F6')} oder Knopf HELP unter dem Bild</td></tr>
 <tr><td>Andere Steuerung</td><td>Klick auf <b>J1</b>/<b>J2</b> unter dem Bild: Tastatur, Maus/Trackpad, Paddle, USB-Joystick/Gamepad</td></tr>
@@ -22721,6 +23166,7 @@ function textVon(h) { const d = document.createElement('div'); d.innerHTML = h; 
     { id: 'cpu6502', titel: TS('6502 – Grundlagen', '6502 – basics'), gruppe: G, get html() { return da() ? Eris6502.kapitelGrundlagen(EN) : ''; } },
     { id: 'befehle', titel: TS('6502-Befehle A–Z', '6502 instructions A–Z'), gruppe: G, get html() { return da() ? Eris6502.kapitelBefehle(EN) : ''; } },
     { id: 'opcodes', titel: TS('Opcode-Tabelle', 'Opcode table'), gruppe: G, get html() { return da() ? Eris6502.kapitelOpcodes(EN) : ''; } },
+    { id: 'undok', titel: TS('Undokumentierte Befehle', 'Undocumented instructions'), gruppe: G, get html() { return da() && Eris6502.kapitelUndok ? Eris6502.kapitelUndok(EN) : ''; } },
   ];
   const i = HILFE.findIndex(k => k.id === 'emulator');
   HILFE.splice(i < 0 ? HILFE.length : i, 0, ...neu);
@@ -22773,6 +23219,7 @@ function zeigen(id, q) {
   // 6502-Befehle: Verweise auf einzelne Befehle
   if (window.Eris6502 && !document.getElementById('bfStil')) { const st = document.createElement('style'); st.id = 'bfStil'; st.textContent = Eris6502.STIL; document.head.appendChild(st); }
   art.querySelectorAll('a[data-bf]').forEach(a => a.onclick = e => { e.preventDefault(); befehl(a.dataset.bf); });
+  art.querySelectorAll('a[data-bu]').forEach(a => a.onclick = e => { e.preventDefault(); befehl(a.dataset.bu); });
   // Kopieren-Knopf an Code-Beispielen
   art.querySelectorAll('pre').forEach(p => {
     const EN = window.ErisSprache && ErisSprache.englisch(), KOP = TS('Kopieren', 'Copy');
@@ -22787,6 +23234,15 @@ function zeigen(id, q) {
 // einen 6502-Befehl in der Referenz zeigen (F1 im Editor, Links in der Hilfe)
 function befehl(mn) {
   mn = String(mn || '').toUpperCase();
+  if (window.Eris6502 && !Eris6502.istBefehl(mn) && Eris6502.undokName && Eris6502.undokName(mn.replace('X', '*') === 'NOP*' ? 'NOP*' : mn)) {
+    const k = mn === 'NOPX' ? 'NOP*' : Eris6502.undokName(mn);
+    if (!fenster) bauen();
+    fenster.style.display = 'flex';
+    if (aktiv !== 'undok') zeigen('undok');
+    const z = fenster.querySelector('#bu-' + k.replace('*', 'X'));
+    if (z) { z.scrollIntoView({ block: 'start' }); z.classList.remove('blink'); void z.offsetWidth; z.classList.add('blink'); }
+    return true;
+  }
   if (!window.Eris6502 || !Eris6502.istBefehl(mn)) return false;
   if (!fenster) bauen();
   fenster.style.display = 'flex';
@@ -31827,24 +32283,210 @@ async function projektAktivieren(name) {
   baumZeichnen(); oeffne(h.pfad);
   konsole('★ Aktives Projekt: ' + name + ' (Hauptdatei ' + h.name + ')', 'ok');
 }
-// Workspace: neues Projekt = Ordner + Hauptdatei aus der Vorlage (Peters Style)
+// ---------------------------------------------------------------- Projektvorlagen: XEX, Bootdiskette, Kassette, Steckmodule
+// Peters Style: alles in einer Datei, zuerst Variablen, dann Displayliste, Hauptprogramm, Hauptschleife, Unterprogramme.
+// Die Zeile „; AUSGABE: …“ sagt dem Bauen, welche Datei entsteht (ATR, CAS, CAR).
+const PROJEKTARTEN = [
+  ['XEX', '💾 Programm (.xex)', 'Normales Programm, wird von DOS oder direkt geladen – Start bei $2000', 'Normal program, loaded by DOS or directly – starts at $2000'],
+  ['ATR', '💿 Bootdiskette (.atr)', 'Bootet direkt von Diskette, ohne DOS (Bootsektoren mit Kopf)', 'Boots straight from disk, without DOS (boot sectors with header)'],
+  ['CAS', '📼 Kassette (.cas)', 'Boot-Kassette: START beim Einschalten halten', 'Boot tape: hold START while switching on'],
+  ['CAR8', '🎮 Steckmodul 8 KB (.car)', '$A000–$BFFF, Modulkopf bei $BFFA', '$A000–$BFFF, cartridge header at $BFFA'],
+  ['CAR16', '🎮 Steckmodul 16 KB (.car)', '$8000–$BFFF, Modulkopf bei $BFFA', '$8000–$BFFF, cartridge header at $BFFA'],
+  ['XEGS32', '🎮 XEGS-Modul 32 KB (.car)', '4 Bänke à 8 KB: Bank 0–2 umschaltbar bei $8000, Bank 3 fest bei $A000', '4 banks of 8 KB: banks 0–2 switchable at $8000, bank 3 fixed at $A000'],
+];
+function projektVorlage(art, name) {
+  const en = !!(window.ErisSprache && ErisSprache.englisch()), L = (de, e) => en ? e : de;
+  if (art === 'XEX') return VORLAGE.replace(/Neues Projekt|New project/, name);
+  const kopf = (titel, zeilen) => [';=====================================================================', '; ' + name + ' – ' + titel, ...zeilen.map(z => '; ' + z), ';=====================================================================', '; AUSGABE: ' + art, ''];
+  const variablen = (extra) => [
+    ';--------------------------------------------------------- ' + L('Variablen', 'Variables'),
+    'sdmctl\t= $022F\t\t; ' + L('DMA-Schatten', 'DMA shadow'),
+    'sdlstl\t= $0230\t\t; ' + L('Displaylisten-Zeiger (Schatten)', 'display list pointer (shadow)'),
+    'color2\t= $02C6\t\t; ' + L('Hintergrund Textmodus', 'text mode background'),
+    'color4\t= $02C8\t\t; ' + L('Rahmen', 'border'),
+    'rtclok\t= $0012\t\t; ' + L('Uhr: rtclok+2 zählt 50x pro Sekunde', 'clock: rtclok+2 counts 50 times a second'),
+    ...extra, ''];
+  const displayliste = (lms) => [
+    ';--------------------------------------------------------- ' + L('Displayliste', 'Display list'),
+    'displayliste',
+    '\t\t.by 112,112,112\t\t\t; ' + L('24 Leerzeilen', '24 blank lines'),
+    '\t\t.by 66,<' + lms + ',>' + lms + '\t\t; ANTIC 2 + LMS',
+    '\t\t:23 .by 2\t\t\t; ' + L('23 weitere Textzeilen', '23 more text lines'),
+    '\t\t.by 65,<displayliste,>displayliste\t; ' + L('Sprung + warten auf VBI', 'jump + wait for VBI'), ''];
+  const init = [
+    ';--------------------------------------------------------- ' + L('Hauptprogramm', 'Main program'),
+    'start\t\tlda #<displayliste\t; ' + L('Init: eigene Displayliste', 'init: own display list'),
+    '\t\tsta sdlstl',
+    '\t\tlda #>displayliste',
+    '\t\tsta sdlstl+1',
+    '\t\tlda #$94\t\t; ' + L('blaugrün', 'blue-green'),
+    '\t\tsta color2',
+    '\t\tsta color4', ''];
+  const schleife = [
+    ';--------------------------------------------------------- ' + L('Hauptschleife', 'Main loop'),
+    'schleife\tlda rtclok+2\t\t; ' + L('Farbe mit der Uhr ändern', 'change colour with the clock'),
+    '\t\tand #$F0',
+    '\t\tora #$04',
+    '\t\tsta color4',
+    '\t\tjmp schleife', ''];
+  const trenner = [';=====================================================================', '; ' + L('Unterprogramme', 'Subroutines'), ';=====================================================================', ''];
+  const bild = (text) => [';--------------------------------------------------------- ' + L('Bildschirm', 'Screen'), 'bild\t\t.sb "' + text + '"', '\t\t:920 .by 0', ''];
+  const zeile40 = t => { t = t.slice(0, 40); const l = Math.floor((40 - t.length) / 2); return ' '.repeat(l) + t + ' '.repeat(40 - t.length - l); };
+  const modulkopf = [
+    ';--------------------------------------------------------- ' + L('Modulkopf ($BFFA–$BFFF)', 'Cartridge header ($BFFA–$BFFF)'),
+    '\t\t.align $BFFA,$FF\t; ' + L('Rest mit $FF füllen', 'fill the rest with $FF'),
+    '\t\t.wo start\t\t; $BFFA ' + L('Startadresse', 'start address'),
+    '\t\t.by 0\t\t\t; $BFFC ' + L('0 = Modul steckt', '0 = cartridge present'),
+    '\t\t.by 4\t\t\t; $BFFD ' + L('Optionen: Bit 2 = Modul starten (Bit 0 = vorher von Diskette booten)', 'options: bit 2 = start cartridge (bit 0 = boot disk first)'),
+    '\t\t.wo modulinit\t\t; $BFFE ' + L('Init-Adresse (wird beim Einschalten zuerst aufgerufen)', 'init address (called first at power-on)'), ''];
+  if (art === 'ATR' || art === 'CAS') {
+    const disk = art === 'ATR';
+    return [
+      ...kopf(disk ? L('Bootdiskette', 'boot disk') : L('Boot-Kassette', 'boot tape'), disk ? [
+        L('Bootet direkt von Diskette, ohne DOS. Eris Studio baut daraus ' + name + '.atr.', 'Boots straight from disk, without DOS. Eris Studio builds ' + name + '.atr from it.'),
+        L('So bootet der Atari: Er liest Sektor 1. Im Kopf (6 Bytes) steht, wie viele', 'How the Atari boots: it reads sector 1. The header (6 bytes) says how many'),
+        L('Sektoren er laden soll und wohin. Dann ruft er Ladeadresse+6 auf (bootinit),', 'sectors to load and where to. Then it calls load address+6 (bootinit),'),
+        L('danach DOSINI und zum Schluss springt er über DOSVEC – dorthin setzen wir start.', 'then DOSINI, and finally it jumps through DOSVEC – that is where we put start.')] : [
+        L('Bootet von Kassette. Eris Studio baut daraus ' + name + '.cas (600 Baud, Blöcke zu 128 Bytes).', 'Boots from tape. Eris Studio builds ' + name + '.cas from it (600 baud, 128-byte records).'),
+        L('Am echten Atari: START beim Einschalten gedrückt halten, nach dem Piepton eine Taste drücken.', 'On a real Atari: hold START while switching on, press a key after the beep.'),
+        L('Das OS lädt die Blöcke nach der Ladeadresse im Kopf, ruft Ladeadresse+6 auf (bootinit),', 'The OS loads the records to the load address in the header, calls load address+6 (bootinit),'),
+        L('dann CASINI und springt zum Schluss über DOSVEC – dorthin setzen wir start.', 'then CASINI, and finally jumps through DOSVEC – that is where we put start.')]),
+      ...variablen([
+        'dosvec\t= $000A\t\t; ' + L('Startadresse nach dem Booten', 'start address after booting'),
+        disk ? 'dosini\t= $000C\t\t; ' + L('wird nach dem Booten und bei RESET aufgerufen', 'called after booting and on RESET') : 'casini\t= $0002\t\t; ' + L('wird nach dem Booten und bei RESET aufgerufen', 'called after booting and on RESET'),
+        '', 'ladeadresse\t= $2000\t\t; ' + L('hierhin lädt das OS die Boot-' + (disk ? 'Sektoren' : 'Blöcke'), 'the OS loads the boot ' + (disk ? 'sectors' : 'records') + ' here')]),
+      '\t\torg ladeadresse', '',
+      ';--------------------------------------------------------- ' + L('Bootkopf (6 Bytes)', 'Boot header (6 bytes)'),
+      'bootkopf\t.by 0\t\t\t; ' + L('Flag (immer 0)', 'flag (always 0)'),
+      '\t\t.by (ende-bootkopf+127)/128\t; ' + L('Anzahl ' + (disk ? 'Sektoren' : 'Blöcke') + ' zu 128 Bytes', 'number of 128-byte ' + (disk ? 'sectors' : 'records')),
+      '\t\t.wo bootkopf\t\t; ' + L('Ladeadresse', 'load address'),
+      '\t\t.wo bootreset\t\t; ' + L('Init-Adresse (' + (disk ? 'DOSINI' : 'CASINI') + ')', 'init address (' + (disk ? 'DOSINI' : 'CASINI') + ')'), '',
+      ';--------------------------------------------------------- ' + L('Boot-Init (Ladeadresse+6)', 'Boot init (load address+6)'),
+      'bootinit\tlda #<start\t\t; ' + L('nach dem Booten bei start weitermachen', 'continue at start after booting'),
+      '\t\tsta dosvec',
+      '\t\tlda #>start',
+      '\t\tsta dosvec+1',
+      '\t\tclc\t\t\t; ' + L('Carry gelöscht = Booten hat geklappt', 'carry clear = boot succeeded'),
+      'bootreset\trts\t\t\t; ' + L('bei RESET: nichts zu tun, danach kommt wieder start', 'on RESET: nothing to do, start follows again'), '',
+      ...displayliste('bild'), ...init, ...schleife, ...trenner,
+      ...bild(zeile40(disk ? 'BOOTDISKETTE AUS ERIS STUDIO' : 'KASSETTE AUS ERIS STUDIO')),
+      'ende\t\t\t\t\t; ' + L('Ende des Boot-Codes (für die Anzahl im Kopf)', 'end of the boot code (for the count in the header)'), ''].join('\n');
+  }
+  if (art === 'CAR8' || art === 'CAR16') {
+    const k16 = art === 'CAR16';
+    return [
+      ...kopf(L('Steckmodul ', 'cartridge ') + (k16 ? '16' : '8') + ' KB', [
+        L('Läuft als ROM-Modul ' + (k16 ? '$8000–$BFFF' : '$A000–$BFFF') + '. Eris Studio baut daraus ' + name + '.car', 'Runs as ROM cartridge ' + (k16 ? '$8000–$BFFF' : '$A000–$BFFF') + '. Eris Studio builds ' + name + '.car'),
+        L('und steckt es beim Starten in den Emulator. Wichtig: Code und Daten liegen im ROM –', 'and plugs it into the emulator. Important: code and data live in ROM –'),
+        L('alles, was sich ändert (Variablen, Bildschirm zum Beschreiben), muss ins RAM.', 'anything that changes (variables, a screen you write to) must go to RAM.')]),
+      ...variablen(['', 'zaehler\t= $80\t\t; ' + L('Variablen im RAM (Zero Page ab $80)', 'variables in RAM (zero page from $80)')]),
+      '\t\torg ' + (k16 ? '$8000' : '$A000'), '',
+      ...displayliste('bild'),
+      ';--------------------------------------------------------- ' + L('Modul-Init (vor dem Start, einmal beim Einschalten)', 'Cartridge init (before start, once at power-on)'),
+      'modulinit\trts', '',
+      ...init, ...schleife, ...trenner,
+      ...bild(zeile40(L('STECKMODUL AUS ERIS STUDIO', 'CARTRIDGE FROM ERIS STUDIO'))),
+      ...modulkopf].join('\n');
+  }
+  // XEGS 32 KB: Bank 0–2 bei $8000 umschaltbar (sta $D500), Bank 3 fest bei $A000
+  const bankText = n => ['\t\torg $8000,$' + (n * 0x2000).toString(16).toUpperCase().padStart(4, '0') + '\t\t; ' + L('Bank ' + n + ' (Ladeadresse = Platz im Modul)', 'bank ' + n + ' (load address = position in the cartridge)'),
+    'bank' + n + 'text\t.sb "' + zeile40(L('DAS IST BANK ', 'THIS IS BANK ') + n + L(' - FEUER WECHSELT', ' - FIRE SWITCHES')) + '"',
+    '\t\t:920 .by 0', '\t\t.align $A000,$FF\t; ' + L('Bank auf 8 KB auffüllen', 'pad the bank to 8 KB'), ''];
+  return [
+    ...kopf(L('XEGS-Steckmodul 32 KB', 'XEGS cartridge 32 KB'), [
+      L('4 Bänke zu 8 KB: Bank 0–2 erscheinen umschaltbar bei $8000–$9FFF, Bank 3 liegt fest bei', '4 banks of 8 KB: banks 0–2 appear switchable at $8000–$9FFF, bank 3 is fixed at'),
+      L('$A000–$BFFF (dort stehen Programm und Modulkopf). Bank wählen: Nummer nach $D500 schreiben.', '$A000–$BFFF (program and cartridge header live there). Select a bank: write its number to $D500.'),
+      L('Jede Bank: org $8000,Platz im Modul – die zweite Adresse ist die Lage im Modul-Abbild.', 'Each bank: org $8000,position – the second address is the position in the cartridge image.'),
+      L('Beispiel: Die Displayliste zeigt auf $8000, Feuer schaltet die Bank um.', 'Example: the display list points to $8000, fire switches the bank.')]),
+    ...variablen([
+      'trig0\t= $D010\t\t; ' + L('Feuerknopf Joystick 1 (0 = gedrückt)', 'fire button joystick 1 (0 = pressed)'),
+      'modulbank\t= $D500\t\t; ' + L('XEGS: Bank 0–2 wählen', 'XEGS: select bank 0–2'),
+      '', 'bank\t= $80\t\t; ' + L('aktuelle Bank (RAM)', 'current bank (RAM)'),
+      'feueralt\t= $81\t\t; ' + L('Feuerknopf im letzten Bild', 'fire button in the last frame')]),
+    ...bankText(0), ...bankText(1), ...bankText(2),
+    '\t\torg $A000,$6000\t\t; ' + L('Bank 3: fest eingeblendet', 'bank 3: always visible'), '',
+    ...displayliste('$8000'),
+    ';--------------------------------------------------------- ' + L('Modul-Init (vor dem Start, einmal beim Einschalten)', 'Cartridge init (before start, once at power-on)'),
+    'modulinit\trts', '',
+    ';--------------------------------------------------------- ' + L('Hauptprogramm', 'Main program'),
+    'start\t\tlda #0\t\t\t; ' + L('mit Bank 0 anfangen', 'start with bank 0'),
+    '\t\tsta bank',
+    '\t\tsta modulbank',
+    '\t\tlda #1',
+    '\t\tsta feueralt',
+    '\t\tlda #<displayliste\t; ' + L('eigene Displayliste', 'own display list'),
+    '\t\tsta sdlstl',
+    '\t\tlda #>displayliste',
+    '\t\tsta sdlstl+1',
+    '\t\tlda #$94',
+    '\t\tsta color2',
+    '\t\tsta color4', '',
+    ';--------------------------------------------------------- ' + L('Hauptschleife', 'Main loop'),
+    'schleife\tlda rtclok+2\t\t; ' + L('ein Bild abwarten', 'wait for one frame'),
+    'warten\t\tcmp rtclok+2',
+    '\t\tbeq warten',
+    '\t\tlda trig0\t\t; ' + L('Feuer neu gedrückt?', 'fire newly pressed?'),
+    '\t\tcmp feueralt',
+    '\t\tsta feueralt',
+    '\t\tbcc wechseln\t\t; ' + L('1 → 0: gerade gedrückt', '1 → 0: just pressed'),
+    '\t\tjmp schleife',
+    'wechseln\tjsr bankweiter',
+    '\t\tjmp schleife', '',
+    ...trenner,
+    ';--------------------------------------------------------- ' + L('Nächste Bank (0 → 1 → 2 → 0)', 'Next bank (0 → 1 → 2 → 0)'),
+    '.proc bankweiter',
+    '\t\tldx bank',
+    '\t\tinx',
+    '\t\tcpx #3',
+    '\t\tbcc @+',
+    '\t\tldx #0',
+    '@\t\tstx bank',
+    '\t\tstx modulbank\t\t; ' + L('Bank einblenden', 'switch the bank in'),
+    '\t\tlda farben,x',
+    '\t\tsta color4',
+    '\t\trts',
+    '.endp', '',
+    'farben\t\t.by $94,$36,$C6\t\t; ' + L('Rahmenfarbe je Bank', 'border colour per bank'), '',
+    ...modulkopf].join('\n');
+}
 function neuesProjektDialog() {
   if (!P.workspace) { konsole('Neue Projekte legst du in einem Eris Workspace an – öffne zuerst deinen Workspace-Ordner.', 'info'); ordnerOeffnen('workspace'); return; }
-  dialogEingabe('Neues Projekt', 'Name des Projekts (z. B. ChainsOfEris2):', '', async name => {
-    name = name.trim().replace(/[\\/:*?"<>|]/g, ''); if (!name) return;
+  const en = !!(window.ErisSprache && ErisSprache.englisch());
+  const s = el('div', 'schleier'), d = el('div', 'dialog projektdialog');
+  d.appendChild(el('h3', null, 'Neues Projekt'));
+  d.appendChild(el('p', null, 'Name des Projekts (z. B. ChainsOfEris2):'));
+  const i = el('input'); i.spellcheck = false; d.appendChild(i);
+  d.appendChild(el('p', null, 'Art des Programms:'));
+  const liste = el('div', 'projektarten'); let wahl = 'XEX';
+  for (const [k, t, de, e] of PROJEKTARTEN) {
+    const z = el('label', 'projektart' + (k === wahl ? ' an' : ''));
+    const r = el('input'); r.type = 'radio'; r.name = 'projektart'; r.checked = k === wahl;
+    r.onchange = () => { wahl = k; liste.querySelectorAll('.projektart').forEach(x => x.classList.toggle('an', x === z)); };
+    z.append(r, el('b', null, t), el('span', null, en ? e : de)); liste.appendChild(z);
+  }
+  d.appendChild(liste);
+  const reihe = el('div', 'reihe'); const ab = el('button', 'knopf', 'Abbrechen'), ok = el('button', 'knopf haupt', 'Anlegen');
+  reihe.append(ab, ok); d.appendChild(reihe); s.appendChild(d); document.body.appendChild(s);
+  const zu = () => s.remove();
+  ab.onclick = zu; s.onmousedown = e => { if (e.target === s) zu(); };
+  const los = async () => {
+    const name = i.value.trim().replace(/[\\/:*?"<>|]/g, ''); if (!name) { i.focus(); return; }
+    zu();
     if (P.ordner.has(name)) { konsole('Projekt ' + name + ' gibt es schon.', 'info'); return; }
     const datei = name + '/' + name.replace(/[^A-Za-z0-9]/g, '') + '.asm';
-    const text = VORLAGE.replace(/Neues Projekt/, name);
+    const text = projektVorlage(wahl, name);
     if (P.schreibbar && P.wurzel) {
       try { await schreibeDatei(datei, kodiere(text, 'utf-8')); } catch (e) { konsole('Konnte Projekt nicht anlegen: ' + e.message, 'err'); return; }
     }
     P.ordner.set(name, { handle: P.ordner.get(name) && P.ordner.get(name).handle, geladen: true }); P.voll.add(name);
-    const d = P.dateien.get(datei) || neueDatei(datei, text, 'utf-8', null); d.text = text; d.enc = 'utf-8';
+    const dd = P.dateien.get(datei) || neueDatei(datei, text, 'utf-8', null); dd.text = text; dd.enc = 'utf-8';
     await hauptSetzen(datei);
-    const zu = speicher.get('zu.' + P.name, {}); zu[name] = false; speicher.set('zu.' + P.name, zu);
+    const zuS = speicher.get('zu.' + P.name, {}); zuS[name] = false; speicher.set('zu.' + P.name, zuS);
     P.gewOrdner = name; baumZeichnen(); oeffne(datei);
-    konsole('▣ Neues Projekt ' + name + ' angelegt (Hauptdatei ' + datei.split('/')[1] + ', aus der Vorlage).', 'ok');
-  });
+    konsole('▣ Neues Projekt ' + name + ' angelegt (' + PROJEKTARTEN.find(x => x[0] === wahl)[1] + ', Hauptdatei ' + datei.split('/')[1] + ').', 'ok');
+  };
+  ok.onclick = los; i.onkeydown = e => { if (e.key === 'Enter') los(); if (e.key === 'Escape') zu(); };
+  setTimeout(() => i.focus(), 10);
 }
 // Neuer Ordner (im ausgewählten Ordner)
 function neuerOrdnerDialog(basis) {
@@ -32264,18 +32906,84 @@ async function bauen(danachStarten) {
   const xexName = P.haupt.replace(/\.[^.\/]+$/, '') + '.xex';
   const labName = P.haupt.replace(/\.[^.\/]+$/, '') + '.lab';
   let geschrieben = false;
-  try { geschrieben = await schreibeDatei(xexName, r.xex); await schreibeDatei(labName, new TextEncoder().encode(r.lab)); }
+  const sonderAusgabe = ausgabeArt();      // Bootdiskette, Kassette, Steckmodul: keine .xex schreiben
+  if (sonderAusgabe) { try { await schreibeDatei(labName, new TextEncoder().encode(r.lab)); } catch (e) { } geschrieben = true; }
+  else try { geschrieben = await schreibeDatei(xexName, r.xex); await schreibeDatei(labName, new TextEncoder().encode(r.lab)); }
   catch (e) { konsole('Konnte ' + xexName + ' nicht schreiben: ' + e.message, 'err'); }
   const summe = r.bereiche.reduce((a, b) => a + b.laenge, 0);
-  konsole('✓ ' + P.haupt + ' → ' + xexName + '  (' + r.xex.length + ' Bytes Datei, ' + summe + ' Bytes Code/Daten, ' + r.bereiche.length + ' Blöcke, ' + r.durchlaeufe + ' Durchläufe, ' + ms + ' ms)', 'ok');
+  if (!sonderAusgabe) konsole('✓ ' + P.haupt + ' → ' + xexName + '  (' + r.xex.length + ' Bytes Datei, ' + summe + ' Bytes Code/Daten, ' + r.bereiche.length + ' Blöcke, ' + r.durchlaeufe + ' Durchläufe, ' + ms + ' ms)', 'ok');
   if (r.warnungen.length) konsole(r.warnungen.length + ' Warnungen', 'info');
   if (!geschrieben) konsole(P.schreibbar ? '' : 'Ordner ist nur lesbar – .xex über „Herunterladen" im Speicher-Reiter.', 'info');
   status('✓ Gebaut: ' + r.xex.length + ' Bytes in ' + ms + ' ms', 'ok');
   // Unbenutztes grau zeigen (Aufräumen der Fehlersuche) – kurz nach dem Bauen, damit F5 nicht wartet
   { let an = true; try { an = localStorage.getItem('eris.grauUngenutzt') !== 'false'; } catch (e) { }
     if (an && window.ErisFehlersuche && ErisFehlersuche.bereinigungAktualisieren) setTimeout(() => { try { ErisFehlersuche.bereinigungAktualisieren(); } catch (e) { } }, 40); }
+  // Ausgabe als Bootdiskette, Kassette oder Steckmodul (Zeile „; AUSGABE: ATR|CAS|CAR8|CAR16|XEGS32“ in der Hauptdatei)
+  const art = ausgabeArt();
+  if (art) {
+    const aus = ausgabeBauen(r, art);
+    if (aus.fehler) { konsole('✗ ' + aus.fehler, 'err'); status('✗ ' + aus.fehler, 'err'); return r; }
+    const ausName = P.haupt.replace(/\.[^.\/]+$/, '') + aus.endung;
+    try { await schreibeDatei(ausName, aus.bytes); } catch (e) { konsole('Konnte ' + ausName + ' nicht schreiben: ' + e.message, 'err'); }
+    konsole('✓ ' + aus.text + ': ' + ausName + ' (' + aus.bytes.length + ' Bytes)', 'ok');
+    if (danachStarten) {
+      if (aus.modul) { if (!window.ErisEmu) return r; emulatorZeigen(true); if (r.symbole) ErisEmu.setzeSymbole(r.symbole); ErisEmu.E.routinen = routinenListe(); haltepunkteNeu(); ErisEmu.modulEinstecken(aus.bytes, ausName.split('/').pop()); }
+      else starten(aus.emu || aus.bytes, ausName);
+    }
+    return r;
+  }
   if (danachStarten) starten(r.xex, xexName);
   return r;
+}
+// ---------------------------------------------------------------- Ausgabe: Bootdiskette (ATR), Kassette (CAS), Steckmodul (CAR)
+function ausgabeArt() {
+  const d = P.dateien.get(P.haupt); if (!d) return null;
+  const m = textVon(d).slice(0, 20000).match(/^\s*;\s*AUSGABE\s*:\s*(XEX|ATR|CAS|CAR8|CAR16|XEGS32)\b/im);
+  return m && m[1].toUpperCase() !== 'XEX' ? m[1].toUpperCase() : null;
+}
+function ausgabeBauen(r, art) {
+  const segs = r.asm.segs.filter(s => s.ende > s.start);
+  if (!segs.length) return { fehler: 'Kein Code erzeugt' };
+  const BEREICH = { CAR8: [0xA000, 0x2000, 1], CAR16: [0x8000, 0x4000, 2], XEGS32: [0x0000, 0x8000, 12] };
+  if (BEREICH[art]) {
+    // Steckmodul: Abbild nach Ladeadresse (org adr oder org adr,ladeadr), Lücken mit $FF
+    const [basis, groesse, typ] = BEREICH[art], img = new Uint8Array(groesse).fill(0xFF);
+    for (const s of segs) {
+      if (s.start < basis || s.ende > basis + groesse) return { fehler: 'Block $' + s.start.toString(16).toUpperCase() + '–$' + (s.ende - 1).toString(16).toUpperCase() + ' liegt außerhalb des Steckmoduls ($' + basis.toString(16).toUpperCase().padStart(4, '0') + '–$' + (basis + groesse - 1).toString(16).toUpperCase() + ')' };
+      img.set(s.daten, s.start - basis);
+    }
+    let summe = 0; for (const b of img) summe = (summe + b) >>> 0;
+    const kopf = new Uint8Array(16); kopf.set([0x43, 0x41, 0x52, 0x54], 0);
+    kopf[7] = typ; kopf[8] = summe >>> 24; kopf[9] = (summe >> 16) & 255; kopf[10] = (summe >> 8) & 255; kopf[11] = summe & 255;
+    const car = new Uint8Array(16 + groesse); car.set(kopf); car.set(img, 16);
+    return { bytes: car, endung: '.car', modul: true, text: { CAR8: 'Steckmodul 8 KB', CAR16: 'Steckmodul 16 KB', XEGS32: 'XEGS-Steckmodul 32 KB (4 Bänke)' }[art] };
+  }
+  // Boot-Abbild (Diskette/Kassette): lückenlos ab der niedrigsten Adresse
+  const von = Math.min(...segs.map(s => s.start)), bis = Math.max(...segs.map(s => s.ende));
+  const laenge = Math.ceil((bis - von) / 128) * 128, img = new Uint8Array(laenge);
+  for (const s of segs) img.set(s.daten, s.start - von);
+  if (art === 'ATR') {
+    const sektoren = Math.max(720, laenge / 128), bytes = sektoren * 128, para = bytes / 16;
+    const atr = new Uint8Array(16 + bytes);
+    atr.set([0x96, 0x02, para & 255, (para >> 8) & 255, 128, 0, (para >> 16) & 255]); atr.set(img, 16);
+    return { bytes: atr, endung: '.atr', text: 'Bootdiskette (' + (laenge / 128) + ' Sektoren Boot-Code)' };
+  }
+  // Kassette (CAS): Blöcke zu 128 Bytes mit 55 55 FC … Prüfsumme, am Ende ein EOF-Block
+  const teile = [];
+  const chunk = (typ, aux, daten) => { const c = new Uint8Array(8 + daten.length); c.set([...typ].map(x => x.charCodeAt(0))); c[4] = daten.length & 255; c[5] = daten.length >> 8; c[6] = aux & 255; c[7] = aux >> 8; c.set(daten, 8); teile.push(c); };
+  const block = (kenn, daten, pause) => { const b = new Uint8Array(132); b[0] = 0x55; b[1] = 0x55; b[2] = kenn; b.set(daten, 3); let s = 0; for (let i = 0; i < 131; i++) { s += b[i]; if (s > 255) s = (s & 255) + 1; } b[131] = s; chunk('data', pause, b); };
+  chunk('FUJI', 0, new TextEncoder().encode('Eris Studio')); chunk('baud', 600, new Uint8Array(0));
+  for (let i = 0; i < laenge; i += 128) block(0xFC, img.subarray(i, i + 128), i ? 250 : 10000);
+  block(0xFE, new Uint8Array(128), 250);
+  const cas = new Uint8Array(teile.reduce((a, c) => a + c.length, 0)); let o = 0; for (const c of teile) { cas.set(c, o); o += c.length; }
+  // für den Emulator: wie der Kassetten-Boot des OS – laden, JSR Startadresse+6, JSR (CASINI), JMP (DOSVEC)
+  const start = img[2] | (img[3] << 8);
+  const s6 = start + 6;
+  const stub = [0xA9, img[4], 0x85, 0x02, 0xA9, img[5], 0x85, 0x03,   // CASINI = Init-Adresse aus dem Kopf
+    0x20, 0x14, 0x01, 0x20, 0x17, 0x01, 0x6C, 0x0A, 0x00, 0, 0, 0,     // JSR Start+6, JSR (CASINI), JMP (DOSVEC)
+    0x4C, s6 & 255, (s6 >> 8) & 255, 0x6C, 0x02, 0x00];
+  const x = [0xFF, 0xFF, start & 255, start >> 8, (start + laenge - 1) & 255, ((start + laenge - 1) >> 8) & 255, ...img, 0x00, 0x01, 0x00 + stub.length - 1, 0x01, ...stub, 0xE0, 0x02, 0xE1, 0x02, 0x00, 0x01];
+  return { bytes: cas, emu: new Uint8Array(x), endung: '.cas', text: 'Kassette (' + (laenge / 128) + ' Blöcke)' };
 }
 function problemeZeigen(r) {
   const p = $('#probleme'); p.innerHTML = '';
@@ -33112,7 +33820,7 @@ const VORLAGE_EN = [
   ['Bilder: ', 'Frames: '], ['BILDER: ', 'FRAMES: '], ['"ENDE."', '"END."'], ['("Ende.")', '("End.")'], ["('Ende.')", "('End.')"],
   ['Neues Projekt', 'New project'], ['Alles in einer Datei, Start bei $2000', 'Everything in one file, start at $2000'],
   ['Variablen', 'Variables'], ['DMA-Schatten', 'DMA shadow'], ['Displaylisten-Zeiger (Schatten)', 'display list pointer (shadow)'],
-  ['Hintergrund Textmodus', 'background text mode'], ['; Rahmen', '; border'], ['Uhr (zählt 50x pro Sekunde)', 'clock (counts 50x per second)'],
+  ['Hintergrund Textmodus', 'background text mode'], ['; Rahmen', '; border'], ['Uhr: rtclok+2 zählt 50x pro Sekunde', 'clock: rtclok+2 counts 50x per second'],
   ['Displayliste', 'Display list'], ['24 Leerzeilen', '24 blank lines'], ['23 weitere Textzeilen', '23 more text lines'], ['Sprung + warten auf VBI', 'jump + wait for VBI'],
   ['Hauptprogramm', 'Main program'], ['Init: eigene Displayliste', 'init: own display list'], ['blaugrün', 'blue-green'],
   ['Hauptschleife', 'Main loop'], ['Farbe mit der Uhr ändern', 'change colour with the clock'], ['Unterprogramme', 'Subroutines'], ['Bildschirm', 'Screen'],
@@ -33235,7 +33943,7 @@ const VORLAGE = vorlageText([
   'sdlstl\t= $0230\t\t; Displaylisten-Zeiger (Schatten)',
   'color2\t= $02C6\t\t; Hintergrund Textmodus',
   'color4\t= $02C8\t\t; Rahmen',
-  'rtclok\t= $0014\t\t; Uhr (zählt 50x pro Sekunde)',
+  'rtclok\t= $0012\t\t; Uhr: rtclok+2 zählt 50x pro Sekunde',
   '',
   '\t\torg $2000',
   '',
@@ -33454,7 +34162,7 @@ if (window.ErisApp && window.ErisApp.beiDatei) {
 }
 
 // ---------------------------------------------------------------- Menü am Logo: Über, Impressum, Datenschutz
-const VERSION = '0.9 Beta';
+const VERSION = '0.9.1 Beta';
 // Impressum – Angaben des Anbieters
 const IMPRESSUM = {
   name: 'Dr. Peter Prodehl',
@@ -33677,8 +34385,83 @@ async function dateiUebernehmen(name, text) {
   oeffne(name);
   konsole('Werkzeug: ' + name + ' ins Projekt übernommen', 'info');
 }
-window.ErisStudio = { markierungenSetzen, einbauen, atrErzeugen, dateiUebernehmen, binaerUebernehmen, P, bauen, oeffne, beispielLaden, projektAusDateiliste, editor, konsole, starten, emulatorZeigen, status, haltepunkteNeu, herunterladen, gehZu, gehZuQuelle, liveVersuch, ausBytesText, finde, textVon, symbolWert, speicherZeigen };
+// ---------------------------------------------------------------- Takte für markierten Code
+// Markierung im Editor (ab 1 Zeile) → Takte der darin erzeugten Befehle: kleinster/größter Wert
+// (Seitengrenze bei abs,x / abs,y / (zp),y, Verzweigung genommen/nicht), Schleife pro Durchlauf.
+// Gerechnet wird mit frisch assembliertem Code, also immer passend zum aktuellen Text.
+const TAKT_DATEN = /^(\.by|\.byte|\.db|\.wo|\.word|\.dw|\.he|\.sb|\.cb|\.ds|dta|ins|\.long|\.dword)$/i;
+const TAKT_SEITE = new Set([0x7D, 0x79, 0x71, 0x3D, 0x39, 0x31, 0xDD, 0xD9, 0xD1, 0x5D, 0x59, 0x51, 0xBD, 0xB9, 0xB1, 0xBE, 0xBC, 0x1D, 0x19, 0x11, 0xFD, 0xF9, 0xF1,
+  0xBF, 0xB3, 0xBB, 0x1C, 0x3C, 0x5C, 0x7C, 0xDC, 0xFC]);   // lesende Befehle (+ LAX/LAS/NOP abs,x – undokumentiert)
+let taktZeit = null, taktLetzt = '';
+const TK = (de, en) => window.ErisSprache && ErisSprache.T ? ErisSprache.T(de, en) : de;
+function takteAnzeigen() {
+  const el2 = document.getElementById('stTakte'); if (!el2) return;
+  clearTimeout(taktZeit);
+  if (!editor.somethingSelected() || !P.aktiv || !P.haupt || HOCHSPRACHE.test(P.haupt) || !/\.(asm|a65|s|inc|icl|mac)$/i.test(P.aktiv)) { el2.textContent = ''; el2.title = ''; taktLetzt = ''; return; }
+  taktZeit = setTimeout(() => {
+    const von = editor.getCursor('from'), bis = editor.getCursor('to');
+    const z1 = von.line + 1, z2 = bis.ch === 0 && bis.line > von.line ? bis.line : bis.line + 1;
+    try { const t = takteRechnen(P.aktiv, z1, z2); el2.textContent = t ? t.kurz : ''; el2.title = t ? t.lang : ''; } catch (e) { el2.textContent = ''; }
+  }, 250);
+}
+function takteRechnen(pfad, z1, z2) {
+  const K = window.ErisEmuKern; if (!K || !K.ZYK) return null;
+  const leser = (name, von, art) => {
+    const d = finde(name, von === P.haupt ? P.haupt : von); if (!d) return null;
+    if (art === 'bin') return d.bin || null;
+    if (d.text === null && !d.doc) return null;
+    return alsBytesText(textVon(d), d.enc);
+  };
+  let r; try { r = ErisAsm.assemble(leser, P.haupt); } catch (e) { return null; }
+  if (!r || !r.asm || !r.asm.segs) return null;
+  const d = P.dateien.get(pfad); const text = d ? textVon(d).split('\n') : [];
+  const istDaten = n => { const t = (text[n - 1] || '').replace(/;.*$/, '').trim(); const m = t.match(/^(?:[A-Za-z_@?][\w.@?]*:?\s+)?(\S+)/); return !m || TAKT_DATEN.test(m[1]); };
+  const NAME = K.NAME, MODUS = K.MODUS, LAENGE = K.LAENGE, ZYK = K.ZYK;
+  const befehle = [];
+  for (const s of r.asm.segs) {
+    if (!s.q) continue;
+    const idx = Object.keys(s.q).map(Number).sort((a, b) => a - b);
+    idx.forEach((i, k) => {
+      const q = s.q[i]; if (q.n < z1 || q.n > z2) return;
+      const dd = finde(q.f, P.haupt); if (!dd || dd.pfad !== pfad || istDaten(q.n)) return;
+      const ende = k + 1 < idx.length ? idx[k + 1] : s.daten.length;
+      let j = i, pc = q.pc;
+      while (j < ende) {
+        const op = s.daten[j], m = MODUS[op], l = NAME[op] === '???' && !(K.UNDOK && K.UNDOK[op]) ? 1 : LAENGE[m];
+        befehle.push({ pc, op, m, n: q.n, b1: s.daten[j + 1], b2: s.daten[j + 2] });
+        j += l; pc += l;
+      }
+    });
+  }
+  if (!befehle.length) return null;
+  befehle.sort((a, b) => a.pc - b.pc);
+  let min = 0, max = 0, jsr = 0, sprung = null;
+  const verzweig = b => { const ziel = (b.pc + 2 + ((b.b1 << 24) >> 24)) & 0xFFFF; return { ziel, seite: ((b.pc + 2) & 0xFF00) !== (ziel & 0xFF00) }; };
+  for (const b of befehle) {
+    const z = ZYK[b.op];
+    if (b.m === 11) { const v = verzweig(b); min += 2; max += v.seite ? 4 : 3; }
+    else { min += z; max += z + ((K.SEITE_PLUS ? K.SEITE_PLUS[b.op] : TAKT_SEITE.has(b.op)) ? 1 : 0); }
+    if (b.op === 0x20) jsr++;
+  }
+  // Schleife: letzter Befehl springt zurück an den Anfang der Markierung
+  const letzter = befehle[befehle.length - 1], erster = befehle[0];
+  if (letzter.m === 11) { const v = verzweig(letzter); if (v.ziel === erster.pc) sprung = { art: 'b', min: min - 2 + (v.seite ? 4 : 3), max }; }
+  else if (letzter.op === 0x4C && (letzter.b1 | (letzter.b2 << 8)) === erster.pc) sprung = { art: 'j', min, max };
+  const ab = (a, b) => a === b ? String(a) : a + '–' + b;
+  let kurz = '⏱ ' + ab(min, max) + ' ' + TK('Takte', 'cycles');
+  let lang = befehle.length + ' ' + TK('Befehle markiert', 'instructions selected') + ': ' + ab(min, max) + ' ' + TK('Takte', 'cycles') + ' (' + TK('ohne DMA; eine Rasterzeile hat 114 Takte', 'without DMA; one scanline has 114 cycles') + ')';
+  if (min !== max) lang += '\n' + TK('Höchstwert: Seitengrenze bei abs,x / abs,y / (zp),y überschritten, Verzweigungen genommen', 'Maximum: page boundary crossed on abs,x / abs,y / (zp),y, branches taken');
+  if (sprung) {
+    kurz += ' · ' + TK('Schleife', 'loop') + ' ' + ab(sprung.min, sprung.max) + '/' + TK('Durchlauf', 'pass');
+    lang += '\n' + TK('Schleife: pro Durchlauf', 'Loop: per pass') + ' ' + ab(sprung.min, sprung.max) + ' ' + TK('Takte', 'cycles') + (sprung.art === 'b' ? ' – ' + TK('der letzte Durchlauf (ohne Sprung) ist 1 Takt kürzer', 'the last pass (branch not taken) is 1 cycle shorter') : '');
+  }
+  if (jsr) { kurz += ' + jsr'; lang += '\n' + TK('Unterprogramme (jsr) sind nur mit 6 Takten für den Aufruf gezählt, ihr Inhalt nicht.', 'Subroutines (jsr) are counted with 6 cycles for the call only, not their contents.'); }
+  return { min, max, sprung, kurz, lang };
+}
+editor.on('cursorActivity', takteAnzeigen);
+window.ErisStudio = { neuesProjektDialog, projektVorlage, ausgabeBauen, markierungenSetzen, einbauen, atrErzeugen, dateiUebernehmen, binaerUebernehmen, P, bauen, oeffne, beispielLaden, projektAusDateiliste, editor, konsole, starten, emulatorZeigen, status, haltepunkteNeu, herunterladen, gehZu, gehZuQuelle, liveVersuch, ausBytesText, finde, textVon, symbolWert, speicherZeigen };
 })();
+
 
 // ---------------------------------------------------------------------
 // Eris Studio – Schnellansicht für Atari-Dateien
@@ -34472,6 +35255,7 @@ class Tnfs {
       if (r.status !== 0) break;
       const n = r.daten[0] | (r.daten[1] << 8); if (!n) break;
       teile.push(r.daten.slice(2, 2 + n)); summe += n;
+      if (this.beiFortschritt && (teile.length & 7) === 0) this.beiFortschritt(summe, 0);
       if (n < 512) break;
     }
     await this.paket(0x23, new Uint8Array([fd])).catch(() => { });
@@ -34511,7 +35295,7 @@ function hostApi(h) {
     const key = h.adresse + ':' + (h.port || 16384);
     if (!tnfsVerb.has(key)) tnfsVerb.set(key, new Tnfs(h.adresse, h.port));
     const t = tnfsVerb.get(key);
-    return { liste: p => t.liste(p), lesen: p => t.lesen(p), schreiben: (p, b) => t.schreiben(p, b), schreibbar: true };
+    return { tnfs: t, liste: p => t.liste(p), lesen: p => t.lesen(p), schreiben: (p, b) => t.schreiben(p, b), schreibbar: true };
   }
   if (h.typ === 'http') {
     const basis = (h.url || '').replace(/\/+$/, '');
@@ -34540,8 +35324,14 @@ function slotName(n) { return 'D' + (n + 1); }
 async function einlegen(n, hostNr, pfad, rw) {
   const h = FN.hosts[hostNr], api = hostApi(h); if (!api) return;
   const name = pfad.split('/').pop();
+  const zeigen = (n, g) => { for (const k of document.querySelectorAll('.fn-laedt')) k.textContent = T('lädt', 'loading') + ' ' + (g ? Math.round(n * 100 / g) + ' %' : Math.round(n / 1024) + ' KB') + ' …'; if (window.ErisEmu && ErisEmu.ladeHinweis) ErisEmu.ladeHinweis('🌐 ' + (h.name || h.adresse) + ': ' + T('lädt', 'loading') + ' ' + Math.round(n / 1024) + (g ? ' / ' + Math.round(g / 1024) : '') + ' KB', g ? n / g : 0); };
+  if (api.tnfs) api.tnfs.beiFortschritt = zeigen;
   try {
+    zeigen(0, 0);
+    const t0 = performance.now();
     const b = await api.lesen(pfad);
+    zeigen(b.length, b.length);
+    log(name + ': ' + Math.round(b.length / 1024) + ' KB ' + T('geladen in', 'loaded in') + ' ' + ((performance.now() - t0) / 1000).toFixed(1) + ' s');
     const E = emu(); if (!E) return;
     if (/\.atr$/i.test(name)) {
       const K = window.ErisEmuKern;
@@ -34781,7 +35571,7 @@ const CSS = `
 .fn-tab{border:0;background:none;color:#8b97ab;padding:8px 14px;border-radius:10px 10px 0 0;cursor:pointer;font-weight:600}
 .fn-tab.an{color:#fff;background:rgba(255,255,255,.05)}
 .fn-seite{background:rgba(255,255,255,.03);margin:0 14px 14px;border-radius:0 12px 12px 12px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
-.fn-klapp{box-shadow:0 24px 70px rgba(0,0,0,.6),0 0 0 1px rgba(255,140,60,.25);transform-origin:top right;animation:fnKlapp .16s ease-out}
+.fn-klapp{background:linear-gradient(160deg,#1c222e,#0e121a)!important;box-shadow:0 24px 70px rgba(0,0,0,.6),0 0 0 1px rgba(255,140,60,.25);transform-origin:top right;animation:fnKlapp .16s ease-out}
 @keyframes fnKlapp{from{opacity:0;transform:translateY(-6px) scaleY(.92)}to{opacity:1;transform:none}}
 .fn-kat{display:flex!important;flex-direction:column}
 .fn-uebersicht{flex:1;min-height:0;overflow:hidden;margin:4px 6px 0}.fn-uebersicht .fk-liste{flex:1;min-height:0;overflow:auto}
@@ -34857,7 +35647,7 @@ html.hell .fn-alle{border-color:#c8ccd2;background:#f3f4f6}
 .fn-log{font:12px ui-monospace,Menlo,monospace;color:#9fb0c6;white-space:pre-wrap;padding:10px 14px;overflow:auto;flex:1}
 .fn-toast{position:fixed;left:50%;bottom:34px;transform:translateX(-50%);padding:10px 16px;border-radius:12px;background:#1e2533;color:#fff;box-shadow:0 10px 30px rgba(0,0,0,.5);z-index:130;font:13px system-ui}
 .fn-toast.err{background:#5a1f22}
-html.hell .fn{background:linear-gradient(160deg,#fbfcfe,#eef2f7);color:#1b2330}html.hell .fn-slot,html.hell .fn-host{background:#fff;border-color:#e3e8ef}
+html.hell .fn,html.hell .fn-klapp{background:linear-gradient(160deg,#fbfcfe,#eef2f7)!important;color:#1b2330}html.hell .fn-slot,html.hell .fn-host{background:#fff;border-color:#e3e8ef}
 html.hell .fn-seite{background:#f5f7fa}html.hell .fn-such,html.hell .fn-form input,html.hell .fn-form select{background:#fff;color:#1b2330;border-color:#d8dee8}
 `;
 function toast(t, err) { const d = el('div', 'fn-toast' + (err ? ' err' : ''), t); document.body.appendChild(d); setTimeout(() => d.remove(), 3200); }
@@ -35014,7 +35804,12 @@ function katalog(ziel, anker, drin) {
     const r = anker ? anker.getBoundingClientRect() : { left: innerWidth / 2 - 450, right: innerWidth / 2 + 450, bottom: 80, top: 80 };
     const breite = Math.min(anker && anker.classList.contains('fn-hostzeile') ? Math.max(r.right - r.left, 760) : 980, innerWidth - 24), oben = Math.max(12, Math.min(r.bottom + 8, innerHeight - 560));
     f.style.width = breite + 'px'; f.style.height = Math.min(720, innerHeight - oben - 12) + 'px';
-    f.style.left = Math.max(12, Math.min(innerWidth - breite - 12, anker && anker.tagName === 'BUTTON' ? r.right - breite : r.left)) + 'px'; f.style.top = oben + 'px';
+    // im FujiNet-Fenster bleiben (nicht rechts darüber hinaus)
+    const haupt = document.querySelector('.fn:not(.fn-klapp)'), hr = haupt ? haupt.getBoundingClientRect() : { left: 12, right: innerWidth - 12, bottom: innerHeight - 12 };
+    const rand = { l: Math.max(12, hr.left + 12), r: Math.min(innerWidth - 12, hr.right - 12) };
+    const b2 = Math.min(breite, rand.r - rand.l); f.style.width = b2 + 'px';
+    f.style.left = Math.max(rand.l, Math.min(rand.r - b2, anker && anker.tagName === 'BUTTON' ? r.right - b2 : r.left)) + 'px'; f.style.top = oben + 'px';
+    f.style.height = Math.min(720, innerHeight - oben - 12, (hr.bottom || innerHeight) - oben - 12) + 'px';
     zu = () => { s.remove(); document.removeEventListener('keydown', esc, true); };
     s.onmousedown = ev => { if (ev.target === s) zu(); };
     esc = ev => { if (ev.key === 'Escape' && document.body.contains(s)) { ev.stopPropagation(); ev.preventDefault(); zu(); } };
@@ -35225,7 +36020,7 @@ function dateiZeile(L, e, voll, wo) {
   if (e.ordner) akt.appendChild(el('span', 'oeffnen', T('öffnen ›', 'open ›')));
   else if (DISK.test(e.name)) {
     const b = el('button', 'fn-start', T('▶ Starten', '▶ Start')); b.title = T('In D1 legen und den Atari damit starten', 'Put into D1 and boot the Atari');
-    b.onclick = async ev => { ev.stopPropagation(); b.textContent = T('lädt …', 'loading …'); await einlegen(0, FN.aktivHost, voll, false); if (FN.slots[0] && FN.slots[0].pfad === voll) { booten(); schliessen(); } else b.textContent = T('▶ Starten', '▶ Start'); };
+    b.onclick = async ev => { ev.stopPropagation(); b.textContent = T('lädt …', 'loading …'); b.classList.add('fn-laedt'); await einlegen(0, FN.aktivHost, voll, false); if (FN.slots[0] && FN.slots[0].pfad === voll) { booten(); schliessen(); } else b.textContent = T('▶ Starten', '▶ Start'); };
     akt.appendChild(b);
     const m = el('button', 'fn-pill', T('nur einlegen → ', 'mount → ') + slotName(FN.aktivSlot)); m.title = T('In das gewählte Laufwerk legen, ohne zu starten (Laufwerk links anklicken zum Wechseln)', 'Mount into the selected drive without booting (click a drive on the left to change)');
     m.onclick = ev => { ev.stopPropagation(); einlegen(FN.aktivSlot, FN.aktivHost, voll, false); }; akt.appendChild(m);
@@ -35413,6 +36208,46 @@ for (const [mn, [flags, kurz, text, arten]] of Object.entries(B)) {
   BEFEHLE[mn] = { mn, flags, kurz, text, arten: liste };
   for (const x of liste) OPCODES[x.op] = { mn, ...x };
 }
+// Undokumentierte („illegale“) Befehle des 6502C (Sally) im Atari
+// [Stabilität s/u/j, Flags, Name de, Text de, Name en, Text en, Arten, andere Namen (MADS zuerst)]
+// s = stabil (laufen auf allen Atari gleich), u = instabil (Ergebnis hängt vom Chip, der Temperatur oder dem Speicherzugriff ab), j = hält die CPU an
+const UB = {
+  SLO: ['s', 'NZC', 'Links schieben, dann ODER', 'ASL auf den Speicher, danach A = A ODER neuer Wert. Ersetzt ASL adr + ORA adr und spart dabei Takte.', 'Shift left, then OR', 'ASL on memory, then A = A OR the new value. Replaces ASL addr + ORA addr and saves cycles.', 'zp:07:5 zpx:17:6 abs:0F:6 abx:1F:7 aby:1B:7 izx:03:8 izy:13:8', 'ASO'],
+  RLA: ['s', 'NZC', 'Links rotieren, dann UND', 'ROL auf den Speicher, danach A = A UND neuer Wert.', 'Rotate left, then AND', 'ROL on memory, then A = A AND the new value.', 'zp:27:5 zpx:37:6 abs:2F:6 abx:3F:7 aby:3B:7 izx:23:8 izy:33:8', 'RLN'],
+  SRE: ['s', 'NZC', 'Rechts schieben, dann EXKLUSIV-ODER', 'LSR auf den Speicher, danach A = A EOR neuer Wert.', 'Shift right, then EOR', 'LSR on memory, then A = A EOR the new value.', 'zp:47:5 zpx:57:6 abs:4F:6 abx:5F:7 aby:5B:7 izx:43:8 izy:53:8', 'LSE'],
+  RRA: ['s', 'NVZC', 'Rechts rotieren, dann addieren', 'ROR auf den Speicher, danach A = A + neuer Wert + C (das Carry kommt aus dem ROR).', 'Rotate right, then add', 'ROR on memory, then A = A + new value + C (the carry comes from the ROR).', 'zp:67:5 zpx:77:6 abs:6F:6 abx:7F:7 aby:7B:7 izx:63:8 izy:73:8', 'RRD'],
+  SAX: ['s', '', 'A UND X speichern', 'Schreibt A UND X in den Speicher, ohne ein Register oder Flag zu ändern. Praktisch zum Maskieren beim Schreiben.', 'Store A AND X', 'Writes A AND X to memory without changing a register or flag. Handy for masking while writing.', 'zp:87:3 zpy:97:4 abs:8F:4 izx:83:6', 'AXS'],
+  LAX: ['s', 'NZ', 'A und X zugleich laden', 'Lädt denselben Wert in A und X – wie LDA + TAX in einem Befehl. (Die #-Form ist LXA und instabil.)', 'Load A and X', 'Loads the same value into A and X – like LDA + TAX in one instruction. (The # form is LXA and unstable.)', 'zp:A7:3 zpy:B7:4 abs:AF:4 aby:BF:4+ izx:A3:6 izy:B3:5+', ''],
+  DCP: ['s', 'NZC', 'Verringern, dann vergleichen', 'DEC auf den Speicher, danach CMP mit dem neuen Wert. Ideal für Zähler in Schleifen.', 'Decrement, then compare', 'DEC on memory, then CMP with the new value. Ideal for loop counters.', 'zp:C7:5 zpx:D7:6 abs:CF:6 abx:DF:7 aby:DB:7 izx:C3:8 izy:D3:8', 'DCM'],
+  ISC: ['s', 'NVZC', 'Erhöhen, dann subtrahieren', 'INC auf den Speicher, danach A = A − neuer Wert − (1−C).', 'Increment, then subtract', 'INC on memory, then A = A − new value − (1−C).', 'zp:E7:5 zpx:F7:6 abs:EF:6 abx:FF:7 aby:FB:7 izx:E3:8 izy:F3:8', 'ISB INS'],
+  ANC: ['s', 'NZC', 'UND, Bit 7 ins Carry', 'A = A UND #Wert, danach wird Bit 7 von A ins Carry kopiert (Opcodes $0B und $2B).', 'AND, bit 7 into carry', 'A = A AND #value, then bit 7 of A is copied into the carry (opcodes $0B and $2B).', 'imm:0B:2', ''],
+  ALR: ['s', 'NZC', 'UND, dann rechts schieben', 'A = (A UND #Wert) / 2 – AND + LSR A in einem Befehl.', 'AND, then shift right', 'A = (A AND #value) / 2 – AND + LSR A in one instruction.', 'imm:4B:2', 'ASR'],
+  ARR: ['s', 'NVZC', 'UND, dann rechts rotieren', 'A = A UND #Wert, dann ROR A. C wird zu Bit 6, V zu Bit 6 EOR Bit 5 des Ergebnisses. Im Dezimalmodus anders.', 'AND, then rotate right', 'A = A AND #value, then ROR A. C becomes bit 6, V bit 6 EOR bit 5 of the result. Different in decimal mode.', 'imm:6B:2', ''],
+  SBX: ['s', 'NZC', 'X = (A UND X) − Wert', 'Rechnet (A UND X) − #Wert ohne Borgen und legt das Ergebnis in X. Schnell, um X um mehr als 1 zu verringern.', 'X = (A AND X) − value', 'Calculates (A AND X) − #value without borrow and stores it in X. Fast way to decrease X by more than 1.', 'imm:CB:2', 'AXS'],
+  USBC: ['s', 'NVZC', 'SBC (zweiter Opcode)', 'Wirkt genau wie SBC #Wert.', 'SBC (second opcode)', 'Works exactly like SBC #value.', 'imm:EB:2', 'USB'],
+  LAS: ['s', 'NZ', 'Speicher UND S in A, X und S', 'A = X = S = Speicher UND Stapelzeiger. Selten gebraucht.', 'Memory AND S into A, X and S', 'A = X = S = memory AND stack pointer. Rarely used.', 'aby:BB:4+', 'LAE LAR'],
+  'NOP*': ['s', '', 'NOP mit Operand', 'Tut nichts, liest aber ein Byte bzw. eine Adresse – zum Überspringen von 1 oder 2 Bytes oder zum Takte-Füllen (2 bis 5 Takte). In MADS: npo; anderswo dop/top/skb/skw.', 'NOP with operand', 'Does nothing but reads a byte or an address – for skipping 1 or 2 bytes or padding cycles (2 to 5). In MADS: npo; elsewhere dop/top/skb/skw.', 'imp:1A:2 imm:80:2 zp:04:3 zpx:14:4 abs:0C:4 abx:1C:4+', 'NPO DOP TOP'],
+  ANE: ['u', 'NZ', 'A = (A ODER Konstante) UND X UND Wert', 'Das Ergebnis hängt von einer chipabhängigen „magischen“ Konstante ab – auf jedem Atari möglicherweise anders. Nur mit #0 oder A = $FF einigermaßen sicher.', 'A = (A OR const) AND X AND value', 'The result depends on a chip-dependent "magic" constant – possibly different on every Atari. Only reasonably safe with #0 or A = $FF.', 'imm:8B:2', 'XAA'],
+  LXA: ['u', 'NZ', 'A = X = (A ODER Konstante) UND Wert', 'Wie ANE mit „magischer“ Konstante. Sicher nur mit #0 (setzt A und X auf 0).', 'A = X = (A OR const) AND value', 'Like ANE with a "magic" constant. Only safe with #0 (sets A and X to 0).', 'imm:AB:2', 'ANX OAL'],
+  SHA: ['u', '', 'A UND X UND (H+1) speichern', 'Schreibt A UND X UND (oberes Adressbyte + 1). Beim Überschreiten einer Seitengrenze landet der Wert an einer falschen Adresse; DMA kann das Ergebnis verfälschen.', 'Store A AND X AND (H+1)', 'Writes A AND X AND (high address byte + 1). Crossing a page writes to a wrong address; DMA can corrupt the result.', 'aby:9F:5 izy:93:6', 'AHX AXA'],
+  SHS: ['u', '', 'S = A UND X, dann speichern', 'Setzt den Stapelzeiger auf A UND X und schreibt S UND (H+1). Gleiche Tücken wie SHA.', 'S = A AND X, then store', 'Sets the stack pointer to A AND X and writes S AND (H+1). Same pitfalls as SHA.', 'aby:9B:5', 'TAS'],
+  SHY: ['u', '', 'Y UND (H+1) speichern', 'Schreibt Y UND (oberes Adressbyte + 1). Gleiche Tücken wie SHA.', 'Store Y AND (H+1)', 'Writes Y AND (high address byte + 1). Same pitfalls as SHA.', 'abx:9C:5', 'SYA SAY'],
+  SHX: ['u', '', 'X UND (H+1) speichern', 'Schreibt X UND (oberes Adressbyte + 1). Gleiche Tücken wie SHA.', 'Store X AND (H+1)', 'Writes X AND (high address byte + 1). Same pitfalls as SHA.', 'aby:9E:5', 'SXA'],
+  JAM: ['j', '', 'Prozessor anhalten', 'Die CPU bleibt stehen, nur RESET hilft. 12 Opcodes ($02 $12 $22 $32 $42 $52 $62 $72 $92 $B2 $D2 $F2).', 'Halt the processor', 'The CPU stops, only RESET helps. 12 opcodes ($02 $12 $22 $32 $42 $52 $62 $72 $92 $B2 $D2 $F2).', 'imp:02:–', 'CIM KIL HLT'],
+};
+const UNDOK = {}, UNDOK_OPCODES = new Array(256).fill(null);
+for (const [mn, [stab, flags, deN, deT, enN, enT, arten, alias]] of Object.entries(UB)) {
+  const liste = arten.split(' ').map(a => { const [art, op, t] = a.split(':'); return { art, op: parseInt(op, 16), takte: parseInt(t) || 0, plus: (t.match(/\+/g) || []).length, bytes: ARTEN[art][0] }; });
+  UNDOK[mn] = { mn, stab, flags, kurz: deN, text: deT, enKurz: enN, enText: enT, arten: liste, alias: alias ? alias.split(' ') : [] };
+  for (const x of liste) UNDOK_OPCODES[x.op] = { mn: mn.replace('*', ''), undok: mn, stab, ...x };
+}
+UNDOK_OPCODES[0x2B] = Object.assign({}, UNDOK_OPCODES[0x0B], { op: 0x2B });
+for (const op of [0x3A, 0x5A, 0x7A, 0xDA, 0xFA]) UNDOK_OPCODES[op] = Object.assign({}, UNDOK_OPCODES[0x1A], { op });
+for (const op of [0x82, 0x89, 0xC2, 0xE2]) UNDOK_OPCODES[op] = Object.assign({}, UNDOK_OPCODES[0x80], { op });
+for (const op of [0x44, 0x64]) UNDOK_OPCODES[op] = Object.assign({}, UNDOK_OPCODES[0x04], { op });
+for (const op of [0x34, 0x54, 0x74, 0xD4, 0xF4]) UNDOK_OPCODES[op] = Object.assign({}, UNDOK_OPCODES[0x14], { op });
+for (const op of [0x3C, 0x5C, 0x7C, 0xDC, 0xFC]) UNDOK_OPCODES[op] = Object.assign({}, UNDOK_OPCODES[0x1C], { op });
+for (const op of [0x12, 0x22, 0x32, 0x42, 0x52, 0x62, 0x72, 0x92, 0xB2, 0xD2, 0xF2]) UNDOK_OPCODES[op] = Object.assign({}, UNDOK_OPCODES[0x02], { op });
 // MADS-Pseudobefehle
 const PSEUDO = {
   MVA: ['mva quelle ziel', 'lda quelle / sta ziel'], MVX: ['mvx quelle ziel', 'ldx / stx'], MVY: ['mvy quelle ziel', 'ldy / sty'],
@@ -35527,7 +36362,7 @@ for (const [a, n, lesen, schreiben, text, bits] of R) {
 for (const [alias, n] of [['color0', 'COLOR0'], ['m0pf', 'HPOSP0'], ['p0pf', 'HPOSM0'], ['trig0', 'GRAFP3'], ['trig1', 'GRAFM'], ['pal', 'COLPM2'], ['kbcode', 'STIMER'], ['random', 'SKRES'], ['vcount', 'VCOUNT'], ['nmist', 'NMIRES'], ['irqst', 'IRQEN'], ['skstat', 'SKCTL'], ['allpot', 'AUDCTL'], ['pot0', 'AUDF1']])
   if (!REG_NAME.has(alias)) REG_NAME.set(alias, REG_NAME.get(n.toLowerCase()));
 
-window.ErisHelferDaten = { ARTEN, BEFEHLE, OPCODES, PSEUDO, REG_ADR, REG_NAME };
+window.ErisHelferDaten = { ARTEN, BEFEHLE, OPCODES, UNDOK, UNDOK_OPCODES, PSEUDO, REG_ADR, REG_NAME };
 })();
 
 // ============================================================================
@@ -42649,7 +43484,15 @@ function codeAnalyse(r) {
         if (bisher !== undefined) { if (bisher !== t && t !== null && bisher !== null && (R.art === 'haupt' || R.art === 'int')) melde('warn', a, T('Der Stapel ist hier je nach Weg unterschiedlich voll (' + bisher + ' bzw. ' + t + ' Bytes).', 'The stack holds a different amount here depending on the path (' + bisher + ' or ' + t + ' bytes).'), T('Auf einem Weg wurde mehr mit PHA/PHP abgelegt oder mit PLA/PLP geholt als auf dem anderen – typisch: ein PLA fehlt vor einem Sprung zurück in die Schleife.', 'One path pushes (PHA/PHP) or pulls (PLA/PLP) more than the other – typically a PLA is missing before jumping back into the loop.'), 'tiefe' + R.a); break; }
         tiefeBei.set(K, t); befehlStart.add(K); routineVon.set(K, R.a); if (mem[a] === 0xF8) nutztSED = true;
         const op = mem[a]; if (op < 0) break;
-        const o = D.OPCODES[op];
+        let o = D.OPCODES[op];
+        if (!o && D.UNDOK_OPCODES && D.UNDOK_OPCODES[op]) {
+          // undokumentierter Befehl: stabile nur als Hinweis, instabile als Warnung, JAM als Fehler
+          const u = D.UNDOK_OPCODES[op], zn = zeileVon(a).q.n, nm = u.mn + ' ($' + h2(op).replace('$', '') + ')';
+          if (u.stab === 'j') { melde('fehler', a, T('JAM bei ' + h4(a) + ' (Zeile ' + zn + ') – hier bleibt der Prozessor stehen.', 'JAM at ' + h4(a) + ' (line ' + zn + ') – the processor stops here.'), T('Nur RESET hilft danach. Wenn das Absicht ist (z. B. als Falle), mit ; ok markieren.', 'Only RESET helps afterwards. If intended (e.g. as a trap), mark it with ; ok.'), 'jam'); break; }
+          if (u.stab === 'u') melde('warn', a, T('Instabiler undokumentierter Befehl ' + nm + ' (Zeile ' + zn + ').', 'Unstable undocumented instruction ' + nm + ' (line ' + zn + ').'), T('Das Ergebnis hängt vom einzelnen Prozessor, der Temperatur oder DMA ab – auf einem anderen Atari kann es anders aussehen. Siehe 6502-Referenz → Undokumentierte Befehle.', 'The result depends on the individual processor, temperature or DMA – it may differ on another Atari. See 6502 reference → Undocumented instructions.'), 'undoku' + op);
+          else melde('hinweis', a, T('Undokumentierter Befehl ' + nm + ' (Zeile ' + zn + ') – stabil, läuft auf allen Atari gleich.', 'Undocumented instruction ' + nm + ' (line ' + zn + ') – stable, behaves the same on every Atari.'), T('Nur zur Info. Manche Emulatoren oder Prozessor-Ersatzkarten (65C02/65816) kennen ihn nicht.', 'Just for information. Some emulators or replacement CPUs (65C02/65816) do not support it.'), 'undoks' + op);
+          o = u;
+        }
         if (!o) { melde('fehler', a, T('Ungültiger Befehl ' + h2(op) + ' bei ' + h4(a) + ' – hier würde der Prozessor abstürzen.', 'Invalid instruction ' + h2(op) + ' at ' + h4(a) + ' – the processor would crash here.'), '', 'ungueltig'); break; }
         const len = D.ARTEN[o.art][0], arg = o.art === 'rel' ? null : len === 2 ? (mem[a + 1] & 255) : len === 3 ? ((mem[a + 1] & 255) | ((mem[a + 2] & 255) << 8)) : null;
         const weiter = (a + len) & 0xFFFF, mn = o.mn;

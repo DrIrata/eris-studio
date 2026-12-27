@@ -11,28 +11,32 @@
 No installation needed: **[Open Eris Studio in your browser](https://drirata.github.io/eris-studio/)**
 (works best in Chrome, Edge or another Chromium browser; Safari and Firefox work with some limits on folder access)
 
+> Note: FujiNet online servers (TNFS) only work in the Mac, Windows and Linux apps – browsers do not allow the UDP network traffic TNFS needs.
+
 ## Download
 
 Get the latest version from the **[Releases page](../../releases/latest)**:
 
 | File | For |
 |---|---|
-| `Eris-Studio-0.9-Beta.zip` | Mac, Windows and Linux installers in one package |
-| `Eris-Studio-0.9-Beta.html` | the complete program as one file – just open it in your browser |
+| `Eris-Studio-0.9.1-Beta.zip` | Mac, Windows and Linux installers in one package |
+| `Eris-Studio-0.9.1-Beta.html` | the complete program as one file – just open it in your browser |
 
 ## What's inside
 
-- **Editor** with syntax highlighting, labels overview, search and jump to definition
-- **Assembler**, compatible with MADS (macros, `.proc`, `#if`/`#while`, banks, …) and able to import ATasm sources
+- **Editor** with syntax highlighting, labels overview, search and jump to definition – select code to see its **CPU cycles** (min–max, per loop pass)
+- **Assembler**, compatible with MADS (macros, `.proc`, `#if`/`#while`, banks, …) including all **undocumented 6502 instructions**, and able to import ATasm sources
+- **Project templates** for XEX, boot disk (ATR), boot cassette (CAS), 8/16 KB cartridges and XEGS 32 KB bank-switched cartridges
 - **Compilers** for Pascal, C, BASIC and Action!
 - **Emulator** with its own operating system (Eris-OS) and its own BASIC (Eris BASIC, compatible with Atari BASIC plus Turbo BASIC XL extensions)
   - Atari 400, 800 and XL/XE models, 64 KB to 1 MB RAM, 130XE banking
   - bank-switched cartridges (XEGS, MegaCart, SpartaDOS X, AtariMax, Williams, OSS, …), ATR/XEX/CAR/ROM files
   - load your own OS and BASIC ROMs if you like
+  - freely assignable joystick keys, gamepads, drive activity display
 - **Debugger** with breakpoints, single step, rewind, memory and hardware views, profiler
 - **Bug finder** that checks typical 6502/Atari mistakes and finds dead and unused code
 - **Workshop** for character sets, sprites, landscapes, HIP/CIN graphics, photo conversion and music (RMT)
-- **Reference**: all 6502 instructions and a complete Atari memory map with explanations and examples
+- **Reference**: all 6502 instructions (documented and undocumented, with stability rating) and a complete Atari memory map with explanations and examples
 - **FujiNet** support
 - Languages: English, Deutsch, Français, Polski, Español
 
