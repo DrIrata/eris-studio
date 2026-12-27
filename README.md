@@ -19,8 +19,8 @@ Get the latest version from the **[Releases page](../../releases/latest)**:
 
 | File | For |
 |---|---|
-| `Eris-Studio-0.9.1-Beta.zip` | Mac, Windows and Linux installers in one package |
-| `Eris-Studio-0.9.1-Beta.html` | the complete program as one file – just open it in your browser |
+| `Eris-Studio-0.9.3-Beta.zip` | Mac, Windows and Linux installers in one package |
+| `Eris-Studio-0.9.3-Beta.html` | the complete program as one file – just open it in your browser |
 
 ## What's inside
 
