@@ -1,0 +1,52 @@
+ERIS STUDIO – FREEWARE LICENSE
+Version 1.0
+
+Copyright (c) 2026 Dr. Peter Prodehl (peter@prodehl.de). All rights reserved.
+
+"Eris Studio" means the software in all its forms (single HTML file, browser
+version, macOS/Windows/Linux applications), including its built-in parts such
+as the assembler, compilers, emulator, Eris-OS, Eris BASIC, tools, help texts
+and documentation.
+
+1. FREE USE
+   You may use Eris Studio free of charge, for any purpose, on as many
+   computers as you like.
+
+2. YOUR PROGRAMS ARE YOURS
+   Everything you create with Eris Studio – source code, programs, games,
+   graphics, music, disk images and other files – belongs entirely to you.
+   You may use, share, publish or sell your own creations as you wish.
+   Eris Studio places no restrictions on them and requires no credit
+   (a mention is welcome, but optional).
+
+3. SHARING ERIS STUDIO
+   You may pass on unmodified copies of Eris Studio free of charge, provided
+   that this license file and all copyright notices stay included. The
+   official download location is named in the README.
+
+4. WHAT IS NOT ALLOWED
+   Without prior written permission from the copyright holder you may not:
+   a) modify, translate, adapt or create derivative works of Eris Studio;
+   b) sell, rent, lease or license Eris Studio, or charge any fee for it;
+   c) include Eris Studio, or parts of it (for example Eris-OS or
+      Eris BASIC), in another product or distribution, commercial or not;
+   d) distribute modified versions or remove or change copyright notices;
+   e) present Eris Studio, or parts of it, as your own work.
+
+5. THIRD-PARTY COMPONENTS
+   Any third-party components named in the file THIRD-PARTY-NOTICES remain
+   under their own licenses.
+
+6. NO WARRANTY
+   Eris Studio is provided free of charge and "as is", without any warranty.
+   Liability of the copyright holder is limited to intent and gross
+   negligence, to the extent permitted by law.
+
+7. TERMINATION
+   Any violation of this license automatically ends your rights under it.
+
+8. GOVERNING LAW
+   This license is governed by the law of the Federal Republic of Germany.
+
+Trademarks: Atari and other names are trademarks of their respective owners.
+Eris Studio is an independent project and is not affiliated with Atari.
