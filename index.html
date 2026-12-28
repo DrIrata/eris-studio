@@ -1136,6 +1136,13 @@ html.ohneGl { --glbreite: 0px !important; }
 .emustatus { contain: strict; height: 22px; box-sizing: border-box; }
 .joyanzeige .joyport { display: inline-block; min-width: 9em; contain: layout paint style; }
 .emukonsole { contain: layout style; }
+
+/* Dateibaum: Umziehen per Ziehen, Ausschneiden/Kopieren */
+#baum .eintrag.ausgeschnitten { opacity: .45; }
+#baum .eintrag.zieht { opacity: .5; }
+#baum .eintrag.ablageziel { background: var(--akzent) !important; color: #fff; border-radius: 4px; }
+#baum .eintrag.markiert:not(.gewaehlt) { box-shadow: inset 2px 0 0 var(--akzent); }
+#baum:focus { outline: none; }
 </style>
 </head>
 <body>
@@ -1183,7 +1190,7 @@ html.ohneGl { --glbreite: 0px !important; }
         <button class="knopf" id="kAtasm" title="Atasm-Quelltext importieren – wird nach MADS umgewandelt">⇪</button>
         <button class="knopf" id="kAllesZu" title="Alle Ordner zuklappen">⊟</button>
       </div>
-      <div class="liste" id="baum"></div>
+      <div class="liste" id="baum" tabindex="0"></div>
       <div class="paneltitel" id="gltitel"><span class="vtitel gl">Gliederung</span><span class="luecke"></span><span id="glzahl" style="font-weight:normal"></span></div>
       <div id="glkasten" style="display:grid;grid-template-rows:auto 1fr;min-height:0">
         <input id="gliederungfilter" placeholder="Label filtern …" spellcheck="false">
@@ -9232,11 +9239,15 @@ let joy = [0, 0], consol = { start: 0, select: 0, option: 0 };
 const feuerTasten = [new Set(), new Set()];      // gerade gehaltene Feuertasten je Port
 // Joystick-Tasten: frei belegbar (⚙ Einstellungen → Joystick-Tasten), gemerkt als 'joytasten'
 // Standard Port 1: Pfeile + ⌘ (Befehlstaste links/rechts), Port 2: W A S D + linke Umschalttaste/Q
+// Windows/Linux: die Windows-Taste öffnet das Startmenü – dort feuert Strg (links/rechts)
+const EMU_MAC = /Mac|iPhone|iPad/.test(navigator.platform);
 const JOY_STANDARD = [
-  { hoch: 'ArrowUp', runter: 'ArrowDown', links: 'ArrowLeft', rechts: 'ArrowRight', feuer: 'MetaLeft', feuer2: 'MetaRight' },
+  EMU_MAC ? { hoch: 'ArrowUp', runter: 'ArrowDown', links: 'ArrowLeft', rechts: 'ArrowRight', feuer: 'MetaLeft', feuer2: 'MetaRight' }
+          : { hoch: 'ArrowUp', runter: 'ArrowDown', links: 'ArrowLeft', rechts: 'ArrowRight', feuer: 'ControlLeft', feuer2: 'ControlRight' },
   { hoch: 'KeyW', runter: 'KeyS', links: 'KeyA', rechts: 'KeyD', feuer: 'ShiftLeft', feuer2: 'KeyQ' },
 ];
 let JOYTASTEN = JOY_STANDARD.map((t, n) => Object.assign({}, t, (merk.get('joytasten', null) || [])[n] || {}));
+if (!EMU_MAC) for (const t of JOYTASTEN) for (const f of ['feuer', 'feuer2']) if (/^(Meta|OS)Left$/.test(t[f])) t[f] = 'ControlLeft'; else if (/^(Meta|OS)Right$/.test(t[f])) t[f] = 'ControlRight';
 let JOY1 = {}, JOY2 = {}, FEUER = [new Set(), new Set()];
 function joyTastenAnwenden() {
   const tab = t => { const o = {}; if (t.hoch) o[t.hoch] = 1; if (t.runter) o[t.runter] = 2; if (t.links) o[t.links] = 4; if (t.rechts) o[t.rechts] = 8; return o; };
@@ -9248,7 +9259,7 @@ joyTastenAnwenden();
 function tastenName(c) {
   if (!c) return '–';
   const fest = { ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Space: '␣', Enter: '⏎', Tab: '⇥', Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', IntlBackslash: '<',
-    MetaLeft: 'L⌘', MetaRight: 'R⌘', OSLeft: 'L⌘', OSRight: 'R⌘', ShiftLeft: 'L⇧', ShiftRight: 'R⇧', ControlLeft: 'L⌃', ControlRight: 'R⌃', AltLeft: 'L⌥', AltRight: 'R⌥', CapsLock: '⇪', Home: '↖', End: '↘', PageUp: '⇞', PageDown: '⇟', Insert: 'Ins', Delete: '⌦' };
+    MetaLeft: 'L⌘', MetaRight: 'R⌘', OSLeft: 'L⌘', OSRight: 'R⌘', ShiftLeft: 'L⇧', ShiftRight: 'R⇧', ControlLeft: EMU_MAC ? 'L⌃' : 'L-Strg', ControlRight: EMU_MAC ? 'R⌃' : 'R-Strg', AltLeft: 'L⌥', AltRight: 'R⌥', CapsLock: '⇪', Home: '↖', End: '↘', PageUp: '⇞', PageDown: '⇟', Insert: 'Ins', Delete: '⌦' };
   if (fest[c]) return fest[c];
   if (/^Key[A-Z]$/.test(c)) return c.slice(3);
   if (/^Digit\d$/.test(c)) return c.slice(5);
@@ -15680,7 +15691,21 @@ window.ErisWoerterSprachen = {
 "Zurück – letzte Änderung rückgängig (⌘Z / Strg+Z)": "Atrás – deshacer el último cambio (⌘Z / Ctrl+Z)",
 "Wieder vorwärts (⌘U oder ⇧⌘Z / Strg+Y)": "Rehacer (⌘U o ⇧⌘Z / Ctrl+Y)",
 "Ruckelfrei: Bildtakt an den Bildschirm koppeln (ein Atari-Bild pro Bildschirmaufbau – PAL-Spiele laufen auf einem 60-Hz-Bildschirm dann 20 % schneller)": "Sin tirones: sincronizar con la pantalla (un fotograma Atari por refresco – los juegos PAL van un 20 % más rápido en una pantalla de 60 Hz)",
-"(gekoppelt)": "(sincronizado)"
+"(gekoppelt)": "(sincronizado)",
+"Ausschneiden": "Cortar",
+"Einfügen hier: ": "Pegar aquí: ",
+"Einfügen in diesen Ordner": "Pegar en esta carpeta",
+"Kopie": "copia",
+"Kopiert: ": "Copiado: ",
+"Ausgeschnitten: ": "Cortado: ",
+"mit Rechtsklick auf einen Ordner → „Einfügen“ (oder ⌘V) ablegen": "clic derecho en una carpeta → «Pegar» (o ⌘V)",
+"Falls andere Dateien diese Datei mit icl/ins einbinden, passe dort den Pfad an.": "Si otros archivos incluyen este con icl/ins, ajusta allí la ruta.",
+"Ein Ordner kann nicht in sich selbst verschoben werden.": "Una carpeta no se puede mover dentro de sí misma.",
+"Am Ziel gibt es schon ": "En el destino ya existe ",
+"Verschieben": "Mover",
+" fehlgeschlagen: ": " falló: ",
+"nur in Eris Studio – der Ordner ist nicht schreibbar": "solo en Eris Studio – la carpeta es de solo lectura",
+"Nichts zum Einfügen – erst eine Datei oder einen Ordner ausschneiden oder kopieren.": "Nada que pegar: corta o copia antes un archivo o carpeta."
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "“$1” no está en la carpeta abierta. El navegador solo puede mirar en carpetas que permitas – añade la carpeta superior (p. ej. “Atari”) como carpeta de búsqueda:",
@@ -19002,7 +19027,21 @@ window.ErisWoerterSprachen = {
 "Zurück – letzte Änderung rückgängig (⌘Z / Strg+Z)": "Retour – annuler la dernière modification (⌘Z / Ctrl+Z)",
 "Wieder vorwärts (⌘U oder ⇧⌘Z / Strg+Y)": "Rétablir (⌘U ou ⇧⌘Z / Ctrl+Y)",
 "Ruckelfrei: Bildtakt an den Bildschirm koppeln (ein Atari-Bild pro Bildschirmaufbau – PAL-Spiele laufen auf einem 60-Hz-Bildschirm dann 20 % schneller)": "Sans saccades : caler la cadence sur l’écran (une image Atari par rafraîchissement – les jeux PAL tournent alors 20 % plus vite sur un écran 60 Hz)",
-"(gekoppelt)": "(calé)"
+"(gekoppelt)": "(calé)",
+"Ausschneiden": "Couper",
+"Einfügen hier: ": "Coller ici : ",
+"Einfügen in diesen Ordner": "Coller dans ce dossier",
+"Kopie": "copie",
+"Kopiert: ": "Copié : ",
+"Ausgeschnitten: ": "Coupé : ",
+"mit Rechtsklick auf einen Ordner → „Einfügen“ (oder ⌘V) ablegen": "clic droit sur un dossier → « Coller » (ou ⌘V)",
+"Falls andere Dateien diese Datei mit icl/ins einbinden, passe dort den Pfad an.": "Si d’autres fichiers incluent celui-ci avec icl/ins, adapte le chemin.",
+"Ein Ordner kann nicht in sich selbst verschoben werden.": "Un dossier ne peut pas être déplacé dans lui-même.",
+"Am Ziel gibt es schon ": "La destination contient déjà ",
+"Verschieben": "Déplacement",
+" fehlgeschlagen: ": " a échoué : ",
+"nur in Eris Studio – der Ordner ist nicht schreibbar": "seulement dans Eris Studio – dossier en lecture seule",
+"Nichts zum Einfügen – erst eine Datei oder einen Ordner ausschneiden oder kopieren.": "Rien à coller – coupe ou copie d’abord un fichier ou un dossier."
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "“$1” n'est pas dans le dossier ouvert. Le navigateur ne peut regarder que dans les dossiers que tu autorises – ajoute le dossier parent (p. ex. “Atari”) comme dossier de recherche :",
@@ -22324,7 +22363,21 @@ window.ErisWoerterSprachen = {
 "Zurück – letzte Änderung rückgängig (⌘Z / Strg+Z)": "Wstecz – cofnij ostatnią zmianę (⌘Z / Ctrl+Z)",
 "Wieder vorwärts (⌘U oder ⇧⌘Z / Strg+Y)": "Ponów (⌘U lub ⇧⌘Z / Ctrl+Y)",
 "Ruckelfrei: Bildtakt an den Bildschirm koppeln (ein Atari-Bild pro Bildschirmaufbau – PAL-Spiele laufen auf einem 60-Hz-Bildschirm dann 20 % schneller)": "Bez szarpania: zsynchronizuj klatki z ekranem (jedna klatka Atari na odświeżenie – gry PAL działają wtedy na ekranie 60 Hz o 20% szybciej)",
-"(gekoppelt)": "(zsynchr.)"
+"(gekoppelt)": "(zsynchr.)",
+"Ausschneiden": "Wytnij",
+"Einfügen hier: ": "Wklej tutaj: ",
+"Einfügen in diesen Ordner": "Wklej do tego folderu",
+"Kopie": "kopia",
+"Kopiert: ": "Skopiowano: ",
+"Ausgeschnitten: ": "Wycięto: ",
+"mit Rechtsklick auf einen Ordner → „Einfügen“ (oder ⌘V) ablegen": "kliknij folder prawym przyciskiem → „Wklej” (lub ⌘V)",
+"Falls andere Dateien diese Datei mit icl/ins einbinden, passe dort den Pfad an.": "Jeśli inne pliki dołączają ten plik przez icl/ins, popraw tam ścieżkę.",
+"Ein Ordner kann nicht in sich selbst verschoben werden.": "Folderu nie można przenieść do niego samego.",
+"Am Ziel gibt es schon ": "W miejscu docelowym jest już ",
+"Verschieben": "Przenoszenie",
+" fehlgeschlagen: ": " nie powiodło się: ",
+"nur in Eris Studio – der Ordner ist nicht schreibbar": "tylko w Eris Studio – folder jest tylko do odczytu",
+"Nichts zum Einfügen – erst eine Datei oder einen Ordner ausschneiden oder kopieren.": "Nic do wklejenia – najpierw wytnij lub skopiuj plik albo folder."
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "„$1” nie znajduje się w otwartym folderze. Przeglądarka może zaglądać tylko do folderów, na które pozwolisz – dodaj folder nadrzędny (np. „Atari”) jako folder wyszukiwania:",
@@ -23161,7 +23214,7 @@ kap('emulator', 'Emulador', G.emu, `
 </ul>
 <h4>Controles</h4>
 <table>
-<tr><td>Puerto de joystick 1</td><td>Flechas + ⌘ (disparo) – configurable en ⚙ Ajustes → Teclas del joystick</td></tr>
+<tr><td>Puerto de joystick 1</td><td>Flechas + ⌘ (Mac) o Ctrl (Windows/Linux) como disparo – configurable en ⚙ Ajustes → Teclas del joystick</td></tr>
 <tr><td>Puerto de joystick 2</td><td>W A S D + Mayús izquierda o Q – actívalo primero (clic en J2 → teclado); si no, estas teclas van al teclado del Atari</td></tr>
 <tr><td>Barra espaciadora del Atari</td><td>${k('espacio')} (si el espacio es disparo: ${k('⌥ espacio')})</td></tr>
 <tr><td>START / SELECT / OPTION</td><td>${k('F2')} / ${k('F3')} / ${k('F4')}</td></tr>
@@ -24154,7 +24207,7 @@ kap('emulator', 'Émulateur', G.emu, `
 </ul>
 <h4>Commandes</h4>
 <table>
-<tr><td>Port joystick 1</td><td>Flèches + ⌘ (tir) – modifiable dans ⚙ Réglages → Touches du joystick</td></tr>
+<tr><td>Port joystick 1</td><td>Flèches + ⌘ (Mac) ou Ctrl (Windows/Linux) pour tirer – modifiable dans ⚙ Réglages → Touches du joystick</td></tr>
 <tr><td>Port joystick 2</td><td>W A S D + Maj gauche ou Q – à activer d'abord (clic sur J2 → clavier) ; sinon ces touches vont au clavier Atari</td></tr>
 <tr><td>Barre d'espace Atari</td><td>${k('espace')} (si l'espace sert de tir : ${k('⌥ espace')})</td></tr>
 <tr><td>START / SELECT / OPTION</td><td>${k('F2')} / ${k('F3')} / ${k('F4')}</td></tr>
@@ -25147,7 +25200,7 @@ kap('emulator', 'Emulator', G.emu, `
 </ul>
 <h4>Sterowanie</h4>
 <table>
-<tr><td>Port joysticka 1</td><td>Strzałki + ⌘ (fire) – do zmiany w ⚙ Ustawienia → Klawisze joysticka</td></tr>
+<tr><td>Port joysticka 1</td><td>Strzałki + ⌘ (Mac) lub Ctrl (Windows/Linux) jako ogień – do zmiany w ⚙ Ustawienia → Klawisze joysticka</td></tr>
 <tr><td>Port joysticka 2</td><td>W A S D + lewy Shift lub Q – najpierw włącz (klik na J2 → klawiatura); inaczej te klawisze trafiają do klawiatury Atari</td></tr>
 <tr><td>Spacja Atari</td><td>${k('spacja')} (jeśli spacja jest ustawiona jako fire: ${k('⌥ spacja')})</td></tr>
 <tr><td>START / SELECT / OPTION</td><td>${k('F2')} / ${k('F3')} / ${k('F4')}</td></tr>
@@ -26138,7 +26191,7 @@ kap('emulator', 'Emulator', G.emu, `
 </ul>
 <h4>Controls</h4>
 <table>
-<tr><td>Joystick port 1</td><td>Arrow keys + ⌘ (fire) – freely assignable under ⚙ Settings → Joystick keys</td></tr>
+<tr><td>Joystick port 1</td><td>Arrow keys + ⌘ (Mac) or Ctrl (Windows/Linux) as fire – freely assignable under ⚙ Settings → Joystick keys</td></tr>
 <tr><td>Joystick port 2</td><td>W A S D + left shift or Q – switch on first (click J2 → keyboard); otherwise these keys go to the Atari keyboard</td></tr>
 <tr><td>Atari space bar</td><td>${k('space')} (if space is assigned to fire: ${k('⌥ space')})</td></tr>
 <tr><td>START / SELECT / OPTION</td><td>${k('F2')} / ${k('F3')} / ${k('F4')}</td></tr>
@@ -27593,7 +27646,7 @@ ende    jmp ende
 </ul>
 <h4>Bedienung</h4>
 <table>
-<tr><td>Joystick Port 1</td><td>Pfeiltasten + ⌘ (Feuer) – frei belegbar unter ⚙ Einstellungen → Joystick-Tasten</td></tr>
+<tr><td>Joystick Port 1</td><td>Pfeiltasten + ⌘ (Mac) bzw. Strg (Windows/Linux) als Feuer – frei belegbar unter ⚙ Einstellungen → Joystick-Tasten</td></tr>
 <tr><td>Joystick Port 2</td><td>W A S D + linke Umschalttaste oder Q – erst einschalten (Klick auf J2 → Tastatur); sonst gehen diese Tasten an die Atari-Tastatur</td></tr>
 <tr><td>Atari-Leertaste</td><td>${k('Leertaste')} (ist die Leertaste als Feuer belegt: ${k('⌥ Leertaste')})</td></tr>
 <tr><td>START / SELECT / OPTION</td><td>${k('F2')} / ${k('F3')} / ${k('F4')}</td></tr>
@@ -37024,6 +37077,104 @@ async function ordnerAufklappen(p) {
   }
   o.geladen = true;
 }
+// ---------------------------------------------------------------- Dateien und Ordner umziehen
+// Ausschneiden/Kopieren/Einfügen (Rechtsklick oder ⌘X/⌘C/⌘V im Dateibaum) und Ziehen mit der Maus
+// (⌥/Alt beim Loslassen = kopieren). Auf der Festplatte wird mitverschoben, wenn der Ordner schreibbar ist.
+let ablage = null;                      // { pfad, ordner: true/false, kopie: true/false }
+let baumAuswahl = null;                 // zuletzt angeklickter Eintrag im Baum: { pfad, ordner }
+function ablageSetzen(pfad, ordner, kopie) {
+  ablage = { pfad, ordner, kopie };
+  konsole((kopie ? '⧉ ' + T('Kopiert: ', 'Copied: ') : '✂ ' + T('Ausgeschnitten: ', 'Cut: ')) + pfad + ' – ' + T('mit Rechtsklick auf einen Ordner → „Einfügen“ (oder ⌘V) ablegen', 'right-click a folder → “Paste” (or ⌘V) to drop it there'), 'info');
+  baumZeichnen();
+}
+function nativPfad(h) { return h && h.__erisPfad ? h.__erisPfad : null; }
+function freierName(ziel, name, ordner) {
+  const voll = n => ziel ? ziel + '/' + n : n, da = n => ordner ? P.ordner.has(voll(n)) : P.dateien.has(voll(n));
+  if (!da(name)) return name;
+  const m = ordner ? [name, ''] : (name.match(/^(.*?)(\.[^.]*)?$/) || [name, name, '']).slice(1);
+  const stamm = m[0], endung = m[1] || '';
+  for (let i = 1; i < 100; i++) { const n = stamm + ' ' + T('Kopie', 'copy') + (i > 1 ? ' ' + i : '') + endung; if (!da(n)) return n; }
+  return null;
+}
+async function eintragUmziehen(quelle, ordner, ziel, kopie) {
+  const name = quelle.split('/').pop(), alteEltern = elternOrdner(quelle).pfad;
+  if (ordner && (ziel === quelle || ziel.startsWith(quelle + '/'))) { konsole(T('Ein Ordner kann nicht in sich selbst verschoben werden.', 'A folder cannot be moved into itself.'), 'err'); return false; }
+  if (!kopie && ziel === alteEltern) return false;
+  const neuName = kopie ? freierName(ziel, name, ordner) : name;
+  const np = ziel ? ziel + '/' + neuName : neuName;
+  if (!neuName || (ordner ? P.ordner.has(np) : P.dateien.has(np))) { konsole(T('Am Ziel gibt es schon ', 'The target already has ') + np, 'err'); return false; }
+  const d = ordner ? null : P.dateien.get(quelle), o = ordner ? P.ordner.get(quelle) : null;
+  const zielH = ziel ? (P.ordner.get(ziel) || {}).handle : P.wurzel, altH = elternOrdner(quelle).handle;
+  const qH = ordner ? o && o.handle : d && d.handle;
+  let aufPlatte = false;
+  try {
+    if (P.schreibbar && qH && zielH && altH) {
+      const qp = nativPfad(qH), zp = nativPfad(zielH);
+      if (qp && zp && window.ErisNativ) {                          // Mac-/Linux-App: direkt im Dateisystem
+        if (!kopie && d && d.geaendert && d.doc) { /* ungespeicherte Änderungen bleiben im Editor und werden am neuen Ort gespeichert */ }
+        const ok = kopie ? (ErisNativ.kopieren ? await ErisNativ.kopieren(qp, zp + '/' + neuName) : false) : await ErisNativ.verschieben(qp, zp + '/' + neuName);
+        if (!ok) throw new Error(kopie && !ErisNativ.kopieren ? T('Kopieren braucht die neue Mac-App – bitte neu installieren', 'copying needs the new app version') : T('das Betriebssystem hat abgelehnt', 'the system refused'));
+      } else if (ordner) {
+        let fertig = false;
+        if (!kopie && qH.move) { try { await qH.move(zielH); fertig = true; } catch (e) { } }
+        if (!fertig) { await ordnerKopieren(qH, zielH, neuName); if (!kopie) await altH.removeEntry(name, { recursive: true }); }
+      } else {
+        let fertig = false;
+        if (!kopie && qH.move) { try { await qH.move(zielH); fertig = true; } catch (e) { } }
+        if (!fertig) {
+          const b = d.doc ? kodiere(d.doc.getValue(), d.enc) : new Uint8Array(await (await qH.getFile()).arrayBuffer());
+          const fh = await zielH.getFileHandle(neuName, { create: true }); const w = await fh.createWritable(); await w.write(b); await w.close();
+          if (!kopie) await altH.removeEntry(name);
+        }
+      }
+      aufPlatte = true;
+    }
+  } catch (e) { konsole((kopie ? T('Kopieren', 'Copying') : T('Verschieben', 'Moving')) + T(' fehlgeschlagen: ', ' failed: ') + e.message, 'err'); return false; }
+  if (kopie) {
+    if (aufPlatte && zielH) {                                     // Ziel neu einlesen – die Kopie erscheint dann von selbst
+      const zo = ziel ? P.ordner.get(ziel) : null;
+      if (ordner) { const h = await zielH.getDirectoryHandle(neuName); P.ordner.set(np, { handle: h, geladen: false }); await ordnerAufklappen(np); }
+      else neueDatei(np, null, d.enc, await zielH.getFileHandle(neuName));
+      if (zo) zo.geladen = true;
+    } else {                                                      // nur im Speicher (Ordner nicht schreibbar)
+      const kopiere = (k, dd) => { const n = neueDatei(k, dd.doc ? dd.doc.getValue() : dd.text, dd.enc, null); n.bin = dd.bin; n.geaendert = true; };
+      if (ordner) {
+        for (const [k, v] of [...P.ordner]) if (k === quelle || k.startsWith(quelle + '/')) P.ordner.set(np + k.slice(quelle.length), { handle: null, geladen: true });
+        for (const [k, dd] of [...P.dateien]) if (k.startsWith(quelle + '/')) kopiere(np + k.slice(quelle.length), dd);
+      } else kopiere(np, d);
+    }
+  } else {
+    const um = q => q === quelle ? np : ordner && q.startsWith(quelle + '/') ? np + q.slice(quelle.length) : q;
+    if (ordner) P.ordner = new Map([...P.ordner].map(([k, v]) => [um(k), v]));
+    P.dateien = new Map([...P.dateien].map(([k, dd]) => { const nk = um(k); if (nk !== k) { dd.pfad = nk; dd.name = nk.split('/').pop(); } return [nk, dd]; }));
+    P.offen = P.offen.map(um); if (P.aktiv) P.aktiv = um(P.aktiv);
+    if (P.haupt && um(P.haupt) !== P.haupt) hauptSetzen(um(P.haupt));
+    if (P.gewOrdner) P.gewOrdner = um(P.gewOrdner);
+    if (aufPlatte && zielH) {                                     // neue Handles eintragen
+      try {
+        if (ordner) { const h = await zielH.getDirectoryHandle(neuName); await handlesNeu(h, np); }
+        else d.handle = await zielH.getFileHandle(neuName);
+      } catch (e) { }
+    }
+    const zu = speicher.get('zu.' + P.name, {}); let anders = false;
+    for (const k of Object.keys(zu)) { const nk = um(k); if (nk !== k) { zu[nk] = zu[k]; delete zu[k]; anders = true; } }
+    if (anders) speicher.set('zu.' + P.name, zu);
+  }
+  if (ziel) { const zu = speicher.get('zu.' + P.name, {}); zu[ziel] = P.workspace ? false : undefined; if (!P.workspace) delete zu[ziel]; speicher.set('zu.' + P.name, zu); }
+  baumZeichnen(); tabsZeichnen();
+  konsole((kopie ? '⧉ ' : '↦ ') + quelle + ' → ' + np + (aufPlatte ? '' : '  (' + T('nur in Eris Studio – der Ordner ist nicht schreibbar', 'only in Eris Studio – the folder is read-only') + ')'), 'ok');
+  if (!kopie && !ordner && QUELLENDUNGEN.test(name)) konsole('ℹ ' + T('Falls andere Dateien diese Datei mit icl/ins einbinden, passe dort den Pfad an.', 'If other files include this file with icl/ins, adjust the path there.'), 'info');
+  return true;
+}
+async function einfuegen(ziel) {
+  if (!ablage) { konsole(T('Nichts zum Einfügen – erst eine Datei oder einen Ordner ausschneiden oder kopieren.', 'Nothing to paste – cut or copy a file or folder first.'), 'info'); return; }
+  const a = ablage;
+  if (await eintragUmziehen(a.pfad, a.ordner, ziel, a.kopie)) { if (!a.kopie) { ablage = null; baumZeichnen(); } }
+}
+function baumZielOrdner() {
+  if (!baumAuswahl) return P.gewOrdner || '';
+  return baumAuswahl.ordner ? baumAuswahl.pfad : elternOrdner(baumAuswahl.pfad).pfad;
+}
 // Workspace: das Projekt (oberster Ordner) einer Datei ganz lesen – nötig für icl/ins und zum Bauen
 async function projektSicherstellen(pfad) {
   if (!P.workspace || !pfad || !pfad.includes('/')) return;
@@ -37327,13 +37478,14 @@ function baumZeichnen() {
       e.appendChild(el('span', 'name', name));
       if (P.workspace && p === hauptProjekt) { const s = el('span', 'stern', '★'); s.title = 'Aktives Projekt (enthält die Hauptdatei)'; e.appendChild(s); }
       e.onclick = async () => {
-        P.gewOrdner = p;
+        P.gewOrdner = p; baumAuswahl = { pfad: p, ordner: true };
         if (!offen(p)) { zu[p] = P.workspace ? false : undefined; if (!P.workspace) delete zu[p]; await ordnerAufklappen(p); }
         else zu[p] = P.workspace ? true : true;
         speicher.set('zu.' + P.name, zu); baumZeichnen();
       };
-      e.oncontextmenu = ev => { ev.preventDefault(); P.gewOrdner = p; baumZeichnen(); ordnerMenue(ev, p); };
+      e.oncontextmenu = ev => { ev.preventDefault(); P.gewOrdner = p; baumAuswahl = { pfad: p, ordner: true }; baumZeichnen(); ordnerMenue(ev, p); };
       e.title = p;
+      baumZiehen(e, p, true);
       b.appendChild(e);
       if (offen(p)) zeichne(k, p, tiefe + 1);
     }
@@ -37347,17 +37499,21 @@ function baumZeichnen() {
       if (d.geaendert) e.appendChild(el('span', 'geaendert', '●'));
       if (d.pfad === P.haupt) { const s = el('span', 'stern', '★'); s.title = 'Hauptdatei (wird gebaut)'; e.appendChild(s); }
       e.onclick = async () => {
-        P.gewOrdner = d.pfad.split('/').slice(0, -1).join('/');
+        P.gewOrdner = d.pfad.split('/').slice(0, -1).join('/'); baumAuswahl = { pfad: d.pfad, ordner: false };
         if (d.text !== null || TEXTENDUNGEN.test(d.name)) { await projektSicherstellen(d.pfad); oeffne(d.pfad); }
         else if (ext === 'xex' || ext === 'atr') xexStarten(d);
         else if (window.ErisAnsicht && ErisAnsicht.passt(d.name)) ErisAnsicht.zeigen(d.name, await binaerLaden(d));
       };
-      e.oncontextmenu = ev => { ev.preventDefault(); dateiMenue(ev, d); };
+      e.oncontextmenu = ev => { ev.preventDefault(); baumAuswahl = { pfad: d.pfad, ordner: false }; dateiMenue(ev, d); };
       e.title = d.pfad;
+      baumZiehen(e, d.pfad, false);
       b.appendChild(e);
     }
   }
   zeichne(wurzel, '', 0);
+  // Ablegen auf freier Fläche = ganz nach oben (oberste Ebene)
+  b.ondragover = ev => { if (baumZug && ev.target === b) { ev.preventDefault(); ev.dataTransfer.dropEffect = ev.altKey ? 'copy' : 'move'; } };
+  b.ondrop = ev => { if (baumZug && ev.target === b) { ev.preventDefault(); const z = baumZug; baumZug = null; eintragUmziehen(z.pfad, z.ordner, '', ev.altKey); } };
   for (const so of P.such) {
     const e = el('div', 'eintrag'); e.style.color = 'var(--text2)';
     e.appendChild(el('span', 'ico ordner', '⊕')); e.appendChild(el('span', 'name', so.name + '  (Suchordner, ' + so.dateien.size + ')'));
@@ -37366,6 +37522,28 @@ function baumZeichnen() {
     b.appendChild(e);
   }
 }
+// Ziehen mit der Maus: Datei/Ordner auf einen Ordner fallen lassen = verschieben, mit ⌥/Alt = kopieren
+let baumZug = null;
+function baumZiehen(e, pfad, ordner) {
+  if (ablage && !ablage.kopie && (ablage.pfad === pfad || pfad.startsWith(ablage.pfad + '/'))) e.classList.add('ausgeschnitten');
+  if (baumAuswahl && baumAuswahl.pfad === pfad) e.classList.add('markiert');
+  e.draggable = true;
+  e.ondragstart = ev => { baumZug = { pfad, ordner }; ev.dataTransfer.effectAllowed = 'copyMove'; try { ev.dataTransfer.setData('text/plain', pfad); } catch (x) { } e.classList.add('zieht'); };
+  e.ondragend = () => { e.classList.remove('zieht'); document.querySelectorAll('#baum .ablageziel').forEach(x => x.classList.remove('ablageziel')); };
+  if (!ordner) return;
+  e.ondragover = ev => { if (!baumZug || baumZug.pfad === pfad) return; ev.preventDefault(); ev.dataTransfer.dropEffect = ev.altKey ? 'copy' : 'move'; e.classList.add('ablageziel'); };
+  e.ondragleave = () => e.classList.remove('ablageziel');
+  e.ondrop = ev => { e.classList.remove('ablageziel'); if (!baumZug) return; ev.preventDefault(); ev.stopPropagation(); const z = baumZug; baumZug = null; eintragUmziehen(z.pfad, z.ordner, pfad, ev.altKey); };
+}
+// Tasten im Dateibaum: ⌘X / ⌘C / ⌘V (Strg unter Windows/Linux)
+document.addEventListener('keydown', ev => {
+  const b = document.getElementById('baum'); if (!b) return;
+  const imBaum = b.contains(document.activeElement) || document.activeElement === b;
+  if (!imBaum || !(ev.metaKey || ev.ctrlKey) || ev.altKey || ev.shiftKey) return;
+  const k = ev.key.toLowerCase();
+  if ((k === 'x' || k === 'c') && baumAuswahl) { ev.preventDefault(); ablageSetzen(baumAuswahl.pfad, baumAuswahl.ordner, k === 'c'); }
+  else if (k === 'v' && ablage) { ev.preventDefault(); einfuegen(baumZielOrdner()); }
+});
 // Rechtsklick auf einen Ordner
 function ordnerMenue(ev, p) {
   const istProjekt = P.workspace;
@@ -37377,6 +37555,9 @@ function ordnerMenue(ev, p) {
     null,
     ['⟳ Neu einlesen', async () => { const o = P.ordner.get(p); if (o) { o.geladen = false; P.voll.delete(p.split('/')[0]); await ordnerAufklappen(p); baumZeichnen(); } }],
     ['Alle Unterordner zuklappen', () => { const zu = speicher.get('zu.' + P.name, {}); for (const q of P.ordner.keys()) if (q === p || q.startsWith(p + '/')) zu[q] = true; if (P.workspace) zu[p] = true; speicher.set('zu.' + P.name, zu); baumZeichnen(); }],
+    null,
+    ...(p ? [['✂ ' + T('Ausschneiden', 'Cut') + '  (' + (istMac ? '⌘' : 'Strg+') + 'X)', () => ablageSetzen(p, true, false)], ['⧉ ' + T('Kopieren', 'Copy') + '  (' + (istMac ? '⌘' : 'Strg+') + 'C)', () => ablageSetzen(p, true, true)]] : []),
+    ...(ablage ? [['📋 ' + T('Einfügen hier: ', 'Paste here: ') + ablage.pfad.split('/').pop() + '  (' + (istMac ? '⌘' : 'Strg+') + 'V)', () => einfuegen(p)]] : []),
     ...(p ? [null, ['✎ Ordner umbenennen …', () => ordnerUmbenennen(p)], ['🗑 Ordner löschen …', () => ordnerLoeschen(p)]] : []),
     null,
     ['Pfad kopieren', () => navigator.clipboard && navigator.clipboard.writeText(p)],
@@ -37692,6 +37873,7 @@ function dateiMenue(ev, d) {
   if (/\.(m65|asm|s|a65|inc|mac|txt)$/i.test(d.name) && window.ErisAtasm) punkte.push(['⇪ Von Atasm nach MADS umwandeln', async () => { await textLaden(d); atasmUmwandeln([{ name: d.name, text: d.text || '' }], d.pfad.includes('/') ? d.pfad.replace(/\/[^\/]*$/, '') : ''); }]);
   if (TEXTENDUNGEN.test(d.name) && !d.bib) punkte.push(['📚 In Bibliothek aufnehmen (in jedem Projekt verfügbar)', async () => { await textLaden(d); inBibliothek(d); }]);
   punkte.push(null);
+  if (!d.bib && P.dateien.get(d.pfad) === d) { punkte.push(['✂ ' + T('Ausschneiden', 'Cut') + '  (' + (istMac ? '⌘' : 'Strg+') + 'X)', () => ablageSetzen(d.pfad, false, false)]); punkte.push(['⧉ ' + T('Kopieren', 'Copy') + '  (' + (istMac ? '⌘' : 'Strg+') + 'C)', () => ablageSetzen(d.pfad, false, true)]); if (ablage) punkte.push(['📋 ' + T('Einfügen in diesen Ordner', 'Paste into this folder') + '  (' + (istMac ? '⌘' : 'Strg+') + 'V)', () => einfuegen(elternOrdner(d.pfad).pfad)]); punkte.push(null); }
   if (!d.bib) { punkte.push(['✎ Umbenennen …', () => dateiUmbenennen(d)]); punkte.push(['🗑 Löschen …', () => dateiLoeschen(d)]); punkte.push(null); }
   punkte.push(['Pfad kopieren', () => navigator.clipboard && navigator.clipboard.writeText(d.pfad)]);
   menue(ev.clientX, ev.clientY, punkte);
@@ -39723,7 +39905,7 @@ function takteRechnen(pfad, z1, z2) {
   return { min, max, sprung, kurz, lang };
 }
 editor.on('cursorActivity', takteAnzeigen);
-window.ErisStudio = { hauptSetzen, projektLaden, ordnerUmbenennen, ordnerLoeschen, binaerLaden, neuesProjektDialog, projektVorlage, ausgabeBauen, markierungenSetzen, einbauen, atrErzeugen, dateiUebernehmen, binaerUebernehmen, P, bauen, oeffne, beispielLaden, projektAusDateiliste, editor, konsole, starten, emulatorZeigen, status, haltepunkteNeu, herunterladen, gehZu, gehZuQuelle, liveVersuch, ausBytesText, finde, textVon, symbolWert, speicherZeigen };
+window.ErisStudio = { eintragUmziehen, ablageSetzen, einfuegen, hauptSetzen, projektLaden, ordnerUmbenennen, ordnerLoeschen, binaerLaden, neuesProjektDialog, projektVorlage, ausgabeBauen, markierungenSetzen, einbauen, atrErzeugen, dateiUebernehmen, binaerUebernehmen, P, bauen, oeffne, beispielLaden, projektAusDateiliste, editor, konsole, starten, emulatorZeigen, status, haltepunkteNeu, herunterladen, gehZu, gehZuQuelle, liveVersuch, ausBytesText, finde, textVon, symbolWert, speicherZeigen };
 })();
 
 
