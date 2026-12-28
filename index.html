@@ -1067,7 +1067,6 @@ html.ohneGl { --glbreite: 0px !important; }
   .emu > .emukopf, html.hell .emu > .emukopf, html.dunkel .emu > .emukopf { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; touch-action: pan-x; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
   .emu > .emukopf::-webkit-scrollbar { display: none; }
   .emukopf .luecke { display: none; }
-  .emukopf .emuzu { position: sticky; right: 0; background: var(--bg2); box-shadow: -8px 0 8px var(--bg2); z-index: 1; }
 }
 
 /* Touch-Joystick für zwei Spieler: links Joystick 1 (Kreuz + FIRE), rechts Joystick 2 (FIRE 2 + Kreuz) */
@@ -1127,7 +1126,7 @@ html.ohneGl { --glbreite: 0px !important; }
 .dialog { position: relative; }
 .dialog > .dialogzu { position: absolute; top: 8px; left: 8px; margin: 0; }
 .dialog:has(> .dialogzu) > h2:first-of-type, .dialog:has(> .dialogzu) > h3:first-of-type, .dialog:has(> .dialogzu) > .titel:first-of-type { padding-left: 34px; }
-.emukopf .emuzu { position: sticky; left: 0; }
+.emukopf .emuzu { position: relative; left: auto; right: auto; }
 .wzleiste .fensterzu { margin-right: 10px; }
 .hreiter .fensterzu { margin-right: 4px; }
 
@@ -37391,11 +37390,15 @@ async function herunterladen(name, bytes, typ) {
 // Datei anhand eines Namens finden (relativ zu einem Ordner, ohne Groß/Klein)
 function finde(name, vonPfad) {
   name = name.replace(/\\/g, '/').replace(/^\.\//, '');
+  if (vonPfad) vonPfad = vonPfad.replace(/\\/g, '/');
   const basis = vonPfad && vonPfad.includes('/') ? vonPfad.split('/').slice(0, -1) : [];
   const versuche = [];
   const norm = arr => { const o = []; for (const t of arr) { if (t === '..') o.pop(); else if (t && t !== '.') o.push(t); } return o.join('/'); };
   versuche.push(norm(basis.concat(name.split('/'))));
   const hb = P.haupt && P.haupt.includes('/') ? P.haupt.split('/').slice(0, -1) : [];
+  // Der Assembler nennt die einbindende Datei so, wie sie eingebunden wurde (z. B. „LME/LMENGINE.ASM“) –
+  // also relativ zum Ordner der Hauptdatei. Dann liegt „.\LMDATA.ASM“ in Hauptordner/LME/.
+  if (vonPfad && !P.dateien.has(vonPfad)) versuche.push(norm(hb.concat(basis, name.split('/'))));
   versuche.push(norm(hb.concat(name.split('/'))));
   versuche.push(norm(name.split('/')));
   for (const v of versuche) if (P.dateien.has(v)) return P.dateien.get(v);
