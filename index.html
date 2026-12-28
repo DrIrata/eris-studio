@@ -1119,6 +1119,23 @@ html.ohneGl { --glbreite: 0px !important; }
 .hzeilentab td.hn { color: var(--text3); font: 11px var(--mono); width: 34px; }
 .hgrau { color: var(--text3); font-size: 11px; }
 .hprocknopf { margin-bottom: 8px; }
+
+/* Fenster schließen: ✕ immer ganz links in der Kopfleiste, gut sichtbar */
+.fensterzu { flex-shrink: 0; order: -1; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 6px; font-size: 14px; line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer; margin-right: 8px; position: relative; z-index: 2; }
+.fensterzu:hover { background: rgba(229, 83, 75, .85) !important; color: #fff !important; }
+.dialog { position: relative; }
+.dialog > .dialogzu { position: absolute; top: 8px; left: 8px; margin: 0; }
+.dialog:has(> .dialogzu) > h2:first-of-type, .dialog:has(> .dialogzu) > h3:first-of-type, .dialog:has(> .dialogzu) > .titel:first-of-type { padding-left: 34px; }
+.emukopf .emuzu { position: sticky; left: 0; }
+.wzleiste .fensterzu { margin-right: 10px; }
+.hreiter .fensterzu { margin-right: 4px; }
+
+/* Emulator: Statuszeile und Joystick-Anzeige vom übrigen Layout abschotten – sonst rechnet
+   der Mac (WKWebView) bei jeder Textänderung das ganze Fenster neu, und das Bild hakt */
+.emustatus { contain: strict; height: 22px; box-sizing: border-box; }
+.joyanzeige .joyport { display: inline-block; min-width: 9em; contain: layout paint style; }
+.emukonsole { contain: layout style; }
 </style>
 </head>
 <body>
@@ -1131,6 +1148,9 @@ html.ohneGl { --glbreite: 0px !important; }
     <button class="knopf" id="kOrdner" title="Projektordner öffnen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Öffnen</button>
     <button class="knopf" id="kNeu" title="Neue Datei"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M12 12v6M9 15h6"/></svg>Neu</button>
     <button class="knopf" id="kSpeichern" title="Speichern (⌘S / Strg+S)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8M7 21v-7h10v7"/></svg>Speichern</button>
+    <div class="trenner"></div>
+    <button class="knopf" id="kZurueck" title="Zurück – letzte Änderung rückgängig (⌘Z / Strg+Z)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
+    <button class="knopf" id="kVor" title="Wieder vorwärts (⌘U oder ⇧⌘Z / Strg+Y)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
     <div class="trenner"></div>
     <button class="knopf" id="kBauen" title="Bauen (⌘B / Strg+B)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg>Bauen</button>
     <button class="knopf haupt" id="kStart" title="Bauen und im Emulator starten (F5)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4v16l13-8z"/></svg>Starten</button>
@@ -1588,6 +1608,11 @@ html.ohneGl { --glbreite: 0px !important; }
       this.randBox.addEventListener('wheel', e => { this.scroller.scrollTop += e.deltaY; this.scroller.scrollLeft += e.deltaX; e.preventDefault(); }, { passive: false });
       this.ta.addEventListener('keydown', e => this.tasteRunter(e));
       this.ta.addEventListener('input', e => this.eingabe(e));
+      // Widerrufen über das Menü (Bearbeiten → Widerrufen) oder Systemgesten: der eigene Verlauf, nicht der des Eingabefelds
+      this.ta.addEventListener('beforeinput', e => {
+        if (e.inputType === 'historyUndo') { e.preventDefault(); if (!this.opt.readOnly) this.undo(); }
+        else if (e.inputType === 'historyRedo') { e.preventDefault(); if (!this.opt.readOnly) this.redo(); }
+      });
       this.ta.addEventListener('compositionstart', () => { this.komponiert = true; });
       this.ta.addEventListener('compositionend', e => { this.komponiert = false; const t = this.ta.value; this.ta.value = ''; if (t) this.tippe(t); });
       this.ta.addEventListener('paste', e => { e.preventDefault(); if (this.opt.readOnly) return; const t = (e.clipboardData || window.clipboardData).getData('text/plain'); if (t) this.operation(() => this.replaceSelection(t, 'end', 'paste')); });
@@ -2038,6 +2063,7 @@ html.ohneGl { --glbreite: 0px !important; }
       b[normName(M + 'A')] = () => { const doc = d(); doc.anker = P(0, 0); doc.kopf = P(doc.lineCount() - 1, doc.getLine(doc.lineCount() - 1).length); this.opAuswahl = true; };
       b[normName(M + 'Z')] = () => { if (!this.opt.readOnly) { d().undo(); this.opScroll = true; } };
       b[normName('Shift-' + M + 'Z')] = () => { if (!this.opt.readOnly) { d().redo(); this.opScroll = true; } };
+      b[normName(M + 'U')] = b[normName(M + 'Y')] = () => { if (!this.opt.readOnly) { d().redo(); this.opScroll = true; } };   // ⌘U / ⌘Y: wieder vorwärts (wie ⇧⌘Z)
       b[normName(M + 'Y')] = b[normName('Shift-' + M + 'Z')];
       this._befehle = b;
       return b;
@@ -8154,7 +8180,7 @@ const E = {
   laeuft: false, turbo: false, ton: merk.get('ton', true), mischen: merk.get('palfarbe', true),
   tastJoy: merk.get('tastJoy', true), ganzzahlig: merk.get('ganzzahlig', false), vollBild: merk.get('overscan', false), rasterBalken: false, bedText: new Map(), wachListe: new Map(), letzteXex: null, name: '',
   symbole: new Map(), quelle: null, segmente: null, beiHalt: null, haltepunkte: new Set(),
-  speicherAdr: 0x2000, ansicht: 'cpu', bilderMischen: merk.get('bildmischen', true),
+  speicherAdr: 0x2000, ansicht: 'cpu', bilderMischen: merk.get('bildmischen', true), koppeln: merk.get('koppeln', false),
 };
 let wurzel = null, canvas, ctx, bildDaten, overlay, statuszeile, quelle, qctx;
 
@@ -8190,7 +8216,7 @@ function anzeigen(container) {
   k('?', 'Hilfe zum Emulator und Debugger', () => window.ErisHilfe && ErisHilfe.oeffnen('emulator'));
   k('⚙', 'Einstellungen', einstellungen);
   k('✕', 'Emulator schließen (hält an) – geht auch aus der Großansicht', () => { pause(true); if (wurzel && wurzel.classList.contains('gross')) grossUmschalten(false); if (window.ErisStudio) ErisStudio.emulatorZeigen(false); });
-  { const zu = kopf.lastElementChild; if (zu) zu.classList.add('emuzu'); }
+  { const zu = kopf.lastElementChild; if (zu) { zu.classList.add('emuzu', 'fensterzu'); kopf.insertBefore(zu, kopf.firstChild); } }   // ✕ ganz links, immer sichtbar
   container.appendChild(wurzel);
   wurzel.appendChild(kopf);
   setTimeout(knopfStand, 0);
@@ -9038,14 +9064,37 @@ function sapStarten(info, lied) {
 function schleife(t) {
   requestAnimationFrame(schleife);
   if (!E.laeuft) { letzteZeit = t; return; }
+  // Bildwiederholrate des Bildschirms messen (für die Anzeige und das Koppeln)
+  { const d = t - letzteZeit; if (d > 2 && d < 60) { rafMittel += (d - rafMittel) * 0.05; } }
+  const anzeigeHz = 1000 / rafMittel;
   let bilder;
   if (E.turbo) bilder = 8;
-  else if (E.ton && tonKtx && tonKtx.state === 'running' && tonLebt(t)) {
-    // nach Tonpuffer takten: etwa 3 Bilder Vorrat
-    const hz = emu.ntsc ? 60 : 50;
-    const ziel = Math.round(tonKtx.sampleRate / hz * 3);
-    bilder = 0;
-    while (emu.tonFuellstand() + bilder * tonKtx.sampleRate / hz < ziel && bilder < 4) bilder++;
+  else if (E.koppeln) {
+    // An den Bildschirm gekoppelt: genau ein Atari-Bild pro Bildschirmaufbau (bzw. jeden 2. bei 100/120 Hz).
+    // Ganz gleichmäßig – dafür laufen PAL-Spiele auf einem 60-Hz-Bildschirm 20 % schneller.
+    const hz = emu.ntsc ? 60 : 50, k = Math.max(1, Math.round(anzeigeHz / hz));
+    bilder = (rafZaehler++ % k) === 0 ? 1 : 0;
+    if (tonKtx) {
+      const echt = anzeigeHz / k, rate = Math.round(tonKtx.sampleRate * hz / echt);
+      if (Math.abs(emu.tonRate - rate) > tonKtx.sampleRate * 0.01) emu.tonRate = rate;
+      const fuell = emu.tonFuellstand(), proBild = tonKtx.sampleRate / hz;
+      if (fuell > proBild * 8) emu.tonLesen = (emu.tonSchreib - Math.round(proBild * 3)) & 16383;
+    }
+  } else if (E.ton && tonKtx && tonKtx.state === 'running' && tonLebt(t)) {
+    // Mit Ton: gleichmäßig nach der Uhr takten (50 Bilder/s) und nur sanft nachregeln, damit der
+    // Tonpuffer bei etwa 3 Bildern Vorrat bleibt. Früher wurde jedes Bild direkt nach dem Füllstand
+    // entschieden – weil der Ton in Blöcken abgeholt wird, gab das unregelmäßig 0 oder 2 Bilder
+    // pro Bildschirmaufbau, und das Spiel ruckelte.
+    if (emu.tonRate !== tonKtx.sampleRate) emu.tonRate = tonKtx.sampleRate;
+    const hz = emu.ntsc ? 60 : 50, proBild = tonKtx.sampleRate / hz, ziel = proBild * 3;
+    const dt = Math.min(100, t - letzteZeit), fuell = emu.tonFuellstand();
+    const korr = Math.max(-0.06, Math.min(0.06, (ziel - fuell) / ziel * 0.12));   // höchstens ±6 % schneller/langsamer
+    rest += dt / (1000 / hz) * (1 + korr);
+    bilder = Math.floor(rest); rest -= bilder;
+    if (fuell < proBild * 0.75 && bilder === 0) { bilder = 1; rest -= 0.5; }      // Ton droht abzureißen: ein Bild vorziehen
+    if (fuell > ziel * 2.5) { bilder = 0; rest = 0; }                             // viel zu viel Vorrat: kurz aussetzen
+    if (bilder > 4) { bilder = 4; rest = 0; }
+    if (rest < -1) rest = -1;
   } else {
     const dt = Math.min(100, t - letzteZeit);
     rest += dt / (emu.ntsc ? 1000 / 60 : 20); bilder = Math.floor(rest); rest -= bilder;
@@ -9065,7 +9114,7 @@ function schleife(t) {
   ladeAnzeigen();
   if (E.laeuft && (statusZaehler++ & 15) === 0) { statusZeigen(); if (E.ansicht === 'beob') beobAktualisieren(); if (E.ansicht === 'profil' && emu.profil && (statusZaehler & 63) === 1) dbgZeichnen(); }
 }
-let statusZaehler = 0;
+let statusZaehler = 0, rafMittel = 1000 / 60, rafZaehler = 0;
 let vorBild = null;
 function bildMalen() {
   if (!ctx) return;
@@ -9133,10 +9182,12 @@ function bildSkalieren() {
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(quelle, sichtX(), 0, sichtBreite(), K.HOEHE, 0, 0, canvas.width, canvas.height);
 }
+const TS = (de, en) => (window.ErisSprache && ErisSprache.T) ? ErisSprache.T(de, en) : de;
 function statusZeigen() {
   if (!statuszeile) return;
   const r = emu.register();
-  statuszeile.textContent = (E.laeuft ? '▶ läuft' : '⏸ angehalten') + '   PC $' + h4(r.pc) + '   Bank ' + (emu.portb & 0x10 ? '0' : (r.bank + 1)) + '   OS-ROM ' + (emu.portb & 1 ? 'an' : 'aus') + (E.name ? '   ' + E.name : '');
+  const txt = (E.laeuft ? '▶ läuft' : '⏸ angehalten') + '   PC $' + h4(r.pc) + '   Bank ' + (emu.portb & 0x10 ? '0' : (r.bank + 1)) + '   OS-ROM ' + (emu.portb & 1 ? 'an' : 'aus') + (E.name ? '   ' + E.name : '') + '   ' + TS('Bildschirm', 'Display') + ' ' + Math.round(1000 / rafMittel) + ' Hz' + (E.koppeln ? ' ' + TS('(gekoppelt)', '(locked)') : '');
+  if (statuszeile.__t !== txt) { statuszeile.__t = txt; statuszeile.firstChild && statuszeile.firstChild.nodeType === 3 ? (statuszeile.firstChild.data = txt) : (statuszeile.textContent = txt); }
 }
 
 // ------------------------------------------------------------------ Ton
@@ -9855,6 +9906,7 @@ function einstellungen() {
     knopf.onclick = () => basicLaden(zeigen);
     l.append(knopf, info); zeigen(); d.appendChild(l);
   }
+  zeile('Ruckelfrei: Bildtakt an den Bildschirm koppeln (ein Atari-Bild pro Bildschirmaufbau – PAL-Spiele laufen auf einem 60-Hz-Bildschirm dann 20 % schneller)', E.koppeln, v => { E.koppeln = v; merk.set('koppeln', v); rest = 0; if (!v && tonKtx) emu.tonRate = tonKtx.sampleRate; });
   zeile('Flimmern glätten: zwei Bilder mischen (für Spiele, die Figuren abwechselnd zeigen, z. B. Galaxian)', E.bilderMischen, v => { E.bilderMischen = v; merk.set('bildmischen', v); vorBild = null; });
   zeile('NTSC-Atari (60 Hz, 262 Zeilen, PAL-Register $D014 = 15) – sonst PAL (50 Hz, 312 Zeilen). Wird für das gerade geladene Programm gemerkt.', emu.ntsc, v => { emu.ntsc = v; merk.set('ntsc', v); if (E.name) merk.set('norm.' + E.name, v); neuStart(); });
   {
@@ -11894,7 +11946,11 @@ window.ErisWoerter = {
 "Setz den Cursor auf einen Befehl, ein Register oder ein Label – oder markiere mehrere Zeilen: dann erklärt der Helfer den ganzen Block.": "Put the cursor on an instruction, a register or a label – or select several lines: then the helper explains the whole block.",
 "Bank 4": "Bank 4",
 "→ Als „Player/Missile komplett“": "→ As “Player/missile complete”",
-"Die Formen als fertigen Player/Missile-Block mit allen Prozeduren ins Projekt: Einrichten (Speicher automatisch ganz oben unter RAMTOP), playerZeichnen zum Bewegen und spriteBildSetzen für die Animation": "Put the shapes into the project as a ready player/missile block with all procedures: setup (memory automatically at the very top below RAMTOP), playerZeichnen for moving and spriteBildSetzen for the animation"
+"Die Formen als fertigen Player/Missile-Block mit allen Prozeduren ins Projekt: Einrichten (Speicher automatisch ganz oben unter RAMTOP), playerZeichnen zum Bewegen und spriteBildSetzen für die Animation": "Put the shapes into the project as a ready player/missile block with all procedures: setup (memory automatically at the very top below RAMTOP), playerZeichnen for moving and spriteBildSetzen for the animation",
+"Zurück – letzte Änderung rückgängig (⌘Z / Strg+Z)": "Back – undo the last change (⌘Z / Ctrl+Z)",
+"Wieder vorwärts (⌘U oder ⇧⌘Z / Strg+Y)": "Forward again (⌘U or ⇧⌘Z / Ctrl+Y)",
+"Ruckelfrei: Bildtakt an den Bildschirm koppeln (ein Atari-Bild pro Bildschirmaufbau – PAL-Spiele laufen auf einem 60-Hz-Bildschirm dann 20 % schneller)": "Judder-free: lock the frame rate to the display (one Atari frame per screen refresh – PAL games then run 20% faster on a 60 Hz display)",
+"(gekoppelt)": "(locked)"
 },
 "muster": [
 [
@@ -15620,7 +15676,11 @@ window.ErisWoerterSprachen = {
 "Setz den Cursor auf einen Befehl, ein Register oder ein Label – oder markiere mehrere Zeilen: dann erklärt der Helfer den ganzen Block.": "Pon el cursor en una instrucción, un registro o una etiqueta, o selecciona varias líneas: entonces el ayudante explica todo el bloque.",
 "Bank 4": "Banco 4",
 "→ Als „Player/Missile komplett“": "→ Como «Player/missile completo»",
-"Die Formen als fertigen Player/Missile-Block mit allen Prozeduren ins Projekt: Einrichten (Speicher automatisch ganz oben unter RAMTOP), playerZeichnen zum Bewegen und spriteBildSetzen für die Animation": "Las formas al proyecto como bloque de player/missile listo con todos los procedimientos: preparación (memoria automáticamente arriba del todo bajo RAMTOP), playerZeichnen para mover y spriteBildSetzen para la animación"
+"Die Formen als fertigen Player/Missile-Block mit allen Prozeduren ins Projekt: Einrichten (Speicher automatisch ganz oben unter RAMTOP), playerZeichnen zum Bewegen und spriteBildSetzen für die Animation": "Las formas al proyecto como bloque de player/missile listo con todos los procedimientos: preparación (memoria automáticamente arriba del todo bajo RAMTOP), playerZeichnen para mover y spriteBildSetzen para la animación",
+"Zurück – letzte Änderung rückgängig (⌘Z / Strg+Z)": "Atrás – deshacer el último cambio (⌘Z / Ctrl+Z)",
+"Wieder vorwärts (⌘U oder ⇧⌘Z / Strg+Y)": "Rehacer (⌘U o ⇧⌘Z / Ctrl+Y)",
+"Ruckelfrei: Bildtakt an den Bildschirm koppeln (ein Atari-Bild pro Bildschirmaufbau – PAL-Spiele laufen auf einem 60-Hz-Bildschirm dann 20 % schneller)": "Sin tirones: sincronizar con la pantalla (un fotograma Atari por refresco – los juegos PAL van un 20 % más rápido en una pantalla de 60 Hz)",
+"(gekoppelt)": "(sincronizado)"
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "“$1” no está en la carpeta abierta. El navegador solo puede mirar en carpetas que permitas – añade la carpeta superior (p. ej. “Atari”) como carpeta de búsqueda:",
@@ -18938,7 +18998,11 @@ window.ErisWoerterSprachen = {
 "Setz den Cursor auf einen Befehl, ein Register oder ein Label – oder markiere mehrere Zeilen: dann erklärt der Helfer den ganzen Block.": "Place le curseur sur une instruction, un registre ou une étiquette – ou sélectionne plusieurs lignes : l’assistant explique alors tout le bloc.",
 "Bank 4": "Banque 4",
 "→ Als „Player/Missile komplett“": "→ En « Player/missile complet »",
-"Die Formen als fertigen Player/Missile-Block mit allen Prozeduren ins Projekt: Einrichten (Speicher automatisch ganz oben unter RAMTOP), playerZeichnen zum Bewegen und spriteBildSetzen für die Animation": "Les formes dans le projet comme bloc player/missile prêt avec toutes les procédures : préparation (mémoire automatiquement tout en haut sous RAMTOP), playerZeichnen pour déplacer et spriteBildSetzen pour l’animation"
+"Die Formen als fertigen Player/Missile-Block mit allen Prozeduren ins Projekt: Einrichten (Speicher automatisch ganz oben unter RAMTOP), playerZeichnen zum Bewegen und spriteBildSetzen für die Animation": "Les formes dans le projet comme bloc player/missile prêt avec toutes les procédures : préparation (mémoire automatiquement tout en haut sous RAMTOP), playerZeichnen pour déplacer et spriteBildSetzen pour l’animation",
+"Zurück – letzte Änderung rückgängig (⌘Z / Strg+Z)": "Retour – annuler la dernière modification (⌘Z / Ctrl+Z)",
+"Wieder vorwärts (⌘U oder ⇧⌘Z / Strg+Y)": "Rétablir (⌘U ou ⇧⌘Z / Ctrl+Y)",
+"Ruckelfrei: Bildtakt an den Bildschirm koppeln (ein Atari-Bild pro Bildschirmaufbau – PAL-Spiele laufen auf einem 60-Hz-Bildschirm dann 20 % schneller)": "Sans saccades : caler la cadence sur l’écran (une image Atari par rafraîchissement – les jeux PAL tournent alors 20 % plus vite sur un écran 60 Hz)",
+"(gekoppelt)": "(calé)"
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "“$1” n'est pas dans le dossier ouvert. Le navigateur ne peut regarder que dans les dossiers que tu autorises – ajoute le dossier parent (p. ex. “Atari”) comme dossier de recherche :",
@@ -22256,7 +22320,11 @@ window.ErisWoerterSprachen = {
 "Setz den Cursor auf einen Befehl, ein Register oder ein Label – oder markiere mehrere Zeilen: dann erklärt der Helfer den ganzen Block.": "Ustaw kursor na rozkazie, rejestrze lub etykiecie – albo zaznacz kilka linii: wtedy pomocnik objaśni cały blok.",
 "Bank 4": "Bank 4",
 "→ Als „Player/Missile komplett“": "→ Jako „Player/Missile – komplet”",
-"Die Formen als fertigen Player/Missile-Block mit allen Prozeduren ins Projekt: Einrichten (Speicher automatisch ganz oben unter RAMTOP), playerZeichnen zum Bewegen und spriteBildSetzen für die Animation": "Kształty jako gotowy blok player/missile ze wszystkimi procedurami do projektu: konfiguracja (pamięć automatycznie na samej górze pod RAMTOP), playerZeichnen do ruchu i spriteBildSetzen do animacji"
+"Die Formen als fertigen Player/Missile-Block mit allen Prozeduren ins Projekt: Einrichten (Speicher automatisch ganz oben unter RAMTOP), playerZeichnen zum Bewegen und spriteBildSetzen für die Animation": "Kształty jako gotowy blok player/missile ze wszystkimi procedurami do projektu: konfiguracja (pamięć automatycznie na samej górze pod RAMTOP), playerZeichnen do ruchu i spriteBildSetzen do animacji",
+"Zurück – letzte Änderung rückgängig (⌘Z / Strg+Z)": "Wstecz – cofnij ostatnią zmianę (⌘Z / Ctrl+Z)",
+"Wieder vorwärts (⌘U oder ⇧⌘Z / Strg+Y)": "Ponów (⌘U lub ⇧⌘Z / Ctrl+Y)",
+"Ruckelfrei: Bildtakt an den Bildschirm koppeln (ein Atari-Bild pro Bildschirmaufbau – PAL-Spiele laufen auf einem 60-Hz-Bildschirm dann 20 % schneller)": "Bez szarpania: zsynchronizuj klatki z ekranem (jedna klatka Atari na odświeżenie – gry PAL działają wtedy na ekranie 60 Hz o 20% szybciej)",
+"(gekoppelt)": "(zsynchr.)"
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "„$1” nie znajduje się w otwartym folderze. Przeglądarka może zaglądać tylko do folderów, na które pozwolisz – dodaj folder nadrzędny (np. „Atari”) jako folder wyszukiwania:",
@@ -28118,7 +28186,8 @@ function schliessen() { if (fenster) fenster.style.display = 'none'; }
 function bauen() {
   fenster = document.createElement('div'); fenster.className = 'hilfefenster';
   const EN = window.ErisSprache && ErisSprache.englisch();
-  fenster.innerHTML = '<div class="hkasten"><div class="hkopf"><b>' + (TS('Hilfe', 'Help')) + '</b><input class="hsuche" placeholder="' + (TS('Suchen …', 'Search …')) + '"><button class="knopf hzu" title="' + (TS('Schließen (Esc)', 'Close (Esc)')) + '">✕</button></div><div class="hkoerper"><nav class="hnav"></nav><article class="hinhalt"></article></div></div>';
+  fenster.dataset.fenster = 'hilfe';
+  fenster.innerHTML = '<div class="hkasten"><div class="hkopf"><button class="knopf hzu fensterzu" title="' + (TS('Schließen (Esc)', 'Close (Esc)')) + '">✕</button><b>' + (TS('Hilfe', 'Help')) + '</b><input class="hsuche" placeholder="' + (TS('Suchen …', 'Search …')) + '"></div><div class="hkoerper"><nav class="hnav"></nav><article class="hinhalt"></article></div></div>';
   document.body.appendChild(fenster);
   fenster.querySelector('.hzu').onclick = schliessen;
   fenster.onmousedown = e => { if (e.target === fenster) schliessen(); };
@@ -39245,6 +39314,49 @@ $('#kAllesZu').onclick = () => { const zu = {}; for (const q of P.ordner.keys())
 $('#kSuchordner').onclick = suchordnerHinzufuegen;
 $('#kAtasm').onclick = atasmImport;
 $('#kSpeichern').onclick = () => speichern(P.dateien.get(P.aktiv), true);
+// ---------------------------------------------------------------- Fenster schließen: Esc und ✕ (immer links in der Kopfleiste)
+// Jedes Fenster hat data-fenster und einen Knopf .fensterzu. Esc schließt das oberste offene Fenster –
+// zuerst Dialoge (Schleier), dann das zuletzt angeklickte Fenster. Im Emulator bleibt Esc die BREAK-Taste.
+let fensterZaehler = 0;
+document.addEventListener('pointerdown', e => { const f = e.target.closest && e.target.closest('[data-fenster]'); if (f) f.dataset.zuletzt = Date.now(); }, true);
+// beim Öffnen merken, welches Fenster zuletzt nach vorn kam
+new MutationObserver(ms => { for (const m of ms) {
+  const kandidaten = m.type === 'attributes' ? [m.target] : [...m.addedNodes];
+  for (const f of kandidaten) if (f instanceof HTMLElement && f.dataset.fenster) { const s = fensterSichtbar(f); if (s && f.dataset.sicht !== '1') f.dataset.zuletzt = Date.now(); f.dataset.sicht = s ? '1' : '0'; }
+} }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['style', 'class'] });
+const fensterSichtbar = f => f.isConnected && getComputedStyle(f).display !== 'none' && getComputedStyle(f).visibility !== 'hidden' && f.getBoundingClientRect().width > 0;
+const ZU_TEXTE = /^(✕|×|Schließen|Abbrechen|Fertig|Close|Cancel|Done|Zamknij|Anuluj|Gotowe|Cerrar|Cancelar|Listo|Fermer|Annuler|Terminé)$/i;
+function dialogSchliessen(s) {
+  const d = s.querySelector('.dialog') || s;
+  const k = [...d.querySelectorAll('button')].find(b => !b.dataset.auto && (b.classList.contains('fensterzu') || ZU_TEXTE.test(b.textContent.trim())));
+  if (k) k.click(); else s.remove();
+}
+// Dialoge bekommen oben links ein ✕
+new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) {
+  if (!(n instanceof HTMLElement) || !n.classList.contains('schleier')) continue;
+  const d = n.querySelector('.dialog'); if (!d || d.querySelector('.fensterzu')) continue;
+  const x = el('button', 'knopf fensterzu dialogzu', '✕'); x.dataset.auto = '1'; x.title = 'Schließen (Esc)';
+  x.onclick = ev => { ev.stopPropagation(); dialogSchliessen(n); };
+  d.insertBefore(x, d.firstChild);
+} }).observe(document.body, { childList: true });
+window.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || e.shiftKey || e.defaultPrevented) return;
+  const emuBild = document.querySelector('.emu canvas');
+  if (emuBild && document.activeElement === emuBild) return;                 // im Emulator: BREAK
+  if ($('#suchleiste') && $('#suchleiste').classList.contains('offen') && !document.activeElement.closest('[data-fenster], .schleier')) return;   // Suchleiste schließt selbst
+  if (document.querySelector('.wzpalette')) return;                          // Werkstatt: erst die offene Farbauswahl
+  const schleier = [...document.querySelectorAll('.schleier')].filter(fensterSichtbar).pop();
+  if (schleier) { e.preventDefault(); e.stopPropagation(); dialogSchliessen(schleier); return; }
+  if (document.querySelector('.emu.gross')) return;                          // Großansicht verlässt der Emulator selbst
+  const offen = [...document.querySelectorAll('[data-fenster]')].filter(fensterSichtbar);
+  if (!offen.length) return;
+  const z = f => +(getComputedStyle(f).zIndex) || 0;
+  offen.sort((a, b) => ((+a.dataset.zuletzt || 0) - (+b.dataset.zuletzt || 0)) || (z(a) - z(b)));
+  const oben = offen.pop(), k = oben.querySelector('.fensterzu');
+  if (k) { e.preventDefault(); e.stopPropagation(); k.click(); }
+}, true);
+$('#kZurueck').onclick = () => { if (P.aktiv) { editor.undo(); editor.focus(); } };
+$('#kVor').onclick = () => { if (P.aktiv) { editor.redo(); editor.focus(); } };
 $('#kBauen').onclick = () => bauen(false);
 $('#kStart').onclick = () => bauen(true);
 $('#kSuchen').onclick = sucheOeffnen;
@@ -39645,7 +39757,7 @@ function fenster(titel, untertitel) {
   const kopf = el('div', 'ansichtkopf');
   kopf.appendChild(el('h3', null, titel));
   if (untertitel) kopf.appendChild(el('span', 'ansichtinfo', untertitel));
-  const zu = el('button', 'knopf ansichtzu', '✕'); zu.title = 'Schließen (Esc)'; kopf.appendChild(zu);
+  const zu = el('button', 'knopf ansichtzu fensterzu', '✕'); zu.title = 'Schließen (Esc)'; kopf.insertBefore(zu, kopf.firstChild);
   d.appendChild(kopf); s.appendChild(d); document.body.appendChild(s);
   const weg = () => { s.remove(); document.removeEventListener('keydown', taste, true); };
   const taste = ev => { if (ev.key === 'Escape') { ev.stopPropagation(); weg(); } };
@@ -40880,7 +40992,7 @@ function oeffnen() {
   ui.schalter = el('div', 'fn-schalter'); ui.schalter.innerHTML = '<em></em><span></span>';
   ui.schalter.onclick = () => setzen(!FN.an);
   kopf.appendChild(ui.schalter);
-  const x = el('button', 'fn-x', '✕'); x.title = T('Schließen (Esc) – FujiNet bleibt an', 'Close (Esc) – FujiNet stays on'); x.onclick = schliessen; kopf.appendChild(x);
+  const x = el('button', 'fn-x fensterzu', '✕'); x.title = T('Schließen (Esc) – FujiNet bleibt an', 'Close (Esc) – FujiNet stays on'); x.onclick = schliessen; kopf.insertBefore(x, kopf.firstChild); f.dataset.fenster = 'fujinet';
   f.appendChild(kopf);
   // Mitte
   const mitte = el('div', 'fn-mitte');
@@ -41034,7 +41146,7 @@ function katalog(ziel, anker, drin) {
   const kopf = el('div', 'fk-kopf'); f.appendChild(kopf);
   const titel = el('div', 'fk-titel'); titel.innerHTML = '<b>🌍 ' + T('Online-Quellen', 'Online sources') + '</b><span>' + T('Server anklicken und direkt durchsuchen · Webseiten öffnen sich im Browser', 'Click a server to browse it right away · websites open in the browser') + '</span>'; kopf.appendChild(titel);
   if (drin) titel.innerHTML = '<b>🏠 ' + T('Alle Quellen', 'All sources') + '</b><span>' + T('Quelle anklicken – SD-Karte, Online-Server oder eigene Adresse. Später kommst du mit „🏠 Alle Quellen“ oder ⌫ hierher zurück.', 'Click a source – SD card, online server or your own address. “🏠 All sources” or ⌫ brings you back here later.') + '</span>';
-  else { const x = el('button', 'fn-x', '✕'); x.onclick = zu; kopf.appendChild(x); }
+  else { const x = el('button', 'fn-x fensterzu', '✕'); x.onclick = zu; kopf.insertBefore(x, kopf.firstChild); }
   const zeile = el('div', 'fk-zeile'); f.appendChild(zeile);
   const adr = el('input', 'fn-such fk-adr'); adr.placeholder = T('Adresse eingeben: tnfs-server.de  oder  https://seite.de/ordner/', 'Enter address: tnfs-server.com  or  https://site.com/folder/'); zeile.appendChild(adr);
   const los = el('button', 'fk-knopf fk-los', T('→ Hin', '→ Go')); zeile.appendChild(los);
@@ -46317,15 +46429,17 @@ function kurzInfo(wort) {
 // ============================================================ Oberfläche
 const platz = $('#editorplatz');
 const panel = el('aside', 'helfer');
-panel.innerHTML = '<div class="hreiter"><b>Helfer</b><span class="hluecke"></span>' +
+panel.dataset.fenster = 'helfer';
+panel.innerHTML = '<div class="hreiter"><button class="hzu fensterzu" title="Schließen (Esc)">✕</button><b>Helfer</b><span class="hluecke"></span>' +
   '<button data-t="bausteine">Bausteine</button><button data-t="pruefen">Prüfen <span class="hzahl" id="hPruefZahl"></span></button><button data-t="erklaeren">Erklären</button><button data-t="takte">Takte</button><button data-t="besser">Verbessern <span class="hzahl" id="hBesserZahl"></span></button><button data-t="ki">✦ KI</button>' +
-  '<span class="hluecke"></span><button class="haus" title="Helfer ganz ausschalten: keine Hinweise nach dem Bauen, keine Erklär-Tooltips, keine Takte in der Statuszeile. Einschalten wieder mit dem Knopf „Helfer“ oben.">⏻</button><button class="hzu" title="Schließen (' + (istMac ? '⌘' : 'Strg+') + 'I)">✕</button></div><div class="hinhalt"></div>';
+  '<span class="hluecke"></span><button class="haus" title="Helfer ganz ausschalten: keine Hinweise nach dem Bauen, keine Erklär-Tooltips, keine Takte in der Statuszeile. Einschalten wieder mit dem Knopf „Helfer“ oben.">⏻</button></div><div class="hinhalt"></div>';
 platz.appendChild(panel);
 const inhalt = panel.querySelector('.hinhalt');
 let reiter = merk.get('reiter', 'bausteine'), offen = false;
 let aktiv = merk.get('aktiv', true);   // Hauptschalter: aus = Helfer komplett still
 
 function oeffnen(t, an) {
+  panel.dataset.zuletzt = Date.now();
   if (!aktiv && an !== false) { anAus(true); }
   offen = an === undefined ? (t && t !== reiter ? true : !offen) : an;
   if (t) reiter = t;
@@ -47337,14 +47451,14 @@ function oeffnen(name) {
 function schliessen() { if (werkstatt) werkstatt.style.display = 'none'; document.querySelectorAll('.wzpalette').forEach(m => m.remove()); if (aktivWz && WERKZEUGE[aktivWz].aus) WERKZEUGE[aktivWz].aus(); }
 function aufbauen() {
   werkstatt = el('div', 'werkstatt');
-  const leiste = el('div', 'wzleiste');
+  const leiste = el('div', 'wzleiste'); werkstatt.dataset.fenster = 'werkstatt';
+  { const x = knopf('✕', 'Werkstatt schließen (Esc)', schliessen); x.classList.add('fensterzu'); leiste.appendChild(x); }
   leiste.appendChild(el('div', 'wztitel', 'Werkstatt'));
   for (const [k, t] of [['zeichensatz', 'Zeichensatz'], ['landschaft', 'Landschaft'], ['sprites', 'Sprites'], ['hip', 'HIP/CIN-Grafik'], ['foto', 'Foto → Atari'], ['musik', 'Musik (POKEY)']]) {
     const r = el('div', 'wzreiter', t); r.dataset.wz = k; r.onclick = () => waehlen(k); leiste.appendChild(r);
   }
   leiste.appendChild(el('div', 'luecke'));
   { const h = knopf('? Hilfe', 'Hilfe zu diesem Werkzeug (F1)', () => {}); h.classList.add('wzhilfe'); leiste.appendChild(h); }
-  leiste.appendChild(knopf('✕ Schließen', 'Werkstatt schließen (Esc)', schliessen));
   werkstatt.appendChild(leiste);
   const flaeche = el('div', 'wzflaeche'); werkstatt.appendChild(flaeche);
   document.body.appendChild(werkstatt);
@@ -50730,7 +50844,7 @@ function oeffnen(start) {
   const kopf = el('div', 'rz-kopf');
   kopf.appendChild(el('b', null, T('🧮 Zahlenrechner', '🧮 Number calculator')));
   const zu = el('button', 'rz-x', '✕'); zu.title = T('Schließen (Esc)', 'Close (Esc)'); zu.onclick = () => { f.style.display = 'none'; };
-  kopf.appendChild(zu); f.appendChild(kopf);
+  zu.classList.add('fensterzu'); kopf.insertBefore(zu, kopf.firstChild); f.appendChild(kopf); f.dataset.fenster = 'rechner';
   // verschieben
   kopf.onpointerdown = ev => {
     if (ev.target === zu) return;
@@ -51606,7 +51720,7 @@ function bauen() {
   kopf.appendChild(el('b', null, T('🗺 Speicherkarte', '🗺 Memory map')));
   const s = el('input', 'sk-suche'); s.placeholder = T('Suche: $D40E · 54286 · NMIEN · Farbe …', 'Search: $D40E · 54286 · NMIEN · colour …'); s.spellcheck = false;
   kopf.appendChild(s);
-  const zu = el('button', 'sk-zu', '✕'); zu.onclick = () => f.style.display = 'none'; kopf.appendChild(zu);
+  const zu = el('button', 'sk-zu fensterzu', '✕'); zu.title = T('Schließen (Esc)', 'Close (Esc)'); zu.onclick = () => f.style.display = 'none'; kopf.insertBefore(zu, kopf.firstChild); f.dataset.fenster = 'speicherkarte';
   f.appendChild(kopf);
   const koerper = el('div', 'sk-koerper');
   const nav = el('div', 'sk-nav'), liste = el('div', 'sk-liste');
@@ -52562,9 +52676,9 @@ function bauen() {
   const kopf = el('div', 'fs-kopf');
   kopf.appendChild(el('b', null, T('🐞 Fehlersuche', '🐞 Find bugs')));
   const neu = el('button', 'knopf klein', T('↻ Neu bauen und prüfen', '↻ Rebuild and check')); neu.onclick = async () => { await S().bauen(false); zeichnen(); };
-  const zu = el('button', 'fs-zu', '✕'); zu.onclick = () => f.style.display = 'none';
+  const zu = el('button', 'fs-zu fensterzu', '✕'); zu.title = T('Schließen (Esc)', 'Close (Esc)'); zu.onclick = () => f.style.display = 'none'; f.dataset.fenster = 'fehlersuche';
   const pr = el('button', 'knopf klein', T('🔍 Ganzen Code prüfen', '🔍 Check all code')); pr.title = T('Code-Prüfung: das ganze Programm von Zeile 1 an', 'Code check: the whole program from line 1'); pr.onclick = () => window.ErisPruefung && ErisPruefung.oeffnen();
-  kopf.append(pr, neu, zu); f.appendChild(kopf);
+  kopf.insertBefore(zu, kopf.firstChild); kopf.append(pr, neu); f.appendChild(kopf);
   f.appendChild(el('div', 'fs-inhalt'));
   f.addEventListener('keydown', ev => { if (ev.key === 'Escape') { f.style.display = 'none'; ev.stopPropagation(); } });
   kopf.onpointerdown = ev => {
@@ -52964,8 +53078,8 @@ function bauenFenster() {
   const kopf = el('div', 'pr-kopf');
   kopf.appendChild(el('b', null, T('🔍 Code-Prüfung', '🔍 Code check')));
   const neu = el('button', 'knopf klein', T('↻ Neu prüfen', '↻ Check again')); neu.onclick = () => zeichnen();
-  const zu = el('button', 'pr-zu', '✕'); zu.onclick = () => f.style.display = 'none';
-  kopf.append(neu, zu); f.appendChild(kopf); f.appendChild(el('div', 'pr-inhalt'));
+  const zu = el('button', 'pr-zu fensterzu', '✕'); zu.title = T('Schließen (Esc)', 'Close (Esc)'); zu.onclick = () => f.style.display = 'none';
+  kopf.insertBefore(zu, kopf.firstChild); kopf.append(neu); f.dataset.fenster = 'pruefung'; f.appendChild(kopf); f.appendChild(el('div', 'pr-inhalt'));
   f.addEventListener('keydown', ev => { if (ev.key === 'Escape') { f.style.display = 'none'; ev.stopPropagation(); } });
   kopf.onpointerdown = ev => {
     if (ev.target !== kopf && ev.target.tagName !== 'B') return;
