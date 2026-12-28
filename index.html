@@ -1142,6 +1142,10 @@ html.ohneGl { --glbreite: 0px !important; }
 #baum .eintrag.ablageziel { background: var(--akzent) !important; color: #fff; border-radius: 4px; }
 #baum .eintrag.markiert:not(.gewaehlt) { box-shadow: inset 2px 0 0 var(--akzent); }
 #baum:focus { outline: none; }
+
+/* Startwarnung für Browser ohne Ordnerzugriff */
+.browserhinweis { position: fixed; top: 0; left: 0; right: 0; z-index: 9000; display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: #5a4410; color: #ffe9b0; font-size: 13px; box-shadow: 0 2px 8px rgba(0,0,0,.4); }
+.browserhinweis .fensterzu { color: #ffe9b0; }
 </style>
 </head>
 <body>
@@ -15713,7 +15717,8 @@ window.ErisWoerterSprachen = {
 "Fehler: ": "Error: ",
 "Baustein kopiert": "Bloque copiado",
 "Erst eine Datei öffnen": "Abre primero un archivo",
-"Dieser Browser (z. B. Firefox oder Safari) darf nicht in deine Ordner schreiben.\n\nDie Änderung gilt deshalb nur hier in Eris Studio – auf der Festplatte bleibt alles, wie es ist. Löschen und Umbenennen auf der Festplatte geht in Chrome, Edge oder der Eris-Studio-App.\n\nTrotzdem nur in Eris Studio ändern?": "Este navegador (p. ej. Firefox o Safari) no puede escribir en tus carpetas.\n\nPor eso el cambio solo se aplica aquí en Eris Studio; en el disco todo queda igual. Borrar y renombrar en el disco funciona en Chrome, Edge o la app Eris Studio.\n\n¿Cambiarlo de todos modos solo en Eris Studio?"
+"Dieser Browser (z. B. Firefox oder Safari) darf nicht in deine Ordner schreiben.\n\nDie Änderung gilt deshalb nur hier in Eris Studio – auf der Festplatte bleibt alles, wie es ist. Löschen und Umbenennen auf der Festplatte geht in Chrome, Edge oder der Eris-Studio-App.\n\nTrotzdem nur in Eris Studio ändern?": "Este navegador (p. ej. Firefox o Safari) no puede escribir en tus carpetas.\n\nPor eso el cambio solo se aplica aquí en Eris Studio; en el disco todo queda igual. Borrar y renombrar en el disco funciona en Chrome, Edge o la app Eris Studio.\n\n¿Cambiarlo de todos modos solo en Eris Studio?",
+"Dieser Browser (z. B. Firefox oder Safari) kann Ordner nur lesen: Speichern lädt Dateien herunter, Löschen, Umbenennen und Verschieben wirken nur in Eris Studio, nicht auf der Festplatte. Voller Zugriff: Chrome, Edge oder die Eris-Studio-App.": "Este navegador (p. ej. Firefox o Safari) solo puede leer carpetas: guardar descarga los archivos, y borrar, renombrar y mover solo se aplican dentro de Eris Studio, no en el disco. Acceso completo: Chrome, Edge o la app Eris Studio."
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "“$1” no está en la carpeta abierta. El navegador solo puede mirar en carpetas que permitas – añade la carpeta superior (p. ej. “Atari”) como carpeta de búsqueda:",
@@ -19058,7 +19063,8 @@ window.ErisWoerterSprachen = {
 "Fehler: ": "Erreur : ",
 "Baustein kopiert": "Bloc copié",
 "Erst eine Datei öffnen": "Ouvre d’abord un fichier",
-"Dieser Browser (z. B. Firefox oder Safari) darf nicht in deine Ordner schreiben.\n\nDie Änderung gilt deshalb nur hier in Eris Studio – auf der Festplatte bleibt alles, wie es ist. Löschen und Umbenennen auf der Festplatte geht in Chrome, Edge oder der Eris-Studio-App.\n\nTrotzdem nur in Eris Studio ändern?": "Ce navigateur (p. ex. Firefox ou Safari) ne peut pas écrire dans tes dossiers.\n\nLa modification ne vaut donc qu’ici dans Eris Studio – rien ne change sur le disque. Supprimer et renommer sur le disque fonctionne dans Chrome, Edge ou l’app Eris Studio.\n\nModifier quand même seulement dans Eris Studio ?"
+"Dieser Browser (z. B. Firefox oder Safari) darf nicht in deine Ordner schreiben.\n\nDie Änderung gilt deshalb nur hier in Eris Studio – auf der Festplatte bleibt alles, wie es ist. Löschen und Umbenennen auf der Festplatte geht in Chrome, Edge oder der Eris-Studio-App.\n\nTrotzdem nur in Eris Studio ändern?": "Ce navigateur (p. ex. Firefox ou Safari) ne peut pas écrire dans tes dossiers.\n\nLa modification ne vaut donc qu’ici dans Eris Studio – rien ne change sur le disque. Supprimer et renommer sur le disque fonctionne dans Chrome, Edge ou l’app Eris Studio.\n\nModifier quand même seulement dans Eris Studio ?",
+"Dieser Browser (z. B. Firefox oder Safari) kann Ordner nur lesen: Speichern lädt Dateien herunter, Löschen, Umbenennen und Verschieben wirken nur in Eris Studio, nicht auf der Festplatte. Voller Zugriff: Chrome, Edge oder die Eris-Studio-App.": "Ce navigateur (p. ex. Firefox ou Safari) ne peut que lire les dossiers : enregistrer télécharge les fichiers, et supprimer, renommer ou déplacer ne s’appliquent que dans Eris Studio, pas sur le disque. Accès complet : Chrome, Edge ou l’app Eris Studio."
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "“$1” n'est pas dans le dossier ouvert. Le navigateur ne peut regarder que dans les dossiers que tu autorises – ajoute le dossier parent (p. ex. “Atari”) comme dossier de recherche :",
@@ -22403,7 +22409,8 @@ window.ErisWoerterSprachen = {
 "Fehler: ": "Błąd: ",
 "Baustein kopiert": "Blok skopiowany",
 "Erst eine Datei öffnen": "Najpierw otwórz plik",
-"Dieser Browser (z. B. Firefox oder Safari) darf nicht in deine Ordner schreiben.\n\nDie Änderung gilt deshalb nur hier in Eris Studio – auf der Festplatte bleibt alles, wie es ist. Löschen und Umbenennen auf der Festplatte geht in Chrome, Edge oder der Eris-Studio-App.\n\nTrotzdem nur in Eris Studio ändern?": "Ta przeglądarka (np. Firefox lub Safari) nie może zapisywać w twoich folderach.\n\nZmiana obowiązuje więc tylko tutaj w Eris Studio – na dysku nic się nie zmienia. Usuwanie i zmiana nazw na dysku działa w Chrome, Edge lub aplikacji Eris Studio.\n\nZmienić mimo to tylko w Eris Studio?"
+"Dieser Browser (z. B. Firefox oder Safari) darf nicht in deine Ordner schreiben.\n\nDie Änderung gilt deshalb nur hier in Eris Studio – auf der Festplatte bleibt alles, wie es ist. Löschen und Umbenennen auf der Festplatte geht in Chrome, Edge oder der Eris-Studio-App.\n\nTrotzdem nur in Eris Studio ändern?": "Ta przeglądarka (np. Firefox lub Safari) nie może zapisywać w twoich folderach.\n\nZmiana obowiązuje więc tylko tutaj w Eris Studio – na dysku nic się nie zmienia. Usuwanie i zmiana nazw na dysku działa w Chrome, Edge lub aplikacji Eris Studio.\n\nZmienić mimo to tylko w Eris Studio?",
+"Dieser Browser (z. B. Firefox oder Safari) kann Ordner nur lesen: Speichern lädt Dateien herunter, Löschen, Umbenennen und Verschieben wirken nur in Eris Studio, nicht auf der Festplatte. Voller Zugriff: Chrome, Edge oder die Eris-Studio-App.": "Ta przeglądarka (np. Firefox lub Safari) może foldery tylko czytać: zapis pobiera pliki, a usuwanie, zmiana nazw i przenoszenie działają tylko w Eris Studio, nie na dysku. Pełny dostęp: Chrome, Edge lub aplikacja Eris Studio."
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "„$1” nie znajduje się w otwartym folderze. Przeglądarka może zaglądać tylko do folderów, na które pozwolisz – dodaj folder nadrzędny (np. „Atari”) jako folder wyszukiwania:",
@@ -37202,6 +37209,15 @@ function baumZielOrdner() {
   if (!baumAuswahl) return P.gewOrdner || '';
   return baumAuswahl.ordner ? baumAuswahl.pfad : elternOrdner(baumAuswahl.pfad).pfad;
 }
+// Warnung beim Start: Browser ohne Ordnerzugriff (Firefox, Safari) – Dateien können dort nur gelesen werden
+setTimeout(() => {
+  if (window.showDirectoryPicker || window.ErisNativ || speicher.get('browserHinweisZu', false)) return;
+  const leiste = el('div', 'browserhinweis');
+  leiste.innerHTML = '<span>⚠ ' + esc(T('Dieser Browser (z. B. Firefox oder Safari) kann Ordner nur lesen: Speichern lädt Dateien herunter, Löschen, Umbenennen und Verschieben wirken nur in Eris Studio, nicht auf der Festplatte. Voller Zugriff: Chrome, Edge oder die Eris-Studio-App.', 'This browser (e.g. Firefox or Safari) can only read folders: saving downloads files, and delete, rename and move only apply inside Eris Studio, not on your disk. Full access: Chrome, Edge or the Eris Studio app.')) + '</span>';
+  const zu = el('button', 'fensterzu', '✕'); zu.title = T('Schließen', 'Close');
+  zu.onclick = () => { leiste.remove(); speicher.set('browserHinweisZu', true); };
+  leiste.prepend(zu); document.body.prepend(leiste);
+}, 800);
 // Workspace: das Projekt (oberster Ordner) einer Datei ganz lesen – nötig für icl/ins und zum Bauen
 async function projektSicherstellen(pfad) {
   if (!P.workspace || !pfad || !pfad.includes('/')) return;
@@ -38844,12 +38860,26 @@ function adresseVon(pfad, zeile) {
   }
   return best;
 }
+// Haltepunkt auf einer Zeile ohne eigenen Code (nur ein Label, .proc, Leerzeile, Kommentar):
+// dann hält der Emulator beim ersten Befehl darunter – bei „begin“ also auf $2000.
+function haltAdresse(pfad, zeile) {
+  const a = adresseVon(pfad, zeile); if (a !== null) return a;
+  const d = P.dateien.get(pfad); if (!d) return null;
+  const zeilen = textVon(d).split(/\r?\n/);
+  const leer = t => { t = t.replace(/;.*$/, '').replace(/\/\/.*$/, '').trim(); return !t || /^[A-Za-z_@?.][\w@?.]*:?$/.test(t) || /^\.(proc|local)\b/i.test(t); };
+  if (!leer(zeilen[zeile - 1] || '')) return null;
+  for (let n = zeile + 1; n <= Math.min(zeilen.length, zeile + 40); n++) {
+    const b = adresseVon(pfad, n); if (b !== null) return b;
+    if (!leer(zeilen[n - 1] || '')) return null;
+  }
+  return null;
+}
 function haltepunkteNeu() {
   if (!window.ErisEmu) return;
   const E = ErisEmu.E;
   E.haltepunkte.clear();
   for (const k of haltepunkte.keys()) {
-    const i = k.lastIndexOf(':'); const a = adresseVon(k.slice(0, i), +k.slice(i + 1));
+    const i = k.lastIndexOf(':'); const a = haltAdresse(k.slice(0, i), +k.slice(i + 1));
     if (a !== null) E.haltepunkte.add(a);
   }
   // Haltepunkte, die im Symbol-Browser auf ein Label gesetzt wurden
@@ -39946,7 +39976,7 @@ function takteRechnen(pfad, z1, z2) {
   return { min, max, sprung, kurz, lang };
 }
 editor.on('cursorActivity', takteAnzeigen);
-window.ErisStudio = { eintragUmziehen, ablageSetzen, einfuegen, hauptSetzen, projektLaden, ordnerUmbenennen, ordnerLoeschen, binaerLaden, neuesProjektDialog, projektVorlage, ausgabeBauen, markierungenSetzen, einbauen, atrErzeugen, dateiUebernehmen, binaerUebernehmen, P, bauen, oeffne, beispielLaden, projektAusDateiliste, editor, konsole, starten, emulatorZeigen, status, haltepunkteNeu, herunterladen, gehZu, gehZuQuelle, liveVersuch, ausBytesText, finde, textVon, symbolWert, speicherZeigen };
+window.ErisStudio = { haltAdresse, eintragUmziehen, ablageSetzen, einfuegen, hauptSetzen, projektLaden, ordnerUmbenennen, ordnerLoeschen, binaerLaden, neuesProjektDialog, projektVorlage, ausgabeBauen, markierungenSetzen, einbauen, atrErzeugen, dateiUebernehmen, binaerUebernehmen, P, bauen, oeffne, beispielLaden, projektAusDateiliste, editor, konsole, starten, emulatorZeigen, status, haltepunkteNeu, herunterladen, gehZu, gehZuQuelle, liveVersuch, ausBytesText, finde, textVon, symbolWert, speicherZeigen };
 })();
 
 
