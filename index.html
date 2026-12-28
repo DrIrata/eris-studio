@@ -687,7 +687,7 @@ html.hell .hinhalt pre, html.hell .hsuche { background: #f6f6f8; }
 #editorplatz.mithelfer .ee { right: min(420px, 55%); }
 .helfer { display: none; position: absolute; top: 0; right: 0; bottom: 0; width: min(420px, 55%); background: var(--bg1); border-left: 1px solid var(--linie); flex-direction: column; z-index: 5; }
 #editorplatz.mithelfer .helfer { display: flex; }
-.hreiter { display: flex; align-items: center; gap: 2px; padding: 4px 6px; background: var(--bg2); border-bottom: 1px solid var(--linie); flex: none; overflow-x: auto; }
+.hreiter { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 4px 6px; background: var(--bg2); border-bottom: 1px solid var(--linie); flex: none; overflow: visible; }
 .hreiter > b { color: var(--akzent); margin-right: 4px; }
 .hreiter button { border: 0; background: transparent; color: var(--text2); padding: 4px 8px; border-radius: 5px; cursor: pointer; white-space: nowrap; }
 .hreiter button:hover { background: var(--bg3); color: var(--text); }
@@ -15704,7 +15704,16 @@ window.ErisWoerterSprachen = {
 "Verschieben": "Mover",
 " fehlgeschlagen: ": " falló: ",
 "nur in Eris Studio – der Ordner ist nicht schreibbar": "solo en Eris Studio – la carpeta es de solo lectura",
-"Nichts zum Einfügen – erst eine Datei oder einen Ordner ausschneiden oder kopieren.": "Nada que pegar: corta o copia antes un archivo o carpeta."
+"Nichts zum Einfügen – erst eine Datei oder einen Ordner ausschneiden oder kopieren.": "Nada que pegar: corta o copia antes un archivo o carpeta.",
+"Fehlende Namen werden mit eingefügt:": "También se insertan los nombres que faltan:",
+"Einfügen": "Insertar",
+"An der Cursorposition einfügen": "Insertar en la posición del cursor",
+"fehlende Namen an den Dateianfang": "nombres que faltan al inicio del archivo",
+"Beispiel – anpassen": "ejemplo – ajústalo",
+"Fehler: ": "Error: ",
+"Baustein kopiert": "Bloque copiado",
+"Erst eine Datei öffnen": "Abre primero un archivo",
+"Dieser Browser (z. B. Firefox oder Safari) darf nicht in deine Ordner schreiben.\n\nDie Änderung gilt deshalb nur hier in Eris Studio – auf der Festplatte bleibt alles, wie es ist. Löschen und Umbenennen auf der Festplatte geht in Chrome, Edge oder der Eris-Studio-App.\n\nTrotzdem nur in Eris Studio ändern?": "Este navegador (p. ej. Firefox o Safari) no puede escribir en tus carpetas.\n\nPor eso el cambio solo se aplica aquí en Eris Studio; en el disco todo queda igual. Borrar y renombrar en el disco funciona en Chrome, Edge o la app Eris Studio.\n\n¿Cambiarlo de todos modos solo en Eris Studio?"
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "“$1” no está en la carpeta abierta. El navegador solo puede mirar en carpetas que permitas – añade la carpeta superior (p. ej. “Atari”) como carpeta de búsqueda:",
@@ -19040,7 +19049,16 @@ window.ErisWoerterSprachen = {
 "Verschieben": "Déplacement",
 " fehlgeschlagen: ": " a échoué : ",
 "nur in Eris Studio – der Ordner ist nicht schreibbar": "seulement dans Eris Studio – dossier en lecture seule",
-"Nichts zum Einfügen – erst eine Datei oder einen Ordner ausschneiden oder kopieren.": "Rien à coller – coupe ou copie d’abord un fichier ou un dossier."
+"Nichts zum Einfügen – erst eine Datei oder einen Ordner ausschneiden oder kopieren.": "Rien à coller – coupe ou copie d’abord un fichier ou un dossier.",
+"Fehlende Namen werden mit eingefügt:": "Les noms manquants sont aussi insérés :",
+"Einfügen": "Insérer",
+"An der Cursorposition einfügen": "Insérer à la position du curseur",
+"fehlende Namen an den Dateianfang": "noms manquants au début du fichier",
+"Beispiel – anpassen": "exemple – à adapter",
+"Fehler: ": "Erreur : ",
+"Baustein kopiert": "Bloc copié",
+"Erst eine Datei öffnen": "Ouvre d’abord un fichier",
+"Dieser Browser (z. B. Firefox oder Safari) darf nicht in deine Ordner schreiben.\n\nDie Änderung gilt deshalb nur hier in Eris Studio – auf der Festplatte bleibt alles, wie es ist. Löschen und Umbenennen auf der Festplatte geht in Chrome, Edge oder der Eris-Studio-App.\n\nTrotzdem nur in Eris Studio ändern?": "Ce navigateur (p. ex. Firefox ou Safari) ne peut pas écrire dans tes dossiers.\n\nLa modification ne vaut donc qu’ici dans Eris Studio – rien ne change sur le disque. Supprimer et renommer sur le disque fonctionne dans Chrome, Edge ou l’app Eris Studio.\n\nModifier quand même seulement dans Eris Studio ?"
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "“$1” n'est pas dans le dossier ouvert. Le navigateur ne peut regarder que dans les dossiers que tu autorises – ajoute le dossier parent (p. ex. “Atari”) comme dossier de recherche :",
@@ -22376,7 +22394,16 @@ window.ErisWoerterSprachen = {
 "Verschieben": "Przenoszenie",
 " fehlgeschlagen: ": " nie powiodło się: ",
 "nur in Eris Studio – der Ordner ist nicht schreibbar": "tylko w Eris Studio – folder jest tylko do odczytu",
-"Nichts zum Einfügen – erst eine Datei oder einen Ordner ausschneiden oder kopieren.": "Nic do wklejenia – najpierw wytnij lub skopiuj plik albo folder."
+"Nichts zum Einfügen – erst eine Datei oder einen Ordner ausschneiden oder kopieren.": "Nic do wklejenia – najpierw wytnij lub skopiuj plik albo folder.",
+"Fehlende Namen werden mit eingefügt:": "Brakujące nazwy też zostaną wstawione:",
+"Einfügen": "Wstaw",
+"An der Cursorposition einfügen": "Wstaw w miejscu kursora",
+"fehlende Namen an den Dateianfang": "brakujące nazwy na początek pliku",
+"Beispiel – anpassen": "przykład – dostosuj",
+"Fehler: ": "Błąd: ",
+"Baustein kopiert": "Blok skopiowany",
+"Erst eine Datei öffnen": "Najpierw otwórz plik",
+"Dieser Browser (z. B. Firefox oder Safari) darf nicht in deine Ordner schreiben.\n\nDie Änderung gilt deshalb nur hier in Eris Studio – auf der Festplatte bleibt alles, wie es ist. Löschen und Umbenennen auf der Festplatte geht in Chrome, Edge oder der Eris-Studio-App.\n\nTrotzdem nur in Eris Studio ändern?": "Ta przeglądarka (np. Firefox lub Safari) nie może zapisywać w twoich folderach.\n\nZmiana obowiązuje więc tylko tutaj w Eris Studio – na dysku nic się nie zmienia. Usuwanie i zmiana nazw na dysku działa w Chrome, Edge lub aplikacji Eris Studio.\n\nZmienić mimo to tylko w Eris Studio?"
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "„$1” nie znajduje się w otwartym folderze. Przeglądarka może zaglądać tylko do folderów, na które pozwolisz – dodaj folder nadrzędny (np. „Atari”) jako folder wyszukiwania:",
@@ -37010,7 +37037,7 @@ async function ordnerOeffnen(modus) {
 }
 async function projektLaden(h, alsWorkspace) {
   P.dateien.clear(); P.offen = []; P.aktiv = null; P.haupt = null; P.ergebnis = null;
-  P.name = h.name; P.wurzel = h; P.schreibbar = true;
+  P.name = h.name; P.wurzel = h; P.schreibbar = true; P.nurLesen = false;
   P.ordner = new Map([['', { handle: h, geladen: true }]]); P.voll = new Set(); P.gewOrdner = ''; P.workspace = false;
   status('Lese Projekt …');
   // Liegen direkt im Ordner Quelltexte? Dann ist es ein Projekt – sonst ein Workspace mit Projekten (wie Eclipse)
@@ -37096,6 +37123,7 @@ function freierName(ziel, name, ordner) {
   return null;
 }
 async function eintragUmziehen(quelle, ordner, ziel, kopie) {
+  if (!nurAnsichtOk()) return false;
   const name = quelle.split('/').pop(), alteEltern = elternOrdner(quelle).pfad;
   if (ordner && (ziel === quelle || ziel.startsWith(quelle + '/'))) { konsole(T('Ein Ordner kann nicht in sich selbst verschoben werden.', 'A folder cannot be moved into itself.'), 'err'); return false; }
   if (!kopie && ziel === alteEltern) return false;
@@ -37262,7 +37290,7 @@ function suchordnerAnzeigen() { $('#stHaupt').title = P.such.length ? 'Suchordne
 async function projektAusDateiliste(files) {
   P.dateien.clear(); P.offen = []; P.aktiv = null; P.haupt = null; P.ergebnis = null;
   P.ordner = new Map([['', { handle: null, geladen: true }]]); P.workspace = false; P.voll = new Set(); P.gewOrdner = '';
-  P.wurzel = null; P.schreibbar = false;
+  P.wurzel = null; P.schreibbar = false; P.nurLesen = true;
   if (!window.ErisNativ) setTimeout(() => konsole('ℹ Ordner nur zum Lesen geöffnet: Dieser Browser (z. B. Firefox oder Safari) kann nicht direkt in Ordner schreiben. Speichern (⌘S / Strg+S) lädt die Datei herunter; gebaute .xex-Dateien startest du direkt im Emulator. Voller Ordnerzugriff: Chrome, Edge oder die Eris-Studio-App.', 'info'), 300);
   const erste = files[0] && files[0].webkitRelativePath ? files[0].webkitRelativePath.split('/')[0] : 'Dateien';
   P.name = erste;
@@ -37585,6 +37613,7 @@ async function handlesNeu(dir, pfad) {                    // nach dem Umbenennen
   }
 }
 async function ordnerUmbenennen(p) {
+  if (!nurAnsichtOk()) return;
   const alterName = p.split('/').pop();
   const neu = (prompt(T('Neuer Name für den Ordner ', 'New name for the folder ') + alterName + ':', alterName) || '').trim();
   if (!neu || neu === alterName) return;
@@ -37610,6 +37639,7 @@ async function ordnerUmbenennen(p) {
   konsole('✎ ' + p + ' → ' + np, 'ok');
 }
 async function ordnerLoeschen(p) {
+  if (!nurAnsichtOk()) return;
   const drin = [...P.dateien.keys()].filter(k => k.startsWith(p + '/')).length;
   if (!confirm(T('Ordner löschen?', 'Delete folder?') + '\n\n' + p + (drin ? '\n' + T('mit allen Dateien darin', 'with all files in it') + ' (' + drin + ')' : '') + (P.schreibbar ? '\n\n' + T('Er wird im Ordner auf der Festplatte gelöscht.', 'It will be deleted from the folder on disk.') : ''))) return;
   const el2 = elternOrdner(p);
@@ -37884,7 +37914,14 @@ function dateiMenue(ev, d) {
 const T = (de, en) => window.ErisSprache && ErisSprache.T ? ErisSprache.T(de, en) : de;
 // Datei im Projektbaum umbenennen / löschen (im Ordner, wenn schreibbar; sonst nur in Eris Studio)
 function elternOrdner(pfad) { const t = pfad.split('/'); t.pop(); const q = t.join('/'); return { pfad: q, handle: q ? (P.ordner.get(q) || {}).handle : P.wurzel }; }
+// Browser ohne Ordnerzugriff (Firefox, Safari): Änderungen gelten nur in Eris Studio, nicht auf der Festplatte
+function nurAnsichtOk() {
+  if (P.schreibbar || !P.nurLesen) return true;
+  return confirm(T('Dieser Browser (z. B. Firefox oder Safari) darf nicht in deine Ordner schreiben.\n\nDie Änderung gilt deshalb nur hier in Eris Studio – auf der Festplatte bleibt alles, wie es ist. Löschen und Umbenennen auf der Festplatte geht in Chrome, Edge oder der Eris-Studio-App.\n\nTrotzdem nur in Eris Studio ändern?',
+    'This browser (e.g. Firefox or Safari) is not allowed to write to your folders.\n\nSo the change only applies here in Eris Studio – nothing changes on disk. Deleting and renaming on disk works in Chrome, Edge or the Eris Studio app.\n\nChange it in Eris Studio only anyway?'));
+}
 async function dateiUmbenennen(d) {
+  if (!nurAnsichtOk()) return;
   const neu = (prompt(T('Neuer Name für ', 'New name for ') + d.name + ':', d.name) || '').trim();
   if (!neu || neu === d.name) return;
   if (/[\/\\:*?"<>|]/.test(neu)) { konsole(T('Ungültiger Dateiname: ', 'Invalid file name: ') + neu, 'err'); return; }
@@ -37907,6 +37944,7 @@ async function dateiUmbenennen(d) {
   konsole('✎ ' + alt + ' → ' + np, 'ok');
 }
 async function dateiLoeschen(d) {
+  if (!nurAnsichtOk()) return;
   if (!confirm(T('Datei löschen?\n\n', 'Delete file?\n\n') + d.pfad + (P.schreibbar ? T('\n\nSie wird im Ordner gelöscht.', '\n\nIt will be deleted from the folder.') : ''))) return;
   const el2 = elternOrdner(d.pfad);
   try { if (P.schreibbar && d.handle && el2.handle) await el2.handle.removeEntry(d.name); }
@@ -46700,7 +46738,7 @@ function fehlendeNamen(erg) {
   const dazu = (n, w, kommentar) => { const k = n.toLowerCase(); if (gesehen.has(k) || definiert(n)) return; gesehen.add(k); namen.push({ n, w, kommentar }); };
   for (const n of erg.braucht || []) if (B.NAMEN[n] !== undefined) dazu(n, B.NAMEN[n], (D.REG_NAME.get(n) || {}).text);
   for (const n in B.NAMEN) if (new RegExp('(^|[^\\w@?.])' + n + '(?![\\w@?])', 'i').test(text.replace(/;.*$/gm, ''))) dazu(n, B.NAMEN[n], (D.REG_NAME.get(n) || {}).text);
-  for (const [n, w] of Object.entries(erg.beispielNamen || {})) dazu(n, w, 'Beispiel – anpassen');
+  for (const [n, w] of Object.entries(erg.beispielNamen || {})) dazu(n, w, TH('Beispiel – anpassen', 'example – adjust'));
   return namen;
 }
 function namenBlock(namen) {
@@ -46708,18 +46746,18 @@ function namenBlock(namen) {
 }
 function zeichneBaustein(b) {
   const kopf = el('div', 'hbkopf');
-  const zurueck = el('button', 'knopf klein', '‹ Alle'); zurueck.onclick = () => { gewaehlt = null; zeichnen(); };
+  const zurueck = el('button', 'knopf klein', '‹ ' + TH('Alle', 'All')); zurueck.onclick = () => { gewaehlt = null; zeichnen(); };
   kopf.append(zurueck, el('b', null, b.titel));
   inhalt.appendChild(kopf);
   inhalt.appendChild(el('div', 'hinfo', b.info));
   const form = el('div', 'hform');
   const vorschau = el('pre', 'hvorschau'), fehlt = el('div', 'hfehlt');
   const neu = () => {
-    let erg; try { erg = b.code({ ...werte }); } catch (e) { vorschau.textContent = 'Fehler: ' + e.message; return null; }
+    let erg; try { erg = b.code({ ...werte }); } catch (e) { vorschau.textContent = TH('Fehler: ', 'Error: ') + e.message; return null; }
     if (window.ErisHelferEN && window.ErisSprache && ErisSprache.englisch()) erg = Object.assign({}, erg, { text: ErisHelferEN.text(erg.text) });   // Kommentare auf Englisch
     vorschau.textContent = erg.text;
     const namen = fehlendeNamen(erg);
-    fehlt.innerHTML = namen.length ? 'Fehlende Namen werden mit eingefügt: <code>' + namen.map(x => esc(x.n)).join('</code> <code>') + '</code>' : '';
+    fehlt.innerHTML = namen.length ? TH('Fehlende Namen werden mit eingefügt:', 'Missing names are inserted too:') + ' <code>' + namen.map(x => esc(x.n)).join('</code> <code>') + '</code>' : '';
     return erg;
   };
   for (const p of b.params) {
@@ -46733,16 +46771,16 @@ function zeichneBaustein(b) {
   }
   inhalt.appendChild(form);
   const knoepfe = el('div', 'hknoepfe');
-  const ein = el('button', 'knopf haupt', 'Einfügen'); ein.title = 'An der Cursorposition einfügen';
-  const kopie = el('button', 'knopf', 'Kopieren');
+  const ein = el('button', 'knopf haupt', TH('Einfügen', 'Insert')); ein.title = TH('An der Cursorposition einfügen', 'Insert at the cursor position');
+  const kopie = el('button', 'knopf', TH('Kopieren', 'Copy'));
   const anfang = el('label', 'hcheck'); const ac = el('input'); ac.type = 'checkbox'; ac.checked = merk.get('namenOben', true); ac.onchange = () => merk.set('namenOben', ac.checked);
-  anfang.append(ac, el('span', null, ' fehlende Namen an den Dateianfang'));
+  anfang.append(ac, el('span', null, ' ' + TH('fehlende Namen an den Dateianfang', 'missing names at the start of the file')));
   knoepfe.append(ein, kopie, anfang);
   inhalt.append(knoepfe, fehlt, vorschau);
   neu();
-  kopie.onclick = () => { const erg = neu(); if (!erg) return; const namen = fehlendeNamen(erg); const t = (namen.length ? namenBlock(namen) + '\n\n' : '') + erg.text + '\n'; navigator.clipboard && navigator.clipboard.writeText(t); S.status('Baustein kopiert'); };
+  kopie.onclick = () => { const erg = neu(); if (!erg) return; const namen = fehlendeNamen(erg); const t = (namen.length ? namenBlock(namen) + '\n\n' : '') + erg.text + '\n'; navigator.clipboard && navigator.clipboard.writeText(t); S.status(TH('Baustein kopiert', 'Building block copied')); };
   ein.onclick = () => {
-    if (!P.aktiv) { S.status('Erst eine Datei öffnen', 'fehler'); return; }
+    if (!P.aktiv) { S.status(TH('Erst eine Datei öffnen', 'Open a file first'), 'fehler'); return; }
     const erg = neu(); if (!erg) return;
     const namen = fehlendeNamen(erg);
     const cur = ed.getCursor();
