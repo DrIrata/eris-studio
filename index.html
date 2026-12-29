@@ -388,7 +388,7 @@ html.hell #status { background: #ececec; border-top: 1px solid #c8c8c8; color: #
 #glrechts { display: none; }
 html.hell.eclipse #glrechts { display: grid; grid-template-rows: auto 1fr; min-height: 0; min-width: 0; }
 html.hell.eclipse #links { grid-template-rows: auto 1fr; }
-html.hell.eclipse #mitte { grid-template-columns: var(--links, 240px) 4px minmax(220px, 1fr) var(--glbreite, 210px) 4px min(var(--rechts, 0px), 50vw, max(0px, calc(100vw - var(--links, 240px) - 450px))); }
+html.hell.eclipse #mitte { grid-template-columns: var(--links, 240px) 4px minmax(220px, 1fr) var(--glgriff, 4px) var(--glbreite, 210px) 4px min(var(--rechts, 0px), 50vw, max(0px, calc(100vw - var(--links, 240px) - 450px))); }
 /* übrige Teile */
 html.hell .knopf.haupt { background: #2f9a35; color: #fff; }
 html.hell .treffer mark { background: #fff59d; }
@@ -911,7 +911,7 @@ html.dunkel #status { background: #2b2d30; border-top: 1px solid #3a3d41; color:
 #glrechts { display: none; }
 html.dunkel.eclipse #glrechts { display: grid; grid-template-rows: auto 1fr; min-height: 0; min-width: 0; }
 html.dunkel.eclipse #links { grid-template-rows: auto 1fr; }
-html.dunkel.eclipse #mitte { grid-template-columns: var(--links, 240px) 4px minmax(220px, 1fr) var(--glbreite, 210px) 4px min(var(--rechts, 0px), 50vw, max(0px, calc(100vw - var(--links, 240px) - 450px))); }
+html.dunkel.eclipse #mitte { grid-template-columns: var(--links, 240px) 4px minmax(220px, 1fr) var(--glgriff, 4px) var(--glbreite, 210px) 4px min(var(--rechts, 0px), 50vw, max(0px, calc(100vw - var(--links, 240px) - 450px))); }
 /* übrige Teile */
 html.dunkel .knopf.haupt { background: #2f9a35; color: #fff; }
 html.dunkel .treffer mark { background: #5a5320; }
@@ -1035,7 +1035,10 @@ html.eclipse .paneltitel .vtitel, html.eclipse .paneltitel .ptext { font-family:
 html.ohneLinks { --links: 0px !important; }
 /* im Raster bleiben (sonst rutschen die anderen Spalten nach), aber unsichtbar und ohne Breite */
 html.ohneLinks #links, html.ohneLinks #griffLinks, html.ohneGl #glrechts { visibility: hidden !important; overflow: hidden !important; width: 0 !important; min-width: 0 !important; border: 0 !important; margin: 0 !important; padding: 0 !important; }
-html.ohneGl { --glbreite: 0px !important; }
+html.ohneGl { --glbreite: 0px !important; --glgriff: 0px !important; }
+#griffGl { display: none; }
+html.eclipse #griffGl { display: block; }
+html.ohneGl #griffGl { visibility: hidden !important; width: 0 !important; }
 /* schmale Bildschirme (Handy): Werkzeugleiste waagrecht wischbar */
 @media (max-width: 800px) { header { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; } header::-webkit-scrollbar { display: none; } header > * { flex-shrink: 0; } }
 #kLinksZu.an, #kRechtsZu.an { opacity: .55; }
@@ -1251,6 +1254,7 @@ html.ohneGl { --glbreite: 0px !important; }
         <div class="uinhalt" id="symbole"></div>
       </div>
     </section>
+    <div class="ziehgriff" id="griffGl" title="Ziehen: Editor und Gliederung breiter oder schmaler"></div>
     <aside id="glrechts"></aside>
     <div class="ziehgriff" id="griffRechts"></div>
     <aside id="rechts"></aside>
@@ -2962,7 +2966,7 @@ class Assembler {
   zeileRest(z, p) {
     let { label, mn, arg, rep } = p;
     if (mn === '.endp' || mn === '.endl' || mn === '.end') {
-      if (!this.scope.length) { if (mn === '.end') { this.ende = true; return; } throw new AsmFehler(mn + ' ohne passenden Anfang'); }
+      if (!this.scope.length) { if (mn === '.end') { this.meldeWarnung(z, '.end ohne offenen Block (.proc/.local …) – wird übergangen, wie bei MADS. Vermutlich ein .end zu viel oder ein auskommentiertes .proc davor.'); return; } throw new AsmFehler(mn + ' ohne passenden Anfang'); }
       const b = this.blockstart.pop();
       if (b) this.laengen[b.name] = this.pc - b.pc;
       this.scope.pop(); return;
@@ -4041,7 +4045,7 @@ const ZYK = [
  2,6,2,8,3,3,5,5,2,2,2,2,4,4,6,6, 2,5,2,8,4,4,6,6,2,4,2,7,4,4,7,7];
 
 // Adressierungsart je Opcode (für Disassembler): 0 impl,1 imm,2 zp,3 zpx,4 zpy,5 abs,6 absx,7 absy,8 indx,9 indy,10 ind,11 rel,12 akku
-const ZUSTAND_OHNE = new Set(['ser', 'kassette', 'sioLetzt', 'modul', 'ed', 'haltepunkte', 'spur', 'beiHalt', 'nachStart', 'tonLesen', 'tonSchreib', 'wachen', 'wachTreffer', 'bedingungen', 'verlaufPuf', 'lastZeile', 'lastBild', 'intStapel', 'vb', 'vbW', 'vbWA', 'vbWB', 'vbWBA', 'profil', 'profilN', 'profilBilder', 'profilI', 'profilIN', 'profilRuf', 'profilCnt', 'wachLog', 'bildLog', 'bildLogN', 'bildLogLetzt', 'basicHandler', 'stopAdressen', 'intMess', 'schreibPruef', 'ausgefuehrt', 'ersterBrk']);
+const ZUSTAND_OHNE = new Set(['ser', 'kassette', 'sioLetzt', 'modul', 'ed', 'haltepunkte', 'spur', 'beiHalt', 'nachStart', 'tonLesen', 'tonSchreib', 'wachen', 'wachTreffer', 'bedingungen', 'verlaufPuf', 'lastZeile', 'lastBild', 'intStapel', 'vb', 'vbW', 'vbWA', 'vbWB', 'vbWBA', 'profil', 'profilN', 'profilBilder', 'profilI', 'profilIN', 'profilRuf', 'profilCnt', 'wachLog', 'bildLog', 'bildLogN', 'bildLogLetzt', 'basicHandler', 'stopAdressen', 'intMess', 'schreibPruef', 'ausgefuehrt', 'ersterBrk', 'zeitMess', 'wachVerlauf', 'testJoy', 'pruefpunkte']);
 // beim Zurückspulen (Schnappschüsse im Speicher) zusätzlich nicht kopieren
 const SCHNAPP_OHNE = new Set([...ZUSTAND_OHNE, 'bildIdx', 'tonPuffer', 'tonPufferR', 'rom', 'laufwerke', 'basicRom', 'gtiaLog', 'gtiaStart']);
 SCHNAPP_OHNE.delete('intStapel'); SCHNAPP_OHNE.delete('ed');
@@ -4662,7 +4666,12 @@ class Atari {
     if (this.stumm) return;
     const w = this.wachen.get(a);
     if (w === 'L') {                                   // nur mitschreiben, wer schreibt (Fehlersuche: „Wer verändert …?“)
-      if (art === 'w') { const L = this.wachLog || (this.wachLog = new Map()), k = a * 65536 + this.befehlPC, e = L.get(k); if (e) { e.n++; e.wert = v; } else L.set(k, { adr: a, pc: this.befehlPC, n: 1, wert: v }); }
+      if (art === 'w') { const L = this.wachLog || (this.wachLog = new Map()), k = a * 65536 + this.befehlPC, e = L.get(k); if (e) { e.n++; e.wert = v; } else L.set(k, { adr: a, pc: this.befehlPC, n: 1, wert: v });
+        // Verlauf der letzten Schreibzugriffe: alter/neuer Wert, Zeitpunkt, wer gerade läuft, von wo das Unterprogramm aufgerufen wurde
+        const V = this.wachVerlauf || (this.wachVerlauf = []), alt = a >= 0xD000 && a < 0xD800 ? -1 : this.liesRoh(a), st = this.intStapel;
+        let ruf = -1; const s1 = (this.s + 1) & 0xFF, ra = (this.ram[0x100 + s1] | this.ram[0x100 + ((s1 + 1) & 0xFF)] << 8) - 2;
+        if (ra >= 0 && this.liesRoh(ra & 0xFFFF) === 0x20) ruf = ra & 0xFFFF;
+        V.push({ adr: a, pc: this.befehlPC, alt, neu: v, bild: this.bildNr, zeile: this.zeile, art: st.length ? st[st.length - 1].art : 'haupt', ruf }); if (V.length > 200) V.shift(); }
       return;
     }
     if (w && w.indexOf(art) >= 0 && !this.wachTreffer) this.wachTreffer = { adr: a, art, wert: v, pc: this.befehlPC };
@@ -4874,6 +4883,29 @@ class Atari {
     this.wsyncGesetzt = true;
     if (this.takt < 104) this.takt = this.belegt[104] ? 105 : 104;
     else { this.takt = ZYKLEN; this.wsyncBis = 104; }   // in der nächsten Zeile
+  }
+
+  // Zeitbudget pro Bild (Fehlersuche): wie viel der Bildzeit gehen an Hauptprogramm, Warteschleifen, VBI, DLI, IRQ?
+  zeitMessStart() {
+    const warte = new Uint8Array(65536), r = this.ram, LEN = { 0xA9: 2, 0xA5: 2, 0xAD: 3, 0xA2: 2, 0xA6: 2, 0xAE: 3, 0xA0: 2, 0xA4: 2, 0xAC: 3, 0xC9: 2, 0xC5: 2, 0xCD: 3, 0xE0: 2, 0xE4: 2, 0xEC: 3, 0xC0: 2, 0xC4: 2, 0xCC: 3, 0x24: 2, 0x2C: 3, 0x29: 2, 0x25: 2, 0x2D: 3 };
+    for (let a = 2; a < 0xFFFE; a++) {
+      const op = r[a];
+      if (op === 0x4C && (r[a + 1] | r[a + 2] << 8) === a) { warte[a] = 1; continue; }                 // jmp *
+      if ((op & 0x1F) !== 0x10) continue; const off = r[a + 1]; if (off < 0xF2) continue;              // Rücksprung um höchstens 12 Bytes
+      const t = a + 2 + off - 256; let x = t, ok = true;
+      while (x < a) { const l = LEN[r[x]]; if (!l) { ok = false; break; } x += l; }
+      if (ok && x === a) for (let y = t; y <= a + 1; y++) warte[y] = 1;
+    }
+    this.zeitMess = { warte, bild: -1, kat: 'haupt', lz: 0, bilder: [], akt: null };
+  }
+  zeitBuchen(pc) {
+    const Z = this.zeitMess, jetzt = this.zeile * ZYKLEN + this.takt;
+    if (Z.bild !== this.bildNr) {
+      if (Z.akt) { Z.akt[Z.kat] += Math.max(0, (this.ntsc ? 262 : ZEILEN) * ZYKLEN - Z.lz); if (Z.bilder.length < 400) Z.bilder.push(Z.akt); Z.akt[Z.kat] -= 0; }
+      Z.akt = { haupt: 0, warte: 0, vbi: 0, dli: 0, irq: 0 }; Z.bild = this.bildNr; Z.lz = 0;
+    }
+    Z.akt[Z.kat] += Math.max(0, jetzt - Z.lz); Z.lz = jetzt;
+    const st = this.intStapel; Z.kat = st.length ? (st[st.length - 1].art === 'vbi' ? 'vbi' : st[st.length - 1].art === 'dli' ? 'dli' : 'irq') : (Z.warte[pc] ? 'warte' : 'haupt');
   }
 
   // Interrupt-Zeiten (für die Fehlersuche): Dauer jedes DLI/VBI in Rasterzeilen
@@ -5237,11 +5269,17 @@ class Atari {
           return 'halt';
         }
       }
+      // Prüfpunkte im Quelltext („; prüfe leben < 10“): ist die Bedingung hier falsch, anhalten
+      if (this.pruefpunkte && this.pruefpunkte.size && !this.ueberHalt && this.pruefpunkte.has(this.pc)) {
+        const pp = this.pruefpunkte.get(this.pc); let ok = true;
+        try { this.stumm = true; ok = !!pp.f(this); } catch (e) { ok = true; } finally { this.stumm = false; }
+        if (!ok) { pp.n = (pp.n || 0) + 1; this.angehalten = true; this.ueberHalt = true; if (this.beiHalt) this.beiHalt(this.pc, 'pruef', pp); return 'halt'; }
+      }
       this.ueberHalt = false;
       if (this.spur) { this.spur.push(this.pc, this.a, this.x, this.y, this.s, this.zeile, this.takt); if (this.spur.length > 7 * 400) this.spur.splice(0, 7); }
       this.befehlStart = this.takt; this.hwGeschrieben = false; this.wsyncGesetzt = false;
       // Verlauf (Ring mit 4096 Befehlen)
-      const pc0 = this.pc; this.befehlPC = pc0; if (this.ausgefuehrt) this.ausgefuehrt[pc0] = 1;
+      const pc0 = this.pc; this.befehlPC = pc0; if (this.ausgefuehrt) this.ausgefuehrt[pc0] = 1; if (this.zeitMess) this.zeitBuchen(pc0);
       { const P = this.verlaufPuf, k = this.verlaufPos * 8;
         P[k] = pc0; P[k + 1] = this.a; P[k + 2] = this.x; P[k + 3] = this.y; P[k + 4] = this.s; P[k + 5] = this.pStatus(); P[k + 6] = this.zeile; P[k + 7] = this.takt;
         this.verlaufPos = (this.verlaufPos + 1) & 4095; if (this.verlaufAnzahl < 4096) this.verlaufAnzahl++; }
@@ -5788,14 +5826,14 @@ class Atari {
   tasteLoslassen() { this.tasteGedrueckt = false; }
   // BREAK-Taste: eigener IRQ (IRQST Bit 7), das OS setzt BRKKEY = 0
   breakTaste() { if (this.irqen & 0x80) this.irqst &= 0x7F; }
-  setzeJoystick(n, richtung, feuer) { this.joy[n] = (~richtung) & 0x0F; this.trig[n] = feuer ? 0 : 1; }
+  setzeJoystick(n, richtung, feuer) { if (this.testJoy && n === 0) { richtung = this.testJoy.r; feuer = this.testJoy.f; } this.joy[n] = (~richtung) & 0x0F; this.trig[n] = feuer ? 0 : 1; }
   // Paddle n (0-7): Wert 1..228, Knopf = PORTA-Bit (Paddle 0/1 → Bit 2/3, 2/3 → Bit 6/7)
   setzePaddle(n, wert, knopf) {
     this.pot[n] = wert;
     const bit = [4, 8, 0x40, 0x80][n & 3] || 0;
     if (knopf) this.padKnopf |= bit; else this.padKnopf &= ~bit;
   }
-  setzeConsol(start, select, option) { this.consolTasten = (start ? 0 : 1) | (select ? 0 : 2) | (option ? 0 : 4); }
+  setzeConsol(start, select, option) { if (this.testJoy) { this.consolTasten = this.testJoy.c; return; } this.consolTasten = (start ? 0 : 1) | (select ? 0 : 2) | (option ? 0 : 4); }
 
   // ================================================================ XEX-Lader
   ladeXex(bytes) {
@@ -8234,7 +8272,7 @@ const E = {
   laeuft: false, turbo: false, ton: merk.get('ton', true), mischen: merk.get('palfarbe', true),
   tastJoy: merk.get('tastJoy', true), ganzzahlig: merk.get('ganzzahlig', false), vollBild: merk.get('overscan', false), rasterBalken: false, bedText: new Map(), wachListe: new Map(), letzteXex: null, name: '',
   symbole: new Map(), quelle: null, segmente: null, beiHalt: null, haltepunkte: new Set(),
-  speicherAdr: 0x2000, ansicht: 'cpu', bilderMischen: merk.get('bildmischen', true), koppeln: merk.get('koppeln', false),
+  speicherAdr: 0x2000, ansicht: 'cpu', bilderMischen: merk.get('bildmischen', true), koppeln: merk.get('koppeln', false), enterBauen: merk.get('enterbauen', true),
 };
 let wurzel = null, canvas, ctx, bildDaten, overlay, statuszeile, quelle, qctx;
 
@@ -9008,6 +9046,11 @@ emu.beiHalt = (pc, grund, w) => {
   let text = '⏸ Haltepunkt bei $' + h4(pc);
   if (grund === 'bedingung') text = '⏸ Bedingter Haltepunkt bei $' + h4(pc) + ' (' + (E.bedText.get(pc) || '') + ')';
   else if (grund === 'raus') text = '⏸ Zurück aus dem Unterprogramm, jetzt bei $' + h4(pc);
+  else if (grund === 'pruef' && w) {
+    const werte = (w.namen || []).map(([n, a, l]) => n + ' = ' + (l === 2 ? (emu.spähen(a) | emu.spähen((a + 1) & 65535) << 8) : emu.spähen(a))).concat(/\b[AXY]\b/i.test(w.text) ? ['A = ' + emu.a, 'X = ' + emu.x, 'Y = ' + emu.y] : []);
+    text = '⏸ ' + TS('Prüfpunkt verletzt', 'Check failed') + ' (' + (w.datei || '').split('/').pop() + ' ' + TS('Zeile', 'line') + ' ' + w.zeile + '): „' + w.text + '“' + (werte.length ? ' – ' + werte.join(', ') : '');
+    E.letztePruefung = { ...w, meldung: text };
+  }
   else if (grund === 'wache' && w) {
     const name = E.symbole.get(w.adr);
     text = '⏸ Speicher-Haltepunkt: $' + h4(w.adr) + (name ? ' (' + name + ')' : '') + (w.art === 'w' ? ' beschrieben mit $' + h2(w.wert) : ' gelesen ($' + h2(w.wert) + ')') + ' vom Befehl bei $' + h4(w.pc);
@@ -9015,7 +9058,7 @@ emu.beiHalt = (pc, grund, w) => {
   }
   E.haltGrund = text;
   bildMalen(); dbgZeichnen(); haltZeigen();
-  if (window.ErisStudio) { ErisStudio.status(text); if (grund === 'wache' || grund === 'bedingung') ErisStudio.konsole(text, 'info'); }
+  if (window.ErisStudio) { ErisStudio.status(text, grund === 'pruef' ? 'err' : undefined); if (grund === 'wache' || grund === 'bedingung') ErisStudio.konsole(text, 'info'); if (grund === 'pruef') { ErisStudio.konsole(text, 'err'); if (w && w.datei && ErisStudio.gehZuQuelle) ErisStudio.gehZuQuelle({ f: w.datei, n: w.zeile }); } }
 };
 
 // ------------------------------------------------------------------ Hauptschleife
@@ -9849,6 +9892,25 @@ function bedingungSetzen(a, text, feld) {
     if (feld) feld.classList.remove('falsch');
   } catch (err) { if (feld) { feld.classList.add('falsch'); feld.title = 'Bedingung nicht verständlich: ' + err.message; } }
 }
+// (Punkt 15) Prüfpunkte: „; prüfe leben < 10“ – Name = Byte im Speicher, name.w = 16-Bit-Wert, [adresse] = Byte, A/X/Y = Register, und/oder/nicht
+function pruefAusdruck(text) {
+  const adr = n => { if (/^\$[0-9a-f]+$/i.test(n)) return parseInt(n.slice(1), 16); for (const [ad, nm] of E.symbole) if (nm.toLowerCase() === n.toLowerCase()) return ad; return null; };
+  const namen = [];
+  let js = ' ' + text.trim() + ' ';
+  js = js.replace(/\b(und|and)\b/gi, ' && ').replace(/\b(oder|or)\b/gi, ' || ').replace(/\b(nicht|not)\b/gi, ' ! ').replace(/<>/g, '!=');
+  js = js.replace(/\[\s*([^\]]+?)\s*\]/g, (m, x) => 'e.spähen((' + ausdruckJS(x) + ')&65535)');
+  js = js.replace(/([A-Za-z_?][\w@?]*)\.w\b/gi, (m, n) => { const a = adr(n); if (a === null) throw new Error(TS('unbekannt: ', 'unknown: ') + n); namen.push([n + '.w', a, 2]); return '(e.spähen(' + a + ')|e.spähen(' + ((a + 1) & 65535) + ')<<8)'; });
+  js = js.replace(/(^|[^\w$.])([A-Za-z_?][\w@?]*)\b(?!\s*\()/g, (m, v, n) => { if (/^(A|X|Y|S)$/i.test(n)) return v + 'e.' + n.toLowerCase(); if (/^(e|spähen)$/.test(n)) return m; const a = adr(n); if (a === null) throw new Error(TS('unbekannt: ', 'unknown: ') + n); namen.push([n, a, 1]); return v + 'e.spähen(' + a + ')'; });
+  js = js.replace(/\$([0-9a-f]+)/gi, (m, h) => String(parseInt(h, 16))).replace(/%([01]+)/g, (m, b) => String(parseInt(b, 2))).replace(/([^=!<>])=([^=])/g, '$1==$2');
+  if (/[;{}`'"\\]|=>|\bnew\b|\bfunction\b|\bwindow\b|\bdocument\b/.test(js)) throw new Error('nicht erlaubt');
+  const f = new Function('e', 'return (' + js + ');'); f(emu);
+  return { f, namen };
+}
+function pruefpunkteSetzen(liste) {
+  const m = new Map(), fehler = [];
+  for (const p of liste) { try { const { f, namen } = pruefAusdruck(p.text); m.set(p.pc, { ...p, f, namen }); } catch (err) { fehler.push({ ...p, grund: err.message }); } }
+  emu.pruefpunkte = m; E.pruefpunkte = m; return fehler;
+}
 function ausdruckJS(t) {
   return t.replace(/\$([0-9a-f]+)/gi, (m, h) => String(parseInt(h, 16)))
     .replace(/%([01]+)/g, (m, b) => String(parseInt(b, 2)))
@@ -9966,6 +10028,7 @@ function einstellungen() {
     l.append(knopf, info); zeigen(); d.appendChild(l);
   }
   zeile('Ruckelfrei: Bildtakt an den Bildschirm koppeln (ein Atari-Bild pro Bildschirmaufbau – PAL-Spiele laufen auf einem 60-Hz-Bildschirm dann 20 % schneller)', E.koppeln, v => { E.koppeln = v; merk.set('koppeln', v); rest = 0; if (!v && tonKtx) emu.tonRate = tonKtx.sampleRate; });
+  zeile(TS('Beim Programmieren: Zeile mit Return bestätigt oder geänderte Zeile mit dem Cursor verlassen, während der Emulator läuft → sofort neu bauen und starten', 'While coding: confirming a line with Return or leaving a changed line with the cursor while the emulator runs → rebuild and restart at once'), E.enterBauen, v => { E.enterBauen = v; merk.set('enterbauen', v); });
   zeile('Flimmern glätten: zwei Bilder mischen (für Spiele, die Figuren abwechselnd zeigen, z. B. Galaxian)', E.bilderMischen, v => { E.bilderMischen = v; merk.set('bildmischen', v); vorBild = null; });
   zeile('NTSC-Atari (60 Hz, 262 Zeilen, PAL-Register $D014 = 15) – sonst PAL (50 Hz, 312 Zeilen). Wird für das gerade geladene Programm gemerkt.', emu.ntsc, v => { emu.ntsc = v; merk.set('ntsc', v); if (E.name) merk.set('norm.' + E.name, v); neuStart(); });
   {
@@ -10119,6 +10182,7 @@ function romDatei(b, name) {
 })();
 
 window.ErisEmu = {
+  pruefpunkteSetzen,
   get canvas() { return canvas; },
   ladeHinweis, modulEinstecken, emu, E, anzeigen, starten, bildMalen, einschalten, tippen, aufnahmeStart, aufnahmeStopp, registerSpielen, registerStopp, sapStarten, zeilenSchritt, debugTaste, beobDazu, beobWert, raus, spulenUmschalten, profilStart, profilStop, profilAuswerten, gross: an => grossUmschalten(an), zustandSpeichern, zustandLaden, groesse, pause, weiter, schritt, ueber, haltepunktUmschalten, dbgZeichnen,
   setzeSymbole(sym) { E.symbole = new Map(); const kurz = {}; for (const k in sym) { const v = sym[k]; if (v === undefined || k.startsWith('__') || k.includes('.__')) continue; const n = k.split('.').pop(); const alt = E.symbole.get(v & 0xFFFF); if (!alt || alt.length > n.length || alt.includes('.')) E.symbole.set(v & 0xFFFF, n); } },
@@ -39042,6 +39106,35 @@ async function liveVersuch() {
   if (!EM.E.laeuft) EM.dbgZeichnen();
 }
 editor.on('change', () => { clearTimeout(liveZeit); liveZeit = setTimeout(liveVersuch, 600); });
+// Return im Quelltext, während der Emulator läuft: sofort neu bauen und starten (abschaltbar in den Emulator-Einstellungen)
+let enterZeit = null, geaendertZeile = null;
+const enterBereit = () => { const EM = window.ErisEmu; return !!(EM && EM.E.laeuft && !EM.E.fremd && EM.E.letzteXex && EM.E.enterBauen !== false && P.aktiv && /\.(asm|a65|s|inc|icl|mac)$/i.test(P.aktiv)); };
+function enterNeuBauen(wie) {
+  const EM = window.ErisEmu; geaendertZeile = null;
+  clearTimeout(enterZeit);
+  enterZeit = setTimeout(async () => {
+    clearTimeout(liveZeit);
+    const r = await bauen(true);
+    if (r === null || !(P.ergebnis && P.ergebnis.ok)) status((wie === 'zeile' ? T('↕ Neu bauen nach Zeilenwechsel', '↕ Rebuild after leaving the line') : T('↵ Neu bauen nach Return', '↵ Rebuild after Return')) + T(': der Code hat noch Fehler – der Emulator läuft mit dem alten Stand weiter', ': the code still has errors – the emulator keeps running the old version'), 'err');
+    const zurueck = () => { if (document.activeElement && document.activeElement.tagName === 'CANVAS') editor.focus(); else if (!document.activeElement || document.activeElement === document.body) editor.focus(); };
+    EM.E.fokusBis = 0; editor.focus(); setTimeout(zurueck, 50); setTimeout(zurueck, 400); setTimeout(zurueck, 1200);   // der Emulator holt sich beim Start den Fokus – zurück in den Editor
+  }, 350);
+}
+editor.on('change', (cm, ch) => {
+  if (!ch) return;
+  if (ch.origin === 'setValue') { geaendertZeile = null; return; }
+  const getippt = ch.origin === '+input' || ch.origin === '+enter' || ch.origin === '+delete' || ch.origin === 'paste' || ch.origin === '*compose';
+  if (!getippt || !enterBereit()) return;
+  if ((ch.origin === '+input' || ch.origin === '+enter') && ch.text && ch.text.length >= 2) { enterNeuBauen('enter'); return; }   // Return getippt
+  geaendertZeile = editor.getCursor().line;               // Zeile geändert: neu bauen, sobald der Cursor sie verlässt
+});
+// „Return ohne Return“: Zeile geändert und mit dem Cursor verlassen (Pfeiltasten, Mausklick) → neu bauen
+editor.on('cursorActivity', () => {
+  if (geaendertZeile === null) return;
+  if (editor.getCursor().line === geaendertZeile) return;
+  if (!enterBereit()) { geaendertZeile = null; return; }
+  enterNeuBauen('zeile');
+});
 
 // ---------------------------------------------------------------- Versionen (Sicherung bei jedem Bauen)
 // Bei jedem Bauen wird der Stand aller Textdateien des Projekts gesichert – im Projektordner
@@ -39200,7 +39293,7 @@ function emulatorZeigen(an) {
   const soll = an === undefined ? !(offen || gross) : an;
   // Handy/schmales Fenster: kein Platz neben dem Editor – der Emulator füllt dann das ganze Fenster
   const schmal = window.innerWidth < 800;
-  document.documentElement.style.setProperty('--rechts', soll && !schmal ? speicher.get('rechtsBreite', 520) + 'px' : '0px');
+  document.documentElement.style.setProperty('--rechts', soll && !schmal ? aufteilungPx('rechtsBreite') + 'px' : '0px');
   if (soll && window.ErisEmu) { ErisEmu.anzeigen($('#rechts')); if (schmal) ErisEmu.gross(true); }
   if (!soll && gross && window.ErisEmu) ErisEmu.gross(false);
   if (schmal) { const a = $('#app'); if (a) a.scrollLeft = 0; }
@@ -39262,7 +39355,23 @@ function haltepunkteNeu() {
   // Haltepunkte, die im Symbol-Browser auf ein Label gesetzt wurden
   if (P.ergebnis && P.ergebnis.symbole) for (const k of symbolHalte) { const v = P.ergebnis.symbole[k]; if (v !== undefined) E.haltepunkte.add(v & 0xFFFF); }
   ErisEmu.emu.haltepunkte = E.haltepunkte;
+  pruefpunkteNeu();
   ErisEmu.dbgZeichnen();
+}
+// (Punkt 15) Prüfpunkte aus dem Quelltext: „; prüfe leben < 10“ (auch „; check …“, „; assert …“)
+const PRUEF_RE = /;\s*(?:prüfe|pruefe|check|assert)\s*:?\s+(.+?)\s*$/i;
+function pruefpunkteNeu() {
+  if (!window.ErisEmu || !ErisEmu.pruefpunkteSetzen || !P.ergebnis) return;
+  const liste = [];
+  for (const d of P.dateien.values()) {
+    if (!/\.(asm|a65|s|inc|icl|mac)$/i.test(d.name || '')) continue;
+    const zl = (textVon(d) || '').split(/\r?\n/);
+    zl.forEach((z, i) => { const m = z.match(PRUEF_RE); if (!m) return; const pc = haltAdresse(d.pfad, i + 1); if (pc === null) { liste.push({ pc: -1, text: m[1], datei: d.pfad, zeile: i + 1 }); return; } liste.push({ pc, text: m[1], datei: d.pfad, zeile: i + 1 }); });
+  }
+  const ohne = liste.filter(p => p.pc < 0), fehler = ErisEmu.pruefpunkteSetzen(liste.filter(p => p.pc >= 0));
+  for (const p of ohne) konsole('⚠ ' + T('Prüfpunkt ohne Befehl in ', 'Check point without an instruction in ') + p.datei.split('/').pop() + ':' + p.zeile + ' – ' + T('schreib „; prüfe …“ hinter einen Befehl', 'put “; check …” after an instruction'), 'err');
+  for (const p of fehler) konsole('⚠ ' + T('Prüfpunkt nicht verständlich in ', 'Check point not understood in ') + p.datei.split('/').pop() + ':' + p.zeile + ' („' + p.text + '“): ' + p.grund, 'err');
+  const n = liste.length - ohne.length - fehler.length; if (n) konsole('✔ ' + n + T(' Prüfpunkt' + (n > 1 ? 'e' : '') + ' aktiv', ' check point' + (n > 1 ? 's' : '') + ' active'), 'info');
 }
 function haltmarkenZeichnen() {
   editor.clearGutter('haltgutter');
@@ -39922,14 +40031,29 @@ function griff(id, varName, richtung, min, max, merk) {
       document.documentElement.style.setProperty(varName, v + 'px');
       editor.refresh();
     };
-    const hoch = () => { g.classList.remove('aktiv'); document.removeEventListener('mousemove', bew); document.removeEventListener('mouseup', hoch); speicher.set(merk, parseInt(getComputedStyle(document.documentElement).getPropertyValue(varName))); if (window.ErisEmu && ErisEmu.groesse) ErisEmu.groesse(); };
+    const hoch = () => { g.classList.remove('aktiv'); document.removeEventListener('mousemove', bew); document.removeEventListener('mouseup', hoch); speicher.set(merk, parseInt(getComputedStyle(document.documentElement).getPropertyValue(varName))); if (/^(links|rechts|gl)Breite$/.test(merk)) speicher.set(merk + 'Anteil', parseInt(getComputedStyle(document.documentElement).getPropertyValue(varName)) / Math.max(800, window.innerWidth || 1280)); if (window.ErisEmu && ErisEmu.groesse) ErisEmu.groesse(); };
     document.addEventListener('mousemove', bew); document.addEventListener('mouseup', hoch);
   });
 }
 griff('#griffLinks', '--links', 'x', 140, 600, 'linksBreite');
 griff('#griffRechts', '--rechts', 'x', 300, 1400, 'rechtsBreite');
 griff('#untengriff', '--unten', 'y', 60, 700, 'untenHoehe');
-document.documentElement.style.setProperty('--links', speicher.get('linksBreite', 240) + 'px');
+// Aufteilung als Anteil der Fensterbreite: Projekt, Gliederung und Emulator behalten ihr Verhältnis,
+// egal wie groß das Fenster beim Start ist oder später gezogen wird.
+// Start (wie Peters Bildschirm vom 29.12.): Projekt 13,5 %, Gliederung 9,3 %, Emulator 23,1 %, Editor der Rest.
+var AUFTEILUNG = { linksBreite: [0.135, 140, '--links'], glBreite: [0.093, 120, '--glbreite'], rechtsBreite: [0.231, 300, '--rechts'] };
+function aufteilungPx(k) { const [std, min] = AUFTEILUNG[k]; return Math.max(min, Math.round(speicher.get(k + 'Anteil', std) * Math.max(800, window.innerWidth || 1280))); }
+function aufteilungSetzen() {
+  const de = document.documentElement;
+  de.style.setProperty('--links', aufteilungPx('linksBreite') + 'px');
+  de.style.setProperty('--glbreite', aufteilungPx('glBreite') + 'px');
+  const w0 = getComputedStyle(de).getPropertyValue('--rechts').trim(); if (w0 && w0 !== '0px') de.style.setProperty('--rechts', aufteilungPx('rechtsBreite') + 'px');
+  try { editor.refresh(); } catch (e) { }
+}
+if (!speicher.get('aufteilungV3', false)) { for (const k in AUFTEILUNG) speicher.set(k + 'Anteil', AUFTEILUNG[k][0]); speicher.set('aufteilungV3', true); }
+if ($('#griffGl')) griff('#griffGl', '--glbreite', 'x', 120, 700, 'glBreite');     // Trennung Editor ↔ Gliederung (Eclipse-Ansicht)
+aufteilungSetzen();
+{ let rz = null; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { aufteilungSetzen(); if (window.ErisEmu && ErisEmu.groesse) ErisEmu.groesse(); }, 120); }); }
 document.documentElement.style.setProperty('--unten', speicher.get('untenHoehe', 190) + 'px');
 
 // ---------------------------------------------------------------- Knöpfe & Tasten
@@ -40056,7 +40180,7 @@ if (window.ErisApp && window.ErisApp.beiDatei) {
 }
 
 // ---------------------------------------------------------------- Menü am Logo: Über, Impressum, Datenschutz
-const VERSION = '0.9.4 Beta';
+const VERSION = '0.9.5 Beta';
 // Impressum – Angaben des Anbieters
 const IMPRESSUM = {
   name: 'Dr. Peter Prodehl',
@@ -52467,6 +52591,37 @@ async function ersetzeInZeile(f, alt, neu, wortweise = true) {
   ed.replaceRange(neu, { line: l, ch: i }, { line: l, ch: i + len });
   return true;
 }
+// mehrere Zeilen auf einmal einfügen (von unten nach oben, damit die Zeilennummern stimmen), danach einmal neu bauen
+async function zeilenEinfuegenMehrere(datei, liste) {
+  const d = S().finde(datei, S().P.haupt); if (!d) return;
+  S().gehZu(d.pfad, liste[0].n); await new Promise(r => setTimeout(r, 60));
+  for (const e of [...liste].sort((a, b) => b.n - a.n)) S().editor.replaceRange(e.text + '\n', { line: e.n - 1, ch: 0 });
+  await nachKorrektur();
+}
+// Zeilen vor einem Befehl einfügen – steht in der Zeile ein Label („dli  lda #1“), kommt das Eingefügte hinter das Label
+async function zeilenVorBefehl(datei, liste) {
+  const d = S().finde(datei, S().P.haupt); if (!d) return;
+  S().gehZu(d.pfad, liste[0].n); await new Promise(r => setTimeout(r, 60)); const ed = S().editor;
+  for (const e of [...liste].sort((a, b) => b.n - a.n)) {
+    const alt = ed.getLine(e.n - 1) || '', m = alt.match(/^([^\s;]+)(\s+)(.*)$/);
+    if (m && !/^\s/.test(alt)) ed.replaceRange(m[1] + e.text.replace(/^\t/, '\t') + '\n\t' + m[3], { line: e.n - 1, ch: 0 }, { line: e.n - 1, ch: alt.length });
+    else ed.replaceRange(e.text + '\n', { line: e.n - 1, ch: 0 });
+  }
+  await nachKorrektur();
+}
+// eine ganze Zeile umschreiben: fn(alterText) -> neuer Text
+async function zeileUmschreiben(datei, n, fn) {
+  const d = S().finde(datei, S().P.haupt); if (!d) return;
+  S().gehZu(d.pfad, n); await new Promise(r => setTimeout(r, 60));
+  const ed = S().editor, alt = ed.getLine(n - 1); if (alt === undefined) return; const neu = fn(alt); if (neu === alt) return;
+  ed.replaceRange(neu, { line: n - 1, ch: 0 }, { line: n - 1, ch: alt.length }); await nachKorrektur();
+}
+// Zeile, in der ein Label definiert ist (für Einfügungen davor, z. B. .align)
+function labelZeile(name) {
+  const re = new RegExp('^' + name.replace(/[.?@$]/g, '\\$&') + '(\\s|:|$)', 'i');
+  for (const d of S().P.dateien.values()) { if (!/\.(asm|a65|s|inc|icl|mac|txt)$/i.test(d.name || '')) continue; const zl = (S().textVon(d) || '').split('\n'); for (let i = 0; i < zl.length; i++) if (re.test(zl[i])) return { f: d.pfad || d.name, n: i + 1, text: zl[i] }; }
+  return null;
+}
 async function zeileEinfuegen(q, text) {
   const d = S().finde(q.f, S().P.haupt); if (!d) return;
   S().gehZu(d.pfad, q.n); await new Promise(r => setTimeout(r, 60));
@@ -52569,7 +52724,7 @@ function codeAnalyse(r) {
   const D = window.ErisHelferDaten; if (!D || !r || !r.xex) return [];
   const P = S().P, funde = [], gemeldet = new Set();
   // „; ok“ im Kommentar der gemeldeten Zeile: Meldung ist geprüft und gewollt → nicht mehr zeigen
-  const melde = (art, adr, text, tipp, schluessel, fix) => { { const o = zeileVonJetzt(adr); if (o && /;\s*ok\b/i.test(o.text)) return; } const k = schluessel && /^(tiefe|carry|dezrts)/.test(schluessel) ? schluessel : (schluessel || text) + '@' + adr; if (gemeldet.has(k)) return; if (/^(ungueltig|mitte|daten|jsrdaten|niezurueck|intewig)/.test(schluessel || '') && ueberlagert(adr)) return; gemeldet.add(k); const schicht = cur; if (fix) { const t0 = fix.tun; fix = { text: fix.text, tun: () => { const alt = cur; cur = schicht; try { return t0(); } finally { cur = alt; } } }; } funde.push({ art, adr, text, tipp: tipp || '', fix, ort: zeileVonJetzt(adr) }); };
+  const melde = (art, adr, text, tipp, schluessel, fix) => { { const o = zeileVonJetzt(adr); if (o && /;\s*ok\b/i.test(o.text)) return; } const k = schluessel && /^(tiefe|carry|dezrts)/.test(schluessel) ? schluessel : (schluessel || text) + '@' + adr; if (gemeldet.has(k)) return; if (/^(ungueltig|mitte|daten|jsrdaten|niezurueck|intewig)/.test(schluessel || '') && ueberlagert(adr)) return; gemeldet.add(k); const schicht = cur; if (fix) { const t0 = fix.tun; fix = { text: fix.text, tun: () => { const alt = cur; cur = schicht; try { return t0(); } finally { cur = alt; } } }; } funde.push({ art, adr, text, tipp: tipp || '', fix, ort: zeileVonJetzt(adr), regel: ((schluessel || '').match(/^(dl[14]k|[a-zäöü]+)/) || [])[1] || 'sonst' }); };
   let zeileVonJetzt = () => null, ueberlagert = () => false;
   // Speicher in Schichten: jeder Block der .xex für sich (Bänke des 130XE und Programmteile, die
   // später überschrieben werden – z. B. ein Intro, das per INI läuft – kommen sich so nicht in die Quere)
@@ -52627,6 +52782,7 @@ function codeAnalyse(r) {
   const name = adr => { let best = null; for (const k in r.symbole) { if (k.includes('.') || k.startsWith('?') || k.startsWith('__')) continue; if ((r.symbole[k] & 0xFFFF) === adr) { best = k; break; } } return best ? (original.get(best) || best) : null; };
   // Einstiege: run, ini, Interrupt-Routinen und Adressen, die als #<label / #>label / mwa #label geladen werden
   const einstiege = new Map();            // adr -> 'haupt' | 'unter' | 'int' | 'ref'
+  const intArt = new Map();               // adr -> 'dli' | 'vbi' | 'nmi' | 'irq'
   if (runAdr !== null) einstiege.set(runAdr, 'haupt');
   for (const a of iniAdr) einstiege.set(a, 'unter');
   for (const d of P.dateien.values()) {
@@ -52637,9 +52793,62 @@ function codeAnalyse(r) {
       const m = z.match(/#\s*[<>]?\s*\(?([A-Za-z_][\w]*)/) || z.match(/\bld[axy]\s+[<>]\s*([A-Za-z_][\w]*)/i) || z.match(/\.wo\s+([A-Za-z_][\w]*)/i); if (!m) return;
       const v = S().symbolWert(m[1]); if (v === undefined) return; const a = v & 0xFFFF; cur = null; if (!quelleNah(a) || istDaten(a)) return;
       const umgebung = zl.slice(i, i + 4).join(' ').toLowerCase();
-      const int = /vdslst|\$0?20[01]\b|\b51[23]\b|setvbv|\$e45c|vvblk|\$0?22[2-5]\b/.test(umgebung);
+      const int = /vdslst|\$0?20[01]\b|\b51[23]\b|setvbv|\$e45c|vvblk|\$0?22[2-5]\b|\$fff[abef]\b|6553[0145]\b|nmivec|irqvec/.test(umgebung);
       if (!einstiege.has(a) || int) einstiege.set(a, int ? 'int' : 'ref');
+      // Art des Interrupts: Beim OS-VBI (SETVBV/VVBLKI/VVBLKD) sichert das Betriebssystem A/X/Y selbst –
+      // ein DLI über VDSLST oder ein eigener NMI-/IRQ-Handler ($FFFA/$FFFE) muss es selbst tun
+      if (int) {
+        const nah = zl.slice(i, i + 2).join(' ').toLowerCase();       // Vektor muss direkt dahinter beschrieben werden
+        const k = /\$fff[ab]\b|6553[01]\b|nmivec/.test(nah) ? 'nmi' : /\$fff[ef]\b|6553[45]\b|irqvec/.test(nah) ? 'irq'
+          : /vdslst|\$0?20[01]\b|\b51[23]\b/.test(umgebung) ? 'dli' : /setvbv|\$e45c|vvblk|\$0?22[2-5]\b/.test(umgebung) ? 'vbi' : null;
+        if (k) intArt.set(a, k); else if (!/vdslst|\$0?20[01]\b|\b51[23]\b|setvbv|\$e45c|vvblk|\$0?22[2-5]\b/.test(umgebung)) einstiege.set(a, 'ref');
+      }
     });
+  }
+  // (Punkt 11) Sprungtabellen und RTS-Trick: Ziele finden und als Unterprogramme mitprüfen
+  const tabFunde = [];                 // später gemeldet (melde braucht die Schichten)
+  {
+    const wert = ausdruck => { const m = ausdruck.trim().match(/^\(?\s*([A-Za-z_@?][\w.]*)\s*(?:([+-])\s*(\$[0-9a-f]+|\d+))?\s*\)?$/i); if (!m) return null; const v = S().symbolWert(m[1]); if (v === undefined) return null; const o = m[3] ? (m[3][0] === '$' ? parseInt(m[3].slice(1), 16) : +m[3]) : 0; return { name: m[1], v: ((v & 0xFFFF) + (m[2] === '-' ? -o : o)) & 0xFFFF, minus1: m[2] === '-' && o === 1 }; };
+    for (const d of P.dateien.values()) {
+      if (!/\.(asm|a65|s|inc|icl|mac)$/i.test(d.name || '')) continue;
+      const zl = (S().textVon(d) || '').split('\n').map(z => z.replace(/;.*$/, ''));
+      // Tabellen mit Adressen: „name .wo a,b,c“ (oder Label in der Zeile davor), auch dta a(…)
+      const tabs = new Map();
+      zl.forEach((z, i) => {
+        const m = z.match(/^\s*([A-Za-z_@?][\w]*)?\s*(?:\.wo(?:rd)?\b|dta\s+a\()\s*(.+?)\)?\s*$/i); if (!m) return;
+        let lab = m[1]; if (!lab && i > 0) { const v2 = zl[i - 1].match(/^([A-Za-z_@?][\w]*)\s*$/); if (v2) lab = v2[1]; }
+        if (!lab) return; const eintraege = m[2].split(',').map(wert).filter(Boolean); if (!eintraege.length) return;
+        tabs.set(lab.toLowerCase(), { lab, eintraege, zeile: i });
+      });
+      // Wie wird die Tabelle benutzt?  lda tab,x … pha → RTS-Trick;  … sta vdslst → DLI-Kette;  … sta vek + jmp (vek) → indirekter Sprung
+      zl.forEach((z, i) => {
+        const m = z.match(/\bld[axy]\s+([A-Za-z_@?][\w]*)\s*(\+\s*1)?\s*(,\s*[xy])?\s*$/i); if (!m) return; const t = tabs.get(m[1].toLowerCase()); if (!t || t.art) return;
+        const nach = zl.slice(i, i + 5).join(' ').toLowerCase();
+        if (/\bpha\b/.test(nach) && zl.slice(i, i + 8).some(z2 => /^\s*(\w+\s+)?rts\b/i.test(z2))) t.art = 'rts';
+        else if (/vdslst|\$0?20[01]\b|\b51[23]\b/.test(nach)) t.art = 'dli';
+        else { const v = nach.match(/\bst[axy]\s+([A-Za-z_@?][\w]*)/); if (v && zl.some(z2 => new RegExp('jmp\\s*\\(\\s*' + v[1].replace(/[.?@]/g, '\\$&') + '\\s*\\)', 'i').test(z2))) t.art = 'jmp'; }
+      });
+      for (const t of tabs.values()) {
+        if (!t.art) continue;
+        const ohneMinus = t.art === 'rts' && t.eintraege.some(e => !e.minus1);
+        if (!ohneMinus) for (const e of t.eintraege) {
+          const ziel = t.art === 'rts' ? (e.v + 1) & 0xFFFF : e.v; cur = null;
+          if (!quelleNah(ziel) || istDaten(ziel)) continue;
+          if (t.art === 'dli') { einstiege.set(ziel, 'int'); intArt.set(ziel, 'dli'); }
+          else if (!einstiege.has(ziel) || einstiege.get(ziel) === 'ref') einstiege.set(ziel, 'unter');
+        }
+        if (ohneMinus) tabFunde.push({ adr: S().symbolWert(t.lab) & 0xFFFF, lab: t.lab, zeile: t.zeile + 1, datei: d.pfad || d.name });
+      }
+      // RTS-Trick mit Sofortwerten:  lda #>(ziel-1) / pha / lda #<(ziel-1) / pha / rts
+      zl.forEach((z, i) => {
+        const m = z.match(/\blda\s+#\s*>\s*(\(?[A-Za-z_@?][\w.]*\s*(?:[+-]\s*(?:\$[0-9a-f]+|\d+))?\)?)/i); if (!m) return;
+        const rest = zl.slice(i + 1, i + 5).join(' '); if (!/\bpha\b/i.test(zl[i + 1] || '') || !/#\s*</.test(rest)) return;
+        if (!zl.slice(i, i + 8).some(z2 => /^\s*(\w+\s+)?rts\b/i.test(z2))) return;
+        const e = wert(m[1]); if (!e) return; const ziel = (e.v + 1) & 0xFFFF; cur = null;
+        if (e.minus1 && quelleNah(ziel) && !istDaten(ziel) && (!einstiege.has(ziel) || einstiege.get(ziel) === 'ref')) einstiege.set(ziel, 'unter');
+        if (!e.minus1) { const j = zl.slice(i + 1, i + 5).findIndex(z2 => /#\s*</.test(z2)); tabFunde.push({ adr: e.v, lab: e.name, zeile: i + 1, zeile2: j >= 0 ? i + 2 + j : 0, datei: d.pfad || d.name, sofort: true }); }
+      });
+    }
   }
   // Befehle verfolgen
   const befehle = new Map();          // K -> Befehl (für die Schleifenprüfungen)
@@ -52653,9 +52862,10 @@ function codeAnalyse(r) {
   const routineFertig = new Set();
   while (warteschlange.length && schritte < 300000) {
     const R = warteschlange.shift(); if (!R.L) continue; const rk = (R.L ? R.L.i : -1) + ':' + R.a; if (routineFertig.has(rk)) continue; routineFertig.add(rk); cur = R.L;
-    const stapel = [{ a: R.a, t: 0, c: '?', d: R.art === 'int' ? '?' : 0, z: '?', n: '?', v: '?', cv: null }]; let kehrtZurueck = false;
+    const sichern = R.art === 'int' && intArt.has(R.a) && intArt.get(R.a) !== 'vbi';   // DLI/NMI/IRQ: A/X/Y selbst sichern
+    const stapel = [{ a: R.a, t: 0, c: '?', d: R.art === 'int' ? '?' : 0, z: '?', n: '?', v: '?', cv: null, sm: 0, ax: 0 }]; let kehrtZurueck = false;
     while (stapel.length && schritte++ < 300000) {
-      let { a, t, c, d, z, n, v, cv } = stapel.pop();
+      let { a, t, c, d, z, n, v, cv, sm, ax } = stapel.pop();
       while (true) {
         if (mehrdeutig(a, cur)) { kehrtZurueck = true; break; }
         { const L2 = lageVon(a, cur); if (L2 && L2 !== cur && cur && L2.bank !== cur.bank && a >= 0x4000 && a < 0x8000) { kehrtZurueck = true; break; } }
@@ -52692,6 +52902,28 @@ function codeAnalyse(r) {
         if (o.art === 'izy' || o.art === 'izx') zeigerBenutzt.has(arg) || zeigerBenutzt.set(arg, a);
         if (/^(STA|STX|STY|INC|DEC)$/.test(mn) && (o.art === 'zp' || o.art === 'abs')) geschrieben.add(arg);
         if (/^(STA|STX|STY)$/.test(mn) && (o.art === 'zpx' || o.art === 'zpy' || o.art === 'abx' || o.art === 'aby')) indiziert.push(arg);
+        // (Punkt 1) DLI/NMI/IRQ: verändert die Routine A, X oder Y, bevor sie es gesichert hat?  sm: Bit 1 = A, 2 = X, 4 = Y gesichert; ax: A enthält gerade X (1) oder Y (2)
+        if (sichern) {
+          const akku = o.art === 'acc' || o.art === 'imp', mem2 = o.art === 'zp' || o.art === 'abs';
+          if (mn === 'PHA' || (mn === 'STA' && mem2)) sm |= ax === 1 ? 2 : ax === 2 ? 4 : 1;
+          if (mn === 'STX' && mem2) sm |= 2; if (mn === 'STY' && mem2) sm |= 4;
+          const aend = { 1: /^(LDA|TXA|TYA|PLA|ADC|SBC|AND|ORA|EOR)$/.test(mn) || (/^(ASL|LSR|ROL|ROR)$/.test(mn) && akku), 2: /^(LDX|TAX|INX|DEX|TSX)$/.test(mn), 4: /^(LDY|TAY|INY|DEY)$/.test(mn) };
+          for (const bit of [1, 2, 4]) if (aend[bit] && !(sm & bit)) {
+            const rn = bit === 1 ? 'A' : bit === 2 ? 'X' : 'Y', ia = R.a, art = intArt.get(ia);
+            const wer = art === 'dli' ? 'DLI' : art === 'nmi' ? T('NMI-Routine', 'NMI routine') : T('IRQ-Routine', 'IRQ routine');
+            melde('warn', a, T(wer + ' „' + (name(ia) || h4(ia)) + '“ verändert ' + rn + ' (Zeile ' + zeileVon(a).q.n + '), ohne es vorher zu sichern.', wer + ' “' + (name(ia) || h4(ia)) + '” changes ' + rn + ' (line ' + zeileVon(a).q.n + ') without saving it first.'),
+              T('Der Interrupt kann mitten im Hauptprogramm kommen – danach rechnet das Hauptprogramm mit einem falschen ' + rn + '-Wert, aber nur ab und zu. Sichere ' + rn + ' am Anfang (' + (rn === 'A' ? 'pha' : rn === 'X' ? 'txa / pha  oder  stx merkx' : 'tya / pha  oder  sty merky') + ') und hole es vor dem RTI zurück (' + (rn === 'A' ? 'pla' : rn === 'X' ? 'pla / tax  oder  ldx merkx' : 'pla / tay  oder  ldy merky') + ').' + (art === 'dli' ? ' Anders als beim VBI sichert das Betriebssystem beim DLI nichts.' : ''),
+                'The interrupt can arrive in the middle of the main program – afterwards the main program works with a wrong ' + rn + ' value, but only now and then. Save ' + rn + ' at the start (' + (rn === 'A' ? 'pha' : rn === 'X' ? 'txa / pha  or  stx savex' : 'tya / pha  or  sty savey') + ') and restore it before the RTI (' + (rn === 'A' ? 'pla' : rn === 'X' ? 'pla / tax  or  ldx savex' : 'pla / tay  or  ldy savey') + ').' + (art === 'dli' ? ' Unlike the VBI, the operating system saves nothing for a DLI.' : '')), 'intreg' + rn + ia,
+              { text: T('A, X und Y sichern einbauen', 'Insert saving of A, X and Y'), tun: async () => {
+                const st = zeileVon(ia), rtis = [...befehle.values()].filter(x => x.R === ia && x.mn === 'RTI').map(x => zeileVon(x.a)).filter(o => o && o.q.f === st.q.f);
+                const ein = [{ n: st.q.n, text: '\tpha\t\t\t; von Eris Studio: A, X, Y sichern\n\ttxa\n\tpha\n\ttya\n\tpha' }];
+                for (const o of rtis) ein.push({ n: o.q.n, text: '\tpla\t\t\t; von Eris Studio: Y, X, A zurückholen\n\ttay\n\tpla\n\ttax\n\tpla' });
+                await zeilenVorBefehl(st.q.f, ein);
+              } });
+            sm |= bit;                                     // nur einmal pro Register melden
+          }
+          if (mn === 'TXA') ax = 1; else if (mn === 'TYA') ax = 2; else if (aend[1]) ax = 0;
+        }
         // Z-, N- und V-Flag mitverfolgen: so erkennt die Analyse Sprünge, die immer (oder nie) ausgeführt werden,
         // z. B. „lda #$C8 / sta … / bne ziel“ als Ersatz für JMP (Byte-/Takt-Trick)
         if ((mn === 'LDA' || mn === 'LDX' || mn === 'LDY') && o.art === 'imm') { z = arg === 0 ? 1 : 0; n = arg & 0x80 ? 1 : 0; }
@@ -52748,7 +52980,7 @@ function codeAnalyse(r) {
             if (fl[0] === fl[1]) { a = ziel; c = cz; continue; }     // springt immer
             a = weiter; c = cw; continue;                            // springt nie
           }
-          stapel.push({ a: ziel, t, c: cz, cv, d, z: (mn === 'BEQ' ? 1 : mn === 'BNE' ? 0 : z), n: (mn === 'BMI' ? 1 : mn === 'BPL' ? 0 : n), v: (mn === 'BVS' ? 1 : mn === 'BVC' ? 0 : v) });
+          stapel.push({ a: ziel, t, c: cz, cv, sm, ax, d, z: (mn === 'BEQ' ? 1 : mn === 'BNE' ? 0 : z), n: (mn === 'BMI' ? 1 : mn === 'BPL' ? 0 : n), v: (mn === 'BVS' ? 1 : mn === 'BVC' ? 0 : v) });
           if (mn === 'BEQ') z = 0; else if (mn === 'BNE') z = 1; else if (mn === 'BMI') n = 0; else if (mn === 'BPL') n = 1; else if (mn === 'BVS') v = 0; else if (mn === 'BVC') v = 1;
           a = weiter; c = cw; continue;
         }
@@ -52759,6 +52991,261 @@ function codeAnalyse(r) {
   }
   // Dezimalmodus im Interrupt nur ein Thema, wenn das Programm überhaupt SED benutzt
   if (nutztSED) dezKandidaten.forEach(f => f());
+  // (Punkt 2) 16-Bit-Werte, die Interrupt und Hauptprogramm gemeinsam benutzen („zerrissene“ Werte)
+  try {
+    const alleB = [...befehle.values()], kanten = new Map();
+    for (const b of alleB) if (b.mn === 'JSR') { if (!kanten.has(b.R)) kanten.set(b.R, new Set()); kanten.get(b.R).add(b.arg); }
+    const erreichbar = starts => { const m = new Set(starts), q = [...starts]; while (q.length) { const x = q.pop(); for (const y of kanten.get(x) || []) if (!m.has(y)) { m.add(y); q.push(y); } } return m; };
+    const intR = erreichbar([...einstiege].filter(([, k]) => k === 'int').map(([a2]) => a2));
+    const hauptR = erreichbar([...einstiege].filter(([, k]) => k === 'haupt' || k === 'unter').map(([a2]) => a2));
+    const nurInt = r2 => intR.has(r2) && !hauptR.has(r2), nurHaupt = r2 => hauptR.has(r2) && !intR.has(r2);
+    const SCHREIB = /^(STA|STX|STY|INC|DEC|ASL|LSR|ROL|ROR)$/, LESE = /^(LDA|LDX|LDY|ADC|SBC|CMP|CPX|CPY|AND|ORA|EOR|BIT)$/;
+    const zugriff = (pruef, art2) => { const m = new Map(); for (const b of alleB) { if (!pruef(b.R) || !(b.art === 'zp' || b.art === 'abs') || b.arg >= 0xD000 || b.arg < 0x80 && false) continue; if (!(art2 === 'w' ? SCHREIB : LESE).test(b.mn)) continue; if (!m.has(b.arg)) m.set(b.arg, []); m.get(b.arg).push(b); } return m; };
+    const intW = zugriff(nurInt, 'w'), intL = zugriff(nurInt, 'l'), hauptW = zugriff(nurHaupt, 'w'), hauptL = zugriff(nurHaupt, 'l');
+    // Wartet die Routine vorher auf das nächste Bild (RTCLOK, VCOUNT), ist der Zugriff meist sicher
+    const synchron = r2 => alleB.some(b => b.R === r2 && ((b.arg === 0x14 || b.arg === 0xD40B) && LESE.test(b.mn)));
+    const mitSei = r2 => alleB.some(b => b.R === r2 && b.mn === 'SEI');
+    // hauptM: Zugriffe des Hauptprogramms (müssen zwei Schritte dicht beieinander sein), intM: Zugriffe des Interrupts
+    const paar = (hauptM, intM, wer) => {
+      for (const [adr, hl] of hauptM) {
+        if (!hauptM.has(adr + 1) || !intM.has(adr) || !intM.has(adr + 1)) continue;
+        if (name(adr + 1) && name(adr + 1) !== name(adr)) continue;     // adr+1 ist eine eigene Variable, kein 16-Bit-Wert
+        for (const h1 of hl) {
+          const hb2 = hauptM.get(adr + 1).find(x => x.R === h1.R && Math.abs(x.a - h1.a) <= 24);
+          if (!hb2 || mitSei(h1.R) || synchron(h1.R)) continue;
+          cur = h1.L; const n1 = name(adr) || h4(adr), i1 = intM.get(adr)[0];
+          const zh = zeileVon(h1.a).q.n, zi = zeileVon(i1.a).q.n;
+          melde('warn', h1.a, wer === 'int'
+            ? T('16-Bit-Wert „' + n1 + '“ wird im Interrupt verändert (Zeile ' + zi + ') und im Hauptprogramm in zwei Schritten gelesen (Zeile ' + zh + ').', '16-bit value “' + n1 + '” is changed in an interrupt (line ' + zi + ') and read by the main program in two steps (line ' + zh + ').')
+            : T('16-Bit-Wert „' + n1 + '“ wird im Hauptprogramm in zwei Schritten geschrieben (Zeile ' + zh + ') und im Interrupt gelesen (Zeile ' + zi + ').', '16-bit value “' + n1 + '” is written by the main program in two steps (line ' + zh + ') and read in an interrupt (line ' + zi + ').'),
+            T('Kommt der Interrupt genau zwischen Low- und High-Byte, passen die beiden Hälften nicht zusammen – der Wert ist dann einmal kurz völlig falsch (z. B. ein Sprung im Punktestand oder ein Zeiger ins Leere). Abhilfe: SEI davor und CLI danach (bei einem DLI/VBI über NMI: kurz NMIEN aus) – oder den Wert direkt nach dem Warten auf das nächste Bild lesen/schreiben. Haben alter und neuer Wert dasselbe High-Byte, ist es harmlos.',
+              'If the interrupt arrives exactly between the low and high byte, the two halves do not match – the value is completely wrong for a moment (e.g. a jump in the score or a pointer into nowhere). Fix: SEI before and CLI after (for a DLI/VBI via NMI: switch NMIEN off briefly) – or read/write the value right after waiting for the next frame. If old and new value share the same high byte, it is harmless.'), 'zerrissen' + adr);
+          break;
+        }
+      }
+    };
+    paar(hauptL, intW, 'int');
+    paar(hauptW, intL, 'haupt');
+
+    // (Punkt 3) Falsche Reihenfolge / falsche Register
+    const SCHR = /^(STA|STX|STY)$/, schreibtNach = (b, ...adr) => SCHR.test(b.mn) && (b.art === 'abs' || b.art === 'zp') && adr.includes(b.arg);
+    const eigenerNmi = [...intArt.values()].some(k => k === 'nmi');
+    const ladeWert = b => {                       // welcher Sofortwert steht vor dem STA/STX/STY im Register?
+      const reg = b.mn[2], vor = alleB.filter(x => x.R === b.R && x.a < b.a && x.a >= b.a - 12).sort((x, y) => y.a - x.a);
+      for (const x of vor) { if (x.mn === 'LD' + reg) return x.art === 'imm' ? x.arg & 255 : null; if (/^(T.|PL.|IN.|DE.|ADC|SBC|AND|ORA|EOR|JSR|RTS|JMP)$/.test(x.mn) && (x.mn.endsWith(reg) || /^(JSR|RTS|JMP)$/.test(x.mn) || reg === 'A' && /^(ADC|SBC|AND|ORA|EOR|PLA|TXA|TYA)$/.test(x.mn))) return null; }
+      return null; };
+    const vdslstW = alleB.filter(b => schreibtNach(b, 0x200, 0x201));
+    for (const b of alleB) {
+      if (!schreibtNach(b, 0xD40E) || intR.has(b.R) && !hauptR.has(b.R)) continue;
+      const w = ladeWert(b); if (w === null || !(w & 0x80) || eigenerNmi) continue;
+      cur = b.L; const zl = zeileVon(b.a).q.n;
+      const spaeter = vdslstW.find(x => x.R === b.R && x.a > b.a), frueher = vdslstW.some(x => x.R !== b.R || x.a < b.a);
+      if (!vdslstW.length) melde('warn', b.a, T('DLIs werden eingeschaltet (Zeile ' + zl + '), aber VDSLST ($200/$201) wird nirgends gesetzt.', 'DLIs are switched on (line ' + zl + '), but VDSLST ($200/$201) is never set.'),
+        T('Ohne eigenen Vektor springt jeder DLI an die Adresse, die zufällig in $200/$201 steht – meist ein Absturz. Setze VDSLST, bevor du NMIEN einschaltest:  mwa #dli vdslst', 'Without a vector of your own every DLI jumps to whatever address happens to be in $200/$201 – usually a crash. Set VDSLST before you switch on NMIEN:  mwa #dli vdslst'), 'nmireihe' + b.a);
+      else if (spaeter && !frueher) melde('warn', b.a, T('NMIEN schaltet DLIs ein (Zeile ' + zl + '), bevor VDSLST gesetzt ist (Zeile ' + zeileVon(spaeter.a).q.n + ').', 'NMIEN switches on DLIs (line ' + zl + ') before VDSLST is set (line ' + zeileVon(spaeter.a).q.n + ').'),
+        T('Kommt der erste DLI zwischen den beiden Zeilen, springt er an einen alten oder halb geschriebenen Vektor. Erst  mwa #dli vdslst, dann  mva #$C0 nmien.', 'If the first DLI arrives between the two lines, it jumps to an old or half-written vector. First  mwa #dli vdslst, then  mva #$C0 nmien.'), 'nmireihe' + b.a);
+      if (!(w & 0x40)) melde('warn', b.a, T('NMIEN = $' + w.toString(16).toUpperCase().padStart(2, '0') + ' (Zeile ' + zl + ') schaltet den VBI aus.', 'NMIEN = $' + w.toString(16).toUpperCase().padStart(2, '0') + ' (line ' + zl + ') switches the VBI off.'),
+        T('Bit 6 ($40) fehlt: Ohne VBI kopiert das Betriebssystem keine Schattenregister mehr (Farben, DMACTL, Displayliste), RTCLOK und Joystick-Schatten stehen still, und SETVBV-Routinen laufen nicht. Fast immer gemeint:  $C0  (DLI + VBI).', 'Bit 6 ($40) is missing: without the VBI the operating system no longer copies shadow registers (colours, DMACTL, display list), RTCLOK and the joystick shadows stand still, and SETVBV routines do not run. Almost always meant:  $C0  (DLI + VBI).'), 'nmivbi' + b.a,
+        { text: T('$' + (w | 0x40).toString(16).toUpperCase() + ' eintragen', 'Use $' + (w | 0x40).toString(16).toUpperCase()), tun: async () => { const lz2 = alleB.filter(y => y.R === b.R && y.a < b.a && y.a >= b.a - 12 && y.mn === 'LD' + b.mn[2]).sort((p2, q2) => q2.a - p2.a)[0]; if (!lz2) return; const o = zeileVon(lz2.a); await zeileUmschreiben(o.q.f, o.q.n, t2 => t2.replace(/#\s*(\$[0-9a-f]+|%[01]+|\d+)/i, '#$' + (w | 0x40).toString(16).toUpperCase())); } });
+    }
+    // Hardware-Register im Hauptprogramm, die der VBI jedes Bild aus dem Schatten überschreibt
+    const SCHATTEN = { 0xD012: [0x2C0, 'PCOLR0'], 0xD013: [0x2C1, 'PCOLR1'], 0xD014: [0x2C2, 'PCOLR2'], 0xD015: [0x2C3, 'PCOLR3'], 0xD016: [0x2C4, 'COLOR0'], 0xD017: [0x2C5, 'COLOR1'], 0xD018: [0x2C6, 'COLOR2'], 0xD019: [0x2C7, 'COLOR3'], 0xD01A: [0x2C8, 'COLOR4'], 0xD01B: [0x26F, 'GPRIOR'],
+      0xD400: [0x22F, 'SDMCTL'], 0xD401: [0x2F3, 'CHACT'], 0xD402: [0x230, 'SDLSTL'], 0xD403: [0x231, 'SDLSTH'], 0xD409: [0x2F4, 'CHBAS'] };
+    const ohneOsVbi = eigenerNmi || alleB.some(b => schreibtNach(b, 0x222, 0x223, 0xFFFA, 0xFFFB) || schreibtNach(b, 0xD40E) && ladeWert(b) !== null && !(ladeWert(b) & 0x40))
+      || alleB.some(b => b.mn === 'JSR' && b.arg === 0xE45C && alleB.some(x => x.R === b.R && x.a < b.a && x.a >= b.a - 6 && x.mn === 'LDA' && x.art === 'imm' && (x.arg & 255) === 6));
+    if (!ohneOsVbi) {
+      const gemeldetHw = new Set();
+      for (const b of alleB) {
+        const sch = SCHATTEN[b.arg]; if (!sch || !SCHR.test(b.mn) || b.art !== 'abs' || !(hauptR.has(b.R) && !intR.has(b.R)) || gemeldetHw.has(b.arg)) continue;
+        if (alleB.some(x => x.R === b.R && schreibtNach(x, sch[0]))) continue;      // Schatten wird in derselben Routine auch gesetzt (z. B. sta sdmctl / sta dmactl)
+        if (alleB.some(x => x.R === b.R && x.arg === 0xD40A && SCHR.test(x.mn))) continue;   // mit WSYNC getaktet: Rastereffekt im Hauptprogramm
+        gemeldetHw.add(b.arg); cur = b.L; const zl = zeileVon(b.a).q.n, hw = ((zeileVon(b.a).text.match(/\bst[axy]\s+([^\s;]+)/i) || [])[1] || name(b.arg) || h4(b.arg)).toUpperCase();
+        melde('warn', b.a, T('Das Hauptprogramm schreibt ' + hw + ' (Zeile ' + zl + ') – der VBI überschreibt das im nächsten Bild mit ' + sch[1] + '.', 'The main program writes ' + hw + ' (line ' + zl + ') – the VBI overwrites it in the next frame with ' + sch[1] + '.'),
+          T('Das Betriebssystem kopiert in jedem VBI die Schattenregister in die Hardware. Ein Wert direkt im Hardware-Register hält deshalb höchstens ein Bild (flackert oder ist gar nicht zu sehen). Schreibe stattdessen in den Schatten ' + sch[1] + ' ($' + sch[0].toString(16).toUpperCase() + '). Direkt in die Hardware gehört er nur im DLI oder in einer mit WSYNC getakteten Rasterschleife.',
+            'The operating system copies the shadow registers into the hardware in every VBI. A value written straight to the hardware register therefore lasts one frame at most (flickers or is not visible at all). Write to the shadow ' + sch[1] + ' ($' + sch[0].toString(16).toUpperCase() + ') instead. Straight into the hardware belongs only in a DLI or in a raster loop timed with WSYNC.'), 'hwschatten' + b.arg,
+          { text: T('In ' + sch[1] + ' schreiben', 'Write to ' + sch[1]), tun: async () => { const o = zeileVon(b.a), m = (o.text.match(/\bst[axy]\s+([^\s;]+)/i) || [])[1]; if (m) await ersetzeInZeile({ datei: o.q.f, zeile: o.q.n }, m, sch[1].toLowerCase(), false); } });
+      }
+    }
+
+    // (Punkt 4a) Hilfsvariablen, die Interrupt und Hauptprogramm beide als Zwischenspeicher benutzen
+    const NUR_SCHREIB = /^(STA|STX|STY)$/, LESEN2 = /^(LDA|LDX|LDY|ADC|SBC|CMP|CPX|CPY|AND|ORA|EOR|BIT|INC|DEC|ASL|LSR|ROL|ROR)$/;
+    const ziele = b => b.art === 'izy' || b.art === 'izx' ? [b.arg & 255, (b.arg + 1) & 255] : b.art === 'zp' || b.art === 'zpx' || b.art === 'zpy' || b.art === 'abs' || b.art === 'abx' || b.art === 'aby' ? [b.arg] : [];
+    const zwischen = pruef => {                      // Adresse -> erster Befehl, der sie als Zwischenspeicher nutzt (erst schreiben, dann lesen)
+      const m = new Map(), proR = new Map();
+      for (const b of alleB) if (pruef(b.R)) { if (!proR.has(b.R)) proR.set(b.R, []); proR.get(b.R).push(b); }
+      for (const [, liste] of proR) {
+        liste.sort((x, y) => x.a - y.a); const geschrieben = new Map(), gelesen = new Set();
+        for (const b of liste) {
+          if (b.arg >= 0xD000 && b.arg < 0xD800) continue;
+          // Zwischenspeicher = die Routine schreibt zuerst und liest danach; liest sie den alten Wert vorher, ist es ein gemeinsamer Spielzustand
+          if (NUR_SCHREIB.test(b.mn) && (b.art === 'zp' || b.art === 'abs')) { if (!geschrieben.has(b.arg) && !gelesen.has(b.arg)) geschrieben.set(b.arg, b); continue; }
+          if (LESEN2.test(b.mn) || b.art === 'izy' || b.art === 'izx') for (const z of ziele(b)) { if (geschrieben.has(z) && !m.has(z)) m.set(z, geschrieben.get(z)); else if (!geschrieben.has(z)) gelesen.add(z); }
+        }
+      }
+      return m;
+    };
+    const intZw = zwischen(nurInt), hauptZw = zwischen(nurHaupt);
+    const gerettet = (adr) => alleB.some(b => nurInt(b.R) && b.mn === 'LDA' && b.arg === adr && (b.art === 'zp' || b.art === 'abs') && alleB.some(x => x.R === b.R && x.mn === 'PHA' && x.a > b.a && x.a <= b.a + 4));
+    for (const [adr, ib] of intZw) {
+      const hb = hauptZw.get(adr); if (!hb || gerettet(adr)) continue;
+      cur = hb.L; const n1 = name(adr) || h4(adr), zi = zeileVon(ib.a).q.n, zh = zeileVon(hb.a).q.n, zp = adr < 256;
+      melde('warn', hb.a, T((zp ? 'Zero-Page-Variable' : 'Hilfsvariable') + ' „' + n1 + '“ wird vom Interrupt (Zeile ' + zi + ') und vom Hauptprogramm (Zeile ' + zh + ') als Zwischenspeicher benutzt.', (zp ? 'Zero-page variable' : 'Helper variable') + ' “' + n1 + '” is used as scratch space by an interrupt (line ' + zi + ') and by the main program (line ' + zh + ').'),
+        T('Kommt der Interrupt, während das Hauptprogramm dort gerade einen Wert (oder Zeiger) abgelegt hat, überschreibt er ihn – das Hauptprogramm rechnet danach mit dem Wert des Interrupts weiter. Das passiert nur ab und zu und ist deshalb schwer zu finden. Gib dem Interrupt eine eigene Variable, oder rette sie im Interrupt:  lda ' + n1.toLowerCase() + ' / pha  …  pla / sta ' + n1.toLowerCase() + '.',
+          'If the interrupt arrives while the main program has just stored a value (or pointer) there, it overwrites it – the main program then carries on with the interrupt\'s value. This only happens now and then and is therefore hard to find. Give the interrupt its own variable, or save it in the interrupt:  lda ' + n1.toLowerCase() + ' / pha  …  pla / sta ' + n1.toLowerCase() + '.'), 'zpteilen' + adr);
+    }
+
+    // (Punkt 4b) Zero Page des Betriebssystems ($00-$7F), solange das OS läuft
+    const osAus = eigenerNmi || alleB.some(b => schreibtNach(b, 0xD301) && ladeWert(b) !== null && !(ladeWert(b) & 1));
+    if (!osAus) {
+      const ruftIO = alleB.some(b => (b.mn === 'JSR' || b.mn === 'JMP') && (b.arg === 0xE456 || b.arg === 0xE459 || b.arg === 0xE453));
+      const FREI = new Set([0x00, 0x01, 0x10, 0x11, 0x12, 0x13, 0x14, 0x41, 0x42, 0x4D, 0x52, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59, 0x5A, 0x5B, 0x6A]);
+      const ZWECK = a2 => a2 >= 2 && a2 <= 0x0F ? T('Start-/Reset-Vektoren', 'start/reset vectors') : a2 >= 0x15 && a2 <= 0x4C ? T('Ein-/Ausgabe (CIO/SIO, Diskette)', 'input/output (CIO/SIO, disk)') : a2 >= 0x4E && a2 <= 0x51 ? T('Farbschoner (Attract-Modus)', 'attract mode') : T('Bildschirm-Editor', 'screen editor');
+      const gem = new Set();
+      for (const b of alleB) {
+        if (!/^(STA|STX|STY|INC|DEC|ASL|LSR|ROL|ROR)$/.test(b.mn) || b.art !== 'zp' || b.arg > 0x7F || FREI.has(b.arg) || gem.has(b.arg)) continue;
+        const kritisch = b.arg >= 2 && b.arg <= 0x0F || ruftIO && b.arg >= 0x15 && b.arg <= 0x4C || b.arg >= 0x4E && b.arg <= 0x51;
+        gem.add(b.arg); cur = b.L; const hwT = window.ErisAsm && ErisAsm.ATARI_HW, hwN = hwT ? Object.keys(hwT).find(k => hwT[k] === b.arg) : null; const n1 = name(b.arg) || (hwN ? hwN + ' ($' + b.arg.toString(16).toUpperCase().padStart(2, '0') + ')' : h4(b.arg)), zl = zeileVon(b.a).q.n;
+        melde(kritisch ? 'warn' : 'hinweis', b.a, T('Schreibzugriff auf die Zero Page des Betriebssystems: ' + n1 + ' (Zeile ' + zl + ', benutzt für ' + ZWECK(b.arg) + ').', 'Write to the operating system\'s zero page: ' + n1 + ' (line ' + zl + ', used for ' + ZWECK(b.arg) + ').'),
+          T('$00–$7F gehören dem Betriebssystem, solange es eingeschaltet ist. ' + (kritisch ? 'Diese Adresse benutzt es wirklich – das kann ' + (b.arg <= 0x0F ? 'RESET oder DOS kaputtmachen.' : b.arg <= 0x4C ? 'Diskette, Drucker oder Bildschirmausgabe stören.' : 'die Farben plötzlich dunkel schalten.') : 'Meist geht es gut, weil das Programm die OS-Funktion dahinter nicht benutzt.') + ' Sicher frei sind $80–$FF (ohne BASIC). Ist das Absicht, schreib „; ok“ hinter die Zeile.',
+            '$00–$7F belong to the operating system while it is switched on. ' + (kritisch ? 'It really uses this address – this can ' + (b.arg <= 0x0F ? 'break RESET or DOS.' : b.arg <= 0x4C ? 'disturb disk, printer or screen output.' : 'suddenly darken the colours.') : 'It usually works because the program does not use the OS function behind it.') + ' Safely free are $80–$FF (without BASIC). If intended, put “; ok” after the line.'), 'oszp' + b.arg);
+      }
+    }
+
+    // (Punkt 5) Ausrichtung und Grenzen
+    const ladeZeile = b => { const reg = b.mn[2]; const x = alleB.filter(y => y.R === b.R && y.a < b.a && y.a >= b.a - 12 && y.mn === 'LD' + reg).sort((p2, q) => q.a - p2.a)[0]; return x ? { b: x, text: (zeileVon(x.a) || {}).text || '' } : null; };
+    const symbolAus = (text, art) => {               // „lda #>font+2“ -> Wert von font+2
+      const m = text.match(art === '>' ? /#\s*>\s*\(?([A-Za-z_@?][\w.@?]*)\s*([+-]\s*(?:\$[0-9a-f]+|\d+))?/i : /#\s*<\s*\(?([A-Za-z_@?][\w.@?]*)\s*([+-]\s*(?:\$[0-9a-f]+|\d+))?/i);
+      const m2 = !m && art === '<' ? text.match(/\bmwa\s+#\s*\(?([A-Za-z_@?][\w.@?]*)\s*([+-]\s*(?:\$[0-9a-f]+|\d+))?/i) : null;
+      if (!m && !m2) return null; if (!m) return symbolAusM(m2); const k = m[1].toLowerCase(); if (!(k in r.symbole)) return null;
+      let v = r.symbole[k] & 0xFFFF; if (m[2]) { const t = m[2].replace(/\s/g, ''); v += (t[0] === '-' ? -1 : 1) * (t[1] === '$' ? parseInt(t.slice(2), 16) : parseInt(t.slice(1), 10)); }
+      return { name: original.get(k) || m[1], wert: v & 0xFFFF };
+    };
+    function symbolAusM(m) { const k = m[1].toLowerCase(); if (!(k in r.symbole)) return null; let v = r.symbole[k] & 0xFFFF; if (m[2]) { const t = m[2].replace(/\s/g, ''); v += (t[0] === '-' ? -1 : 1) * (t[1] === '$' ? parseInt(t.slice(2), 16) : parseInt(t.slice(1), 10)); } return { name: original.get(k) || m[1], wert: v & 0xFFFF }; }
+    const alignFix = (nm, g) => { const lzz = labelZeile(nm); return lzz ? { text: T('.align $' + g.toString(16) + ' davor einfügen', 'Insert .align $' + g.toString(16) + ' before it'), tun: async () => { const l3 = labelZeile(nm); if (l3) await zeilenEinfuegenMehrere(l3.f, [{ n: l3.n, text: '\t.align $' + g.toString(16) + '\t\t; von Eris Studio: ANTIC braucht diese Grenze' }]); } } : undefined; };
+    const befehlsAdr = new Set(alleB.map(b => b.a));
+    const ueberCode = (von, bis) => { for (let a2 = von; a2 < bis; a2++) if (befehlsAdr.has(a2)) return a2; return -1; };
+    const sdm = (() => { const b = alleB.find(x => schreibtNach(x, 0x22F, 0xD400)); return b ? ladeWert(b) : null; })();
+    const gemA = new Set();
+    for (const b of alleB) {
+      if (!SCHR.test(b.mn) || b.art !== 'abs' && b.art !== 'zp') continue;
+      const istZs = b.arg === 0x2F4 || b.arg === 0xD409, istPm = b.arg === 0xD407;
+      if (!istZs && !istPm) continue;
+      const lz = ladeZeile(b); if (!lz) continue; const sy = symbolAus(lz.text, '>'); if (!sy || gemA.has(sy.name + b.arg)) continue;
+      gemA.add(sy.name + b.arg); cur = b.L; const zl = zeileVon(lz.b.a).q.n;
+      if (istZs) {
+        if (sy.wert & 0x1FF) melde('fehler', lz.b.a, T('Zeichensatz „' + sy.name + '“ liegt bei ' + h4(sy.wert) + ' – nicht an einer 1-KB-Grenze (Zeile ' + zl + ').', 'Character set “' + sy.name + '” is at ' + h4(sy.wert) + ' – not on a 1 KB boundary (line ' + zl + ').'),
+          T('CHBASE nimmt nur das High-Byte, und ANTIC ignoriert davon die unteren Bits: Der Zeichensatz muss bei $xx00 mit xx durch 4 teilbar liegen (Text-Modi 2–5), bei Modus 6/7 reicht durch 2. So zeigt ANTIC ab ' + h4(sy.wert & 0xFC00) + ' an – also Müll. Setze davor  .align $400.', 'CHBASE takes only the high byte, and ANTIC ignores its lower bits: the character set must start at $xx00 with xx divisible by 4 (text modes 2–5), for mode 6/7 divisible by 2 is enough. So ANTIC displays from ' + h4(sy.wert & 0xFC00) + ' – i.e. garbage. Put  .align $400  before it.'), 'zsalign' + sy.name, alignFix(sy.name, 0x400));
+        else if (sy.wert & 0x3FF) melde('warn', lz.b.a, T('Zeichensatz „' + sy.name + '“ bei ' + h4(sy.wert) + ' liegt nur an einer 512-Byte-Grenze (Zeile ' + zl + ').', 'Character set “' + sy.name + '” at ' + h4(sy.wert) + ' is only on a 512-byte boundary (line ' + zl + ').'),
+          T('Das reicht nur für die großen Schriftmodi 6/7 (64 Zeichen). Für die Text-Modi 2–5 braucht er eine 1-KB-Grenze:  .align $400.', 'That is only enough for the large text modes 6/7 (64 characters). Text modes 2–5 need a 1 KB boundary:  .align $400.'), 'zsalign' + sy.name, alignFix(sy.name, 0x400));
+        else { const c = ueberCode(sy.wert, sy.wert + 1024); if (c >= 0) melde('warn', c, T('Im Zeichensatz-Bereich ' + h4(sy.wert) + '–' + h4(sy.wert + 1023) + ' steht Programmcode (Zeile ' + zeileVon(c).q.n + ').', 'There is program code inside the character set area ' + h4(sy.wert) + '–' + h4(sy.wert + 1023) + ' (line ' + zeileVon(c).q.n + ').'), T('Ein Zeichensatz ist immer 1024 Bytes lang (128 Zeichen × 8). Was dahinter liegt, wird als Zeichen angezeigt – und wer den Zeichensatz verändert, überschreibt den Code.', 'A character set is always 1024 bytes long (128 characters × 8). Whatever lies there is shown as characters – and changing the character set overwrites the code.'), 'zscode' + sy.name); }
+      } else {
+        const einzeilig = sdm !== null && (sdm & 0x10), groesse = einzeilig ? 2048 : 1024, start = einzeilig ? 0x300 : 0x180;
+        if (sy.wert & (groesse - 1)) melde('fehler', lz.b.a, T('PMBASE „' + sy.name + '“ bei ' + h4(sy.wert) + ' liegt nicht an einer ' + (groesse / 1024) + '-KB-Grenze (Zeile ' + zl + ').', 'PMBASE “' + sy.name + '” at ' + h4(sy.wert) + ' is not on a ' + (groesse / 1024) + ' KB boundary (line ' + zl + ').'),
+          T('ANTIC holt die Player ab ' + h4(sy.wert & -groesse) + ' (' + (einzeilig ? 'einzeilige Auflösung: 2 KB' : 'zweizeilige Auflösung: 1 KB') + '), nicht ab „' + sy.name + '“ – die Sprites sind dann unsichtbar oder Müll. Setze davor  .align $' + groesse.toString(16) + '.', 'ANTIC fetches the players from ' + h4(sy.wert & -groesse) + ' (' + (einzeilig ? 'single-line resolution: 2 KB' : 'double-line resolution: 1 KB') + '), not from “' + sy.name + '” – the sprites are then invisible or garbage. Put  .align $' + groesse.toString(16) + '  before it.'), 'pmalign' + sy.name, alignFix(sy.name, groesse));
+        else { const c = ueberCode(sy.wert + start, sy.wert + groesse); if (c >= 0) melde('warn', c, T('Im Player/Missile-Bereich ' + h4(sy.wert + start) + '–' + h4(sy.wert + groesse - 1) + ' steht Programmcode (Zeile ' + zeileVon(c).q.n + ').', 'There is program code inside the player/missile area ' + h4(sy.wert + start) + '–' + h4(sy.wert + groesse - 1) + ' (line ' + zeileVon(c).q.n + ').'), T('Was dort steht, zeigt ANTIC als Sprite-Streifen an – und sobald das Programm die Sprites zeichnet oder löscht, überschreibt es den Code.', 'ANTIC shows whatever is there as sprite stripes – and as soon as the program draws or clears the sprites, it overwrites the code.'), 'pmcode' + sy.name); }
+      }
+    }
+    // Displayliste: 1-KB-Grenze der DL selbst, 4-KB-Grenze des Bildspeichers
+    const dls = new Set();
+    for (const b of alleB) if (SCHR.test(b.mn) && (b.art === 'abs' || b.art === 'zp') && (b.arg === 0x230 || b.arg === 0xD402)) { const lz = ladeZeile(b); const sy = lz && symbolAus(lz.text, '<'); if (sy) dls.add(sy.wert + '|' + sy.name); }
+    const breite = sdm === null ? 40 : [0, 32, 40, 48][sdm & 3] || 40;
+    const proZeile = { 2: 1, 3: 1, 4: 1, 5: 1, 6: .5, 7: .5, 8: .25, 9: .25, 10: .5, 11: .5, 12: .5, 13: 1, 14: 1, 15: 1 };
+    for (const e of dls) {
+      const [vs, dn] = e.split('|'); const dl = +vs; let LL = lageVon(dl, null); if (!LL) continue; cur = LL; let a2 = dl, basis = dl, lms = null, lmsDl = 0, n = 0, gemeldetDl = false;
+      while (n++ < 400) {
+        const c = memAt(a2); if (c < 0) break;
+        const mode = c & 15, laenge = mode === 1 || (c & 0x40 && mode >= 2) ? 3 : 1;
+        if (!gemeldetDl && ((a2 ^ (a2 + laenge - 1)) & 0xFC00 || (a2 ^ basis) & 0xFC00 && mode !== 1)) {
+          gemeldetDl = true; cur = LL; melde('fehler', a2, T('Displayliste „' + dn + '“ überschreitet eine 1-KB-Grenze bei ' + h4(a2 & 0xFC00) + '.', 'Display list “' + dn + '” crosses a 1 KB boundary at ' + h4(a2 & 0xFC00) + '.'),
+            T('ANTICs Zähler für die Displayliste hat nur 10 Bit: An der Grenze springt er zurück an den Anfang des 1-KB-Blocks und liest Müll. Lege die DL so, dass sie ganz in einen 1-KB-Block passt (z. B. mit  .align $400  davor), oder setze an der Grenze ein  JMP  ($01) auf den Rest.', 'ANTIC\'s display list counter has only 10 bits: at the boundary it wraps back to the start of the 1 KB block and reads garbage. Place the DL so that it fits entirely into one 1 KB block (e.g. with  .align $400  before it), or put a  JMP  ($01) to the rest at the boundary.'), 'dl1k' + dl);
+        }
+        if (mode === 1) { if (c & 0x40) break; const z2 = memAt(a2 + 1) | memAt(a2 + 2) << 8; if (z2 === dl || z2 < 0 || z2 === basis) break; a2 = basis = z2; const L2 = lageVon(z2, cur); if (!L2) break; cur = LL = L2; continue; }
+        if (mode >= 2) {
+          if (c & 0x40) { lms = memAt(a2 + 1) | memAt(a2 + 2) << 8; lmsDl = a2; }
+          if (lms !== null) {
+            const w = Math.round((c & 0x10 ? 48 : breite) * (proZeile[mode] || 1));
+            if (((lms ^ (lms + w - 1)) & 0xF000) && !gemeldetDl) {
+              cur = LL; melde('warn', lmsDl, T('Bildspeicher überschreitet eine 4-KB-Grenze bei ' + h4((lms + w - 1) & 0xF000) + ' (Displayliste „' + dn + '“).', 'Screen memory crosses a 4 KB boundary at ' + h4((lms + w - 1) & 0xF000) + ' (display list “' + dn + '”).'),
+                T('ANTICs Bildspeicher-Zähler hat nur 12 Bit: Ab der Grenze liest er wieder vom Anfang des 4-KB-Blocks – die Zeile zeigt ab dort Müll. Setze vor der Zeile, die über die Grenze ginge, ein neues LMS ($40 + Modus) auf die Adresse ab der Grenze.', 'ANTIC\'s screen memory counter has only 12 bits: from the boundary on it reads from the start of the 4 KB block again – the line shows garbage from there. Put a new LMS ($40 + mode) pointing past the boundary before the line that would cross it.'), 'dl4k' + dl);
+              gemeldetDl = true;
+            }
+            lms = (lms + w) & 0xFFFF;
+          }
+        }
+        a2 = (a2 + laenge) & 0xFFFF;
+      }
+    }
+
+    // (Punkt 6) Bänke und PORTB
+    const pbW = alleB.filter(b => schreibtNach(b, 0xD301)).map(b => ({ b, w: ladeWert(b) }));
+    for (const { b, w } of pbW) {
+      cur = b.L; const zl = zeileVon(b.a).q.n, wt = w === null ? '' : ' ($' + w.toString(16).toUpperCase().padStart(2, '0') + ')';
+      if (w !== null && !(w & 0x80) && (w & 0x10) && [...befehlsAdr].some(a2 => a2 >= 0x5000 && a2 < 0x5800) || w !== null && !(w & 0x80) && (w & 0x10) && schichten.some(L => L.von < 0x5800 && L.bis > 0x5000))
+        melde('warn', b.a, T('PORTB = $' + w.toString(16).toUpperCase().padStart(2, '0') + ' (Zeile ' + zl + ') blendet das Selbsttest-ROM bei $5000–$57FF ein.', 'PORTB = $' + w.toString(16).toUpperCase().padStart(2, '0') + ' (line ' + zl + ') maps the self-test ROM at $5000–$57FF.'),
+          T('Bit 7 ist 0: Auf XL/XE liegt dann bei $5000–$57FF das Selbsttest-ROM statt deines Programms. Bit 7 gesetzt lassen (z. B. $FE statt $7E).', 'Bit 7 is 0: on XL/XE the self-test ROM then sits at $5000–$57FF instead of your program. Keep bit 7 set (e.g. $FE instead of $7E).'), 'selbsttest' + b.a);
+    }
+    const romAus = pbW.filter(x => x.w !== null && !(x.w & 1)), romAn = pbW.filter(x => x.w !== null && (x.w & 1));
+    if (romAus.length && !romAn.length && !eigenerNmi) {
+      const os = alleB.find(b => (b.mn === 'JSR' || b.mn === 'JMP') && b.arg >= 0xC000 && b.arg < 0xD000 || (b.mn === 'JSR' || b.mn === 'JMP') && b.arg >= 0xD800 && !befehlsAdr.has(b.arg));
+      const x0 = romAus[0].b; cur = x0.L;
+      if (os) melde('fehler', x0.a, T('Das OS-ROM wird abgeschaltet (Zeile ' + zeileVon(x0.a).q.n + '), aber das Programm ruft weiter das Betriebssystem auf (' + h4(os.arg) + ', Zeile ' + zeileVon(os.a).q.n + ').', 'The OS ROM is switched off (line ' + zeileVon(x0.a).q.n + '), but the program still calls the operating system (' + h4(os.arg) + ', line ' + zeileVon(os.a).q.n + ').'),
+        T('Unter dem abgeschalteten ROM liegt RAM – der Aufruf landet dort im Leeren und stürzt ab. Ohne ROM brauchst du außerdem einen eigenen NMI-Handler bei $FFFA (sonst springt schon der erste VBI ins Nichts).', 'With the ROM switched off there is RAM underneath – the call lands in nothing and crashes. Without ROM you also need your own NMI handler at $FFFA (otherwise the very first VBI jumps into nowhere).'), 'romos');
+      else if (!alleB.some(b => b.mn === 'SEI' && b.R === x0.R) || !alleB.some(b => schreibtNach(b, 0xD40E)))
+        melde('warn', x0.a, T('Das OS-ROM wird abgeschaltet (Zeile ' + zeileVon(x0.a).q.n + '), aber es gibt keinen eigenen NMI-Handler.', 'The OS ROM is switched off (line ' + zeileVon(x0.a).q.n + '), but there is no NMI handler of your own.'),
+          T('Ohne ROM zeigt der NMI-Vektor bei $FFFA ins RAM. Vorher SEI und NMIEN = 0, dann  mwa #nmi $fffa  setzen – erst danach NMIs wieder einschalten.', 'Without ROM the NMI vector at $FFFA points into RAM. First SEI and NMIEN = 0, then set  mwa #nmi $fffa  – only then switch NMIs on again.'), 'romnmi');
+    }
+    if (pbW.some(x => x.w !== null && !(x.w & 0x10) && x.b.R && nurHaupt(x.b.R))) {
+      const gem6 = new Set();
+      for (const b of alleB) {
+        if (!nurInt(b.R) || b.art !== 'abs' && b.art !== 'abx' && b.art !== 'aby' || b.arg < 0x4000 || b.arg >= 0x8000 || gem6.has(b.R)) continue;
+        if (alleB.some(x => x.R === b.R && schreibtNach(x, 0xD301))) continue;    // der Interrupt stellt die Bank selbst ein
+        gem6.add(b.R); cur = b.L; const zl = zeileVon(b.a).q.n;
+        melde('warn', b.a, T('Interrupt „' + (name(b.R) || h4(b.R)) + '“ greift auf ' + h4(b.arg) + ' im Bankfenster zu (Zeile ' + zl + '), während das Hauptprogramm Bänke umschaltet.', 'Interrupt “' + (name(b.R) || h4(b.R)) + '” accesses ' + h4(b.arg) + ' in the bank window (line ' + zl + ') while the main program switches banks.'),
+          T('Der Interrupt kann kommen, während gerade eine Zusatzbank eingeblendet ist – dann liest oder schreibt er in der falschen Bank. Lege seine Daten außerhalb von $4000–$7FFF ab, oder stelle im Interrupt PORTB selbst ein (alten Wert retten, Bank 0 setzen, am Ende zurück).', 'The interrupt can arrive while an extra bank is switched in – it then reads or writes in the wrong bank. Keep its data outside $4000–$7FFF, or set PORTB in the interrupt itself (save the old value, select bank 0, restore at the end).'), 'bankint' + b.R);
+      }
+    }
+
+    // (Punkt 7) Gelesen, aber nie beschrieben (Variable ohne Anfangswert)
+    {
+      const LESE7 = /^(LDA|LDX|LDY|ADC|SBC|CMP|CPX|CPY|AND|ORA|EOR|BIT)$/, RMW7 = /^(INC|DEC|ASL|LSR|ROL|ROR)$/, ST7 = /^(STA|STX|STY)$/;
+      const direkt = new Set(), rmw = new Set(), bereiche = []; let indirekt = false;
+      for (const b of alleB) {
+        if (ST7.test(b.mn)) { if (b.art === 'zp' || b.art === 'abs') direkt.add(b.arg); else if (b.art === 'izy' || b.art === 'izx') indirekt = true; else bereiche.push([b.arg, b.arg + 256]); }
+        else if (RMW7.test(b.mn)) { if (b.art === 'zp' || b.art === 'abs') rmw.add(b.arg); else if (b.art !== 'acc') bereiche.push([b.arg, b.arg + 256]); }
+      }
+      // Speicher, den das Programm per Schleife/Zeiger löscht (lda #0 / sta (zp),y über einen Bereich), ist abgedeckt
+      const abgedeckt = a2 => direkt.has(a2) || bereiche.some(([v, bis]) => a2 >= v && a2 < bis);
+      const frei = a2 => a2 >= 0x80 && a2 < 0x100 || a2 >= 0x600 && a2 < 0x700 || a2 >= 0x700 && a2 < 0xC000 || osAus && a2 >= 0xC000 && a2 < 0xD000 || osAus && a2 >= 0xD800;
+      const gem7 = new Set();
+      for (const b of alleB) {
+        if (!LESE7.test(b.mn) || b.art !== 'zp' && b.art !== 'abs') continue;
+        const a2 = b.arg; if (gem7.has(a2) || !frei(a2) || geladen(a2) || abgedeckt(a2)) continue;
+        if (a2 >= 0x100 && indirekt) continue;                  // Zeiger-Schreibzugriffe können überall hin – nicht raten
+        if (befehlsAdr.has(a2)) continue;
+        gem7.add(a2); cur = b.L; const n1 = name(a2) || h4(a2), zl = zeileVon(b.a).q.n, nurRmw = rmw.has(a2);
+        if (nurRmw && /zuf|rand|seed|rnd/i.test(n1)) continue;      // Zufallszähler: Startwert egal
+        melde(nurRmw ? 'hinweis' : 'warn', b.a, nurRmw
+          ? T('„' + n1 + '“ wird nur hoch- oder heruntergezählt (Zeile ' + zl + '), bekommt aber nie einen Anfangswert.', '“' + n1 + '” is only counted up or down (line ' + zl + '), but never gets a starting value.')
+          : T('„' + n1 + '“ wird gelesen (Zeile ' + zl + '), aber nirgends beschrieben.', '“' + n1 + '” is read (line ' + zl + '), but never written anywhere.'),
+          T('Die Adresse wird nicht mit dem Programm geladen – beim Start steht dort, was zufällig im Speicher war (nach dem Einschalten oft 0, nach einem anderen Programm irgendetwas). So läuft es im Emulator, aber auf der echten Maschine manchmal nicht. Gib der Variable einen Anfangswert (z. B.  .by 0  statt  .ds 1, oder  lda #0 / sta ' + n1.toLowerCase() + '  in der Init).',
+            'The address is not loaded with the program – at start-up it holds whatever happened to be in memory (often 0 after power-on, anything after another program). It works in the emulator but sometimes not on the real machine. Give the variable a starting value (e.g.  .by 0  instead of  .ds 1, or  lda #0 / sta ' + n1.toLowerCase() + '  in the init).'), 'nieschreib' + a2,
+          (() => { const lz3 = name(a2) && labelZeile(name(a2)); if (!lz3 || !/\.ds\s+1\b/i.test(lz3.text)) return undefined; return { text: T('.ds 1 → .by 0', '.ds 1 → .by 0'), tun: async () => { const l4 = labelZeile(name(a2)); if (l4) await zeileUmschreiben(l4.f, l4.n, t2 => t2.replace(/\.ds\s+1\b/i, '.by 0')); } }; })());
+      }
+    }
+  } catch (e) { console.warn('16-Bit-Prüfung', e); }
+  // (Punkt 11) RTS-Trick ohne „-1“
+  for (const f of tabFunde) {
+    cur = lageVon(f.adr, null) || cur; const ort = zeileVon(f.adr);
+    melde('warn', f.adr, f.sofort
+      ? T('RTS-Trick zu „' + f.lab + '“ ohne „-1“ (Zeile ' + f.zeile + ') – der Sprung landet ein Byte hinter dem Ziel.', 'RTS trick to “' + f.lab + '” without “-1” (line ' + f.zeile + ') – the jump lands one byte past the target.')
+      : T('Sprungtabelle „' + f.lab + '“ wird per RTS-Trick benutzt, aber nicht alle Einträge haben „-1“ (Zeile ' + f.zeile + ').', 'Jump table “' + f.lab + '” is used with the RTS trick, but not every entry has “-1” (line ' + f.zeile + ').'),
+      T('RTS holt die Adresse vom Stapel und springt an Adresse + 1. Deshalb muss man beim RTS-Trick „ziel-1“ ablegen – ohne „-1“ beginnt die Ausführung ein Byte hinter dem Ziel, mitten im ersten Befehl.', 'RTS pulls the address from the stack and jumps to address + 1. So the RTS trick has to push “target-1” – without “-1” execution starts one byte past the target, in the middle of the first instruction.'), 'rtsminus' + f.adr,
+      { text: T('„-1“ ergänzen', 'Add “-1”'), tun: async () => {
+        const plus = t2 => t2.replace(/(#\s*[<>]\s*)\(?\s*([A-Za-z_@?][\w.]*)\s*\)?(?!\s*-\s*1)/, (m0, a, n) => a + '(' + n + '-1)');
+        if (f.sofort) { if (f.zeile2) await zeileUmschreiben(f.datei, f.zeile2, plus); await zeileUmschreiben(f.datei, f.zeile, plus); }
+        else await zeileUmschreiben(f.datei, f.zeile, t2 => { const k = t2.indexOf(';'), code = k >= 0 ? t2.slice(0, k) : t2, rest = k >= 0 ? t2.slice(k) : ''; return code.replace(/(\.wo(?:rd)?\s+|dta\s+a\(|,)(\s*)([A-Za-z_@?][\w.]*)(\s*)(?=,|\)|\s*$)/gi, (m0, a, sp, n, sp2) => a + sp + n + '-1' + sp2) + rest; });
+      } });
+  }
   // ADC/SBC direkt nach einem Unterprogramm: endet das Unterprogramm auf allen Wegen mit dem passenden Carry
   // (z. B. CLC vor dem RTS), ist alles in Ordnung – sonst die übliche Warnung
   for (const k of carryNachJsr) {
@@ -53244,6 +53731,23 @@ function absturzAnalyse() {
   return { schwer, befund, hinweise, letzteEigene, pc, s: emu.s, laeuft: E.laeuft, ursache };
 }
 
+// (Punkt 13) Regeln einzeln abschalten: abgeschaltete Regelnamen in localStorage 'eris.regelnAus'
+const REGEL_NAMEN = {
+  carry: ['ADC/SBC ohne CLC/SEC', 'ADC/SBC without CLC/SEC'], tiefe: ['Stapel wächst (Rekursion/Schleife)', 'Stack grows (recursion/loop)'], rtsvoll: ['RTS mit falschem Stapel', 'RTS with wrong stack'],
+  intreg: ['Interrupt sichert A/X/Y nicht', 'Interrupt does not save A/X/Y'], zerrissen: ['16-Bit-Wert Haupt/Interrupt', '16-bit value main/interrupt'], nmireihe: ['NMIEN vor VDSLST', 'NMIEN before VDSLST'],
+  nmivbi: ['NMIEN ohne VBI-Bit', 'NMIEN without VBI bit'], hwschatten: ['Hardware statt Schattenregister', 'Hardware instead of shadow register'], zpteilen: ['Geteilter Zwischenspeicher', 'Shared scratch variable'],
+  oszp: ['Zero Page des Betriebssystems', 'Operating system zero page'], zsalign: ['Zeichensatz-Ausrichtung', 'Character set alignment'], zscode: ['Code im Zeichensatz', 'Code inside character set'],
+  pmalign: ['PMBASE-Ausrichtung', 'PMBASE alignment'], pmcode: ['Code im Player/Missile-Bereich', 'Code inside player/missile area'], dl1k: ['Displayliste über 1-KB-Grenze', 'Display list across 1 KB boundary'],
+  dl4k: ['Bildspeicher über 4-KB-Grenze', 'Screen memory across 4 KB boundary'], selbsttest: ['Selbsttest-ROM eingeblendet', 'Self-test ROM mapped'], romos: ['OS-Aufruf bei abgeschaltetem ROM', 'OS call with ROM off'],
+  romnmi: ['ROM aus ohne NMI-Handler', 'ROM off without NMI handler'], bankint: ['Interrupt im Bankfenster', 'Interrupt in bank window'], bank: ['Bankwechsel im Bankfenster', 'Bank switch inside bank window'],
+  nieschreib: ['Variable ohne Anfangswert', 'Variable without starting value'], rtsminus: ['RTS-Trick ohne -1', 'RTS trick without -1'], undoku: ['Undokumentierte Befehle', 'Undocumented instructions'], undoks: ['Undokumentierte Befehle', 'Undocumented instructions'],
+  tabende: ['Index über Tabellenende', 'Index past table end'], jsrreg: ['Unterprogramm verändert Register', 'Subroutine changes register'], niezurueck: ['Unterprogramm ohne RTS', 'Subroutine without RTS'],
+  nurlesen: ['Schreiben in Nur-Lese-Register', 'Writing to read-only register'], dezrts: ['Dezimalmodus nach RTS', 'Decimal mode after RTS'], intdez: ['Dezimalmodus im Interrupt', 'Decimal mode in interrupt'],
+  brhaupt: ['Verzweigung zurück ins Hauptprogramm', 'Branch back into main program'], jmphaupt: ['JMP zurück ins Hauptprogramm', 'JMP back into main program']
+};
+function regelnAus() { try { return new Set(JSON.parse(localStorage.getItem('eris.regelnAus') || '[]')); } catch (e) { return new Set(); } }
+function regelSetzen(r, aus) { const s2 = regelnAus(); if (aus) s2.add(r); else s2.delete(r); try { localStorage.setItem('eris.regelnAus', JSON.stringify([...s2])); } catch (e) { } }
+function regelName(r, beispiel) { const n = REGEL_NAMEN[r]; if (n) return T(n[0], n[1]); try { const m = JSON.parse(localStorage.getItem('eris.regelBeispiel') || '{}'); if (m[r]) return m[r]; } catch (e) { } return beispiel ? beispiel.slice(0, 60) : r; }
 function pruefStufe() { try { const v = localStorage.getItem('eris.pruefStufe'); return v === null ? 1 : Math.max(0, Math.min(2, +v)); } catch (e) { return 1; } }
 function stufenRegler(versteckt) {
   const z = el('div', 'fs-stufe'), st = pruefStufe();
@@ -53349,8 +53853,15 @@ async function zeichnen() {
     let ca = []; try { ca = codeAnalyse(r); } catch (e) { console.warn('Code-Analyse', e); }
     // Prüf-Stufe: Locker = nur sichere Fehler, Normal = Fehler + Warnungen, Streng = alles (auch Hinweise)
     const stufe = pruefStufe(), alleCa = ca;
-    ca = ca.filter(x => x.art === 'fehler' || (stufe >= 1 && x.art === 'warn') || stufe >= 2);
+    const aus = regelnAus();
+    ca = ca.filter(x => (x.art === 'fehler' || (stufe >= 1 && x.art === 'warn') || stufe >= 2) && !aus.has(x.regel));
     box.appendChild(stufenRegler(alleCa.length - ca.length));
+    if (aus.size) {                                      // abgeschaltete Regeln: Liste zum Wieder-Einschalten
+      const z = el('div', 'fs-stufe'); const kn = el('button', 'fs-stufeknopf', '🔕 ' + T(aus.size + ' Regel' + (aus.size > 1 ? 'n' : '') + ' abgeschaltet', aus.size + ' rule' + (aus.size > 1 ? 's' : '') + ' switched off'));
+      const liste = el('div'); liste.style.display = 'none'; kn.onclick = () => { liste.style.display = liste.style.display === 'none' ? 'block' : 'none'; };
+      for (const rg of aus) { const zz = el('div', 'fs-wer'); zz.textContent = regelName(rg) + '  '; const an = el('button', 'knopf klein', T('wieder einschalten', 'switch on again')); an.onclick = () => { regelSetzen(rg, false); zeichnen(); }; zz.appendChild(an); liste.appendChild(zz); }
+      z.appendChild(kn); box.append(z, liste);
+    }
     if (ca.length) {
       box.appendChild(el('div', 'fs-abschnitt' + (ca.some(x => x.art === 'fehler') ? ' fs-rot' : ''), '🔎 ' + T('Ablauf-Analyse: ', 'Flow analysis: ') + ca.length + T(' Fund' + (ca.length > 1 ? 'e' : ''), ' finding' + (ca.length > 1 ? 's' : ''))));
       box.appendChild(el('div', 'fs-klein', T('Eris Studio hat dein Programm wie der Prozessor durchlaufen – alle Wege ab run/ini, jedem Unterprogramm und jeder Interrupt-Routine – und dabei den Stapel und das Carry mitgezählt.', 'Eris Studio followed your program like the processor – every path from run/ini, every subroutine and interrupt routine – counting the stack and the carry.')));
@@ -53360,6 +53871,7 @@ async function zeichnen() {
       for (const x of ca.slice(0, 40)) {
         const k = karte(x.text, x.art === 'fehler' ? 'fs-fehler' : x.art === 'warn' ? 'fs-warn' : '');
         { const b = el('button', 'fs-kopie', '📋'); b.title = T('Fund mit Codeausschnitt kopieren', 'Copy finding with code snippet'); b.onclick = ev => { ev.stopPropagation(); kopieren(fundeText([x]), b); }; k.insertBefore(b, k.firstChild); }
+        if (x.regel !== 'sonst') { const b = el('button', 'fs-kopie', '🔕'); b.title = T('Diese Art Meldung abschalten: „' + regelName(x.regel, x.text) + '“ (wieder einschalten oben bei „Prüfung“)', 'Switch off this kind of message: “' + regelName(x.regel, x.text) + '” (switch on again above at “Checking”)'); b.onclick = ev => { ev.stopPropagation(); try { const m = JSON.parse(localStorage.getItem('eris.regelBeispiel') || '{}'); m[x.regel] = x.text.slice(0, 60); localStorage.setItem('eris.regelBeispiel', JSON.stringify(m)); } catch (e) { } regelSetzen(x.regel, true); zeichnen(); }; k.insertBefore(b, k.firstChild); }
         if (x.ort) { const o = el('a', 'fs-ort', x.ort.q.f.split('/').pop() + ':' + x.ort.q.n); o.onclick = () => S().gehZuQuelle(x.ort.q); k.appendChild(o); k.appendChild(el('pre', 'fs-code', x.ort.text)); }
         if (x.tipp) k.appendChild(el('p', null, x.tipp));
         if (x.fix) { const l = el('div', 'fs-loesungen'); l.appendChild(el('span', 'fs-lk', T('Lösung:', 'Fix:'))); const b = el('button', 'knopf fs-loesung', x.fix.text); b.onclick = async () => { b.disabled = true; try { await x.fix.tun(); } finally { b.disabled = false; } }; l.appendChild(b); k.appendChild(l); }
@@ -53435,35 +53947,118 @@ async function zeichnen() {
     // Wer verändert eine Variable?
     const kw = karte(T('Wer verändert …?', 'Who changes …?'));
     kw.appendChild(el('p', 'fs-klein', T('Name oder Adresse eingeben: Eris Studio lässt das Programm 3 Sekunden laufen und schreibt mit, welche Zeilen dorthin schreiben – und wie oft. Ideal, wenn sich ein Wert „von selbst“ ändert.', 'Enter a name or address: Eris Studio runs the program for 3 seconds and records which lines write there – and how often. Ideal when a value changes “by itself”.')));
-    const zeileW = el('div', 'fs-loesungen'); const inp = el('input', 'fs-eingabe'); inp.placeholder = T('z. B. leben oder $0600', 'e.g. lives or $0600'); inp.spellcheck = false;
+    const zeileW = el('div', 'fs-loesungen'); const inp = el('input', 'fs-eingabe'); inp.placeholder = T('z. B. leben, $0600, punkte.w oder tab..tab+15', 'e.g. lives, $0600, score.w or tab..tab+15'); inp.spellcheck = false;
     if (werVorschlag) { inp.value = werVorschlag; werVorschlag = null; setTimeout(() => { inp.scrollIntoView({ block: 'center' }); inp.focus(); }, 50); }
     const los = el('button', 'knopf fs-loesung', T('▶ 3 Sekunden mitschreiben', '▶ Record for 3 seconds'));
     const erg = el('div');
     inp.onkeydown = ev => { ev.stopPropagation(); if (ev.key === 'Enter') los.click(); };
     los.onclick = async () => {
       const t = inp.value.trim(); if (!t) return;
-      let adr = /^\$[0-9a-f]+$/i.test(t) ? parseInt(t.slice(1), 16) : /^\d+$/.test(t) ? +t : S().symbolWert(t);
+      const ws = x => { x = x.trim(); const m3 = x.match(/^(.+?)\s*([+-])\s*(\$[0-9a-f]+|\d+)$/i); if (m3) { const b0 = ws(m3[1]); if (b0 === null) return null; const o = m3[3][0] === '$' ? parseInt(m3[3].slice(1), 16) : +m3[3]; return b0 + (m3[2] === '-' ? -o : o); } const v0 = /^\$[0-9a-f]+$/i.test(x) ? parseInt(x.slice(1), 16) : /^\d+$/.test(x) ? +x : S().symbolWert(x); return v0 === undefined || v0 === null || isNaN(v0) ? null : v0; };
+      let adr = ws(t);
+      // auch Bereiche („tab+0..15“, „$0600-$060F“) und 16-Bit-Werte („punkte.w“)
+      let bis = adr; const mb = t.match(/^(.+?)\s*(?:\.\.|-)\s*(.+)$/); const wort = /\.w$/i.test(t);
+      if (mb && !/^\$?[0-9a-f]+$/i.test(t)) { const w1 = ws(mb[1]), w2 = ws(mb[2]); if (w1 !== null && w2 !== null) { adr = w1; bis = w2 < w1 ? w1 + w2 : w2; } }
+      if (wort) { adr = ws(t.slice(0, -2)); bis = adr + 1; }
       if (adr === undefined || adr === null || isNaN(adr)) { erg.textContent = T('Unbekannt: ', 'Unknown: ') + t; return; }
-      adr &= 0xFFFF; const emu = EM.emu, alt = emu.wachen.get(adr);
-      emu.wachLog = new Map(); emu.wacheSetzen(adr, 'L');
+      adr &= 0xFFFF; bis = Math.min(adr + 255, Math.max(adr, bis & 0xFFFF)); const emu = EM.emu, alte = new Map();
+      emu.wachLog = new Map(); emu.wachVerlauf = []; for (let a3 = adr; a3 <= bis; a3++) { alte.set(a3, emu.wachen.get(a3)); emu.wacheSetzen(a3, 'L'); }
       if (!EM.E.laeuft) EM.weiter();
       erg.textContent = T('schreibe mit …', 'recording …'); los.disabled = true;
       await new Promise(r2 => setTimeout(r2, 3000));
-      emu.wacheSetzen(adr, alt || null); los.disabled = false;
-      const liste = [...emu.wachLog.values()].filter(x => x.adr === adr).sort((a, b) => b.n - a.n);
+      for (const [a3, w3] of alte) emu.wacheSetzen(a3, w3 || null); los.disabled = false;
+      const imBereich = x => x.adr >= adr && x.adr <= bis, bt = bis > adr ? h4(adr) + '–' + h4(bis) : h4(adr);
+      const liste = [...emu.wachLog.values()].filter(imBereich).sort((a, b) => b.n - a.n);
+      const verlauf = (emu.wachVerlauf || []).filter(imBereich); emu.wachVerlauf = null;
       erg.innerHTML = '';
-      if (!liste.length) { erg.appendChild(el('p', null, T('In 3 Sekunden hat niemand nach ' + h4(adr) + ' geschrieben.', 'Nobody wrote to ' + h4(adr) + ' in 3 seconds.'))); return; }
+      if (!liste.length) { erg.appendChild(el('p', null, T('In 3 Sekunden hat niemand nach ' + bt + ' geschrieben.', 'Nobody wrote to ' + bt + ' in 3 seconds.'))); return; }
+      erg.appendChild(el('p', 'fs-titel', T('Wer schreibt wie oft:', 'Who writes how often:')));
       for (const x of liste.slice(0, 12)) {
         const q = EM.E.quelleVon(x.pc); const z = el('div', 'fs-wer');
-        z.textContent = x.n + '× ' + T('von ', 'from ') + h4(x.pc) + (q ? T(' – Zeile ', ' – line ') + q.n + ' (' + q.f.split('/').pop() + ')' : T(' – ohne Quelltext (OS oder fremder Code)', ' – no source (OS or foreign code)')) + T(', zuletzt ', ', last ') + h2(x.wert);
+        z.textContent = x.n + '× ' + (bis > adr ? h4(x.adr) + ' ' : '') + T('von ', 'from ') + h4(x.pc) + (q ? T(' – Zeile ', ' – line ') + q.n + ' (' + q.f.split('/').pop() + ')' : T(' – ohne Quelltext (OS oder fremder Code)', ' – no source (OS or foreign code)')) + T(', zuletzt ', ', last ') + h2(x.wert);
         if (q) { z.style.cursor = 'pointer'; z.onclick = () => S().gehZuQuelle(q); }
         erg.appendChild(z);
+      }
+      // (Punkt 9) Die letzten Schreibzugriffe der Reihe nach – wer hat den Wert ZULETZT geschrieben?
+      const letzte = verlauf.slice(-12).reverse();
+      if (letzte.length) {
+        erg.appendChild(el('p', 'fs-titel', T('Die letzten Schreibzugriffe (neueste zuerst):', 'The last writes (newest first):')));
+        const b0 = letzte[0].bild, KT = { haupt: T('Hauptprogramm', 'main program'), vbi: 'VBI', dli: 'DLI', irq: 'IRQ' };
+        for (const x of letzte) {
+          const q = EM.E.quelleVon(x.pc), qr = x.ruf >= 0 ? EM.E.quelleVon(x.ruf) : null, z = el('div', 'fs-wer');
+          const wertT = (x.alt >= 0 ? h2(x.alt) + ' → ' : '') + h2(x.neu) + (x.alt === x.neu ? T(' (unverändert)', ' (unchanged)') : '');
+          z.textContent = (bis > adr ? h4(x.adr) + ': ' : '') + wertT + '   ' + (x.bild === b0 ? T('dieses Bild', 'this frame') : (b0 - x.bild) + T(' Bild' + (b0 - x.bild === 1 ? '' : 'er') + ' vorher', ' frame' + (b0 - x.bild === 1 ? '' : 's') + ' earlier')) + T(', Rasterzeile ', ', scanline ') + x.zeile + ', ' + KT[x.art] + ' – ' + (q ? T('Zeile ', 'line ') + q.n + ' (' + q.f.split('/').pop() + ')' : h4(x.pc)) + (qr ? T(', aufgerufen aus Zeile ', ', called from line ') + qr.n : '');
+          if (q) { z.style.cursor = 'pointer'; z.title = T('Zur Zeile springen', 'Go to the line'); z.onclick = () => S().gehZuQuelle(q); }
+          erg.appendChild(z);
+        }
+        // Mehrere Schreiber in einem Bild: Hinweis auf Konflikt
+        const arten = new Set(verlauf.filter(x => x.alt !== x.neu).map(x => x.art));
+        if (arten.size > 1 && arten.has('haupt')) erg.appendChild(el('p', 'fs-hinweis fs-rot', '⚠ ' + T('Hauptprogramm und Interrupt (' + [...arten].filter(a3 => a3 !== 'haupt').map(a3 => KT[a3]).join(', ') + ') verändern denselben Wert – wenn er sich „von selbst“ ändert, liegt es meist daran.', 'Main program and interrupt (' + [...arten].filter(a3 => a3 !== 'haupt').map(a3 => KT[a3]).join(', ') + ') both change the same value – if it changes “by itself”, that is usually why.')));
       }
     };
     zeileW.append(inp, los); kw.append(zeileW, erg); box.appendChild(kw);
     box.appendChild(zeitKarte(EM));
     box.appendChild(schreibKarte(EM, r));
+    box.appendChild(zufallKarte(EM, r));
   }
+}
+// 🎲 (Punkt 10) Zufallstest: das Programm 20 Sekunden mit zufälligen Eingaben „durchspielen“ und auf Abstürze achten
+function zufallKarte(EM, r) {
+  const k = karte(T('🎲 Zufallstest', '🎲 Random test'));
+  k.appendChild(el('p', 'fs-klein', T('Eris Studio startet dein Programm neu und drückt 20 Sekunden lang wild Joystick, Feuerknopf, START/SELECT/OPTION und Tasten – wie ein Kind, das zum ersten Mal spielt. Stürzt das Programm ab, läuft es in fremden Speicher oder wächst der Stapel immer weiter, hält der Test an und zeigt die Eingaben davor. Mit derselben Startzahl lässt sich der Test genau wiederholen.', 'Eris Studio restarts your program and wildly presses joystick, fire button, START/SELECT/OPTION and keys for 20 seconds – like a child playing for the first time. If the program crashes, runs into foreign memory or the stack keeps growing, the test stops and shows the inputs before it. With the same seed the test can be repeated exactly.')));
+  const l = el('div', 'fs-loesungen'), los = el('button', 'knopf fs-loesung', T('▶ 20 Sekunden Zufallstest', '▶ 20-second random test'));
+  const saat = el('input', 'fs-eingabe'); saat.style.width = '90px'; saat.placeholder = T('Startzahl', 'seed'); saat.title = T('Leer = neue Zufallszahl; dieselbe Zahl = genau dieselben Eingaben', 'Empty = new random number; same number = exactly the same inputs'); saat.onkeydown = ev => ev.stopPropagation();
+  const erg = zufallKarte.erg || (zufallKarte.erg = el('div'));
+  los.onclick = async () => {
+    const emu = EM.emu, E = EM.E; if (!E.letzteXex || E.fremd) { erg.textContent = T('Erst das eigene Programm bauen und starten.', 'Build and start your own program first.'); return; }
+    let seed = parseInt(saat.value, 10); if (!(seed > 0)) seed = 1 + Math.floor(Math.random() * 99999); saat.value = seed;
+    let x = seed >>> 0 || 1; const rnd = n => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x % n; };
+    const befehle = r && r.befehle && r.befehle.size ? r.befehle : null, q = E.quelleVon || (() => null);
+    const eigen = a => befehle ? befehle.has(a) : !!q(a), os = a => a >= 0xC000 && (emu.portb & 1) && !(a >= 0xD000 && a < 0xD800);
+    const RICHT = [0, 1, 2, 4, 8, 5, 9, 6, 10, 0, 0];   // nichts, hoch, runter, links, rechts, Diagonalen (Bits: 1 hoch, 2 runter, 4 links, 8 rechts)
+    const NAME = { 0: '·', 1: '↑', 2: '↓', 4: '←', 8: '→', 5: '↖', 9: '↗', 6: '↙', 10: '↘' };
+    const TASTEN = [0x21, 0x0C, 0x3F, 0x15, 0x12, 0x3A, 0x2A, 0x1F, 0x1E, 0x1A, 0x1C];   // Leertaste, Return, A, B, C, D, E, 1, 2, 3, ESC
+    const protokoll = []; let fremdSeit = 0, minS = 0xFF, problem = null, t0 = Date.now(), schritt = 0;
+    erg.innerHTML = ''; los.disabled = true; erg.textContent = T('Zufallstest läuft … (Startzahl ' + seed + ')', 'Random test running … (seed ' + seed + ')');
+    EM.starten(E.letzteXex, E.name, false); emu.ersterBrk = null;
+    await new Promise(r2 => setTimeout(r2, 600));                 // Programm erst anlaufen lassen
+    const start = emu.bildNr;
+    while (Date.now() - t0 < 20600 && !problem) {
+      // neue Eingabe etwa alle 0,15 s
+      const ri = RICHT[rnd(RICHT.length)], feuer = rnd(10) < 3; emu.testJoy = { r: ri, f: feuer, c: 7 }; emu.setzeJoystick(0, ri, feuer);
+      let extra = '';
+      if (rnd(40) === 0) { const c = [1, 2, 4][rnd(3)]; emu.testJoy.c = emu.consolTasten = 7 & ~c; extra = c === 1 ? ' START' : c === 2 ? ' SELECT' : ' OPTION'; } else emu.consolTasten = 7;
+      if (rnd(30) === 0) { const tc = TASTEN[rnd(TASTEN.length)]; emu.tasteDruecken(tc, false, false); setTimeout(() => emu.tasteLoslassen(), 60); extra += T(' Taste', ' key') + ' $' + tc.toString(16).toUpperCase().padStart(2, '0'); }
+      protokoll.push({ bild: emu.bildNr - start, t: NAME[ri] + (feuer ? ' 🔥' : '') + extra }); if (protokoll.length > 40) protokoll.shift();
+      // 3 × 50 ms beobachten
+      for (let i = 0; i < 3 && !problem; i++) {
+        await new Promise(r2 => setTimeout(r2, 50));
+        const pc = emu.pc; minS = Math.min(minS, emu.s);
+        if (emu.gestoppt) problem = { art: 'jam', text: T('Die CPU ist bei ' + '$' + pc.toString(16).toUpperCase().padStart(4, '0') + ' stehen geblieben (JAM-Befehl) – das Programm ist in Daten gelaufen.', 'The CPU halted at $' + pc.toString(16).toUpperCase().padStart(4, '0') + ' (JAM instruction) – the program ran into data.') };
+        else if (emu.ersterBrk && !eigen(emu.ersterBrk.pc) && !os(emu.ersterBrk.pc)) problem = { art: 'brk', text: T('Das Programm ist auf einen BRK bei ' + h4(emu.ersterBrk.pc) + ' gelaufen – mitten in Daten oder leerem Speicher.', 'The program ran onto a BRK at ' + h4(emu.ersterBrk.pc) + ' – in the middle of data or empty memory.') };
+        else if (!eigen(pc) && !os(pc) && !(pc >= 0x100 && pc < 0x200) && !(pc >= 0xD000 && pc < 0xD800)) { if (!fremdSeit) fremdSeit = Date.now(); else if (Date.now() - fremdSeit > 600) problem = { art: 'fremd', text: T('Die CPU läuft seit über einer halben Sekunde bei ' + h4(pc) + ' – außerhalb deines Programms.', 'For more than half a second the CPU has been running at ' + h4(pc) + ' – outside your program.') }; }
+        else fremdSeit = 0;
+        if (!problem && emu.s < 0x18) problem = { art: 'stapel', text: T('Der Stapel ist fast voll (S = ' + h2(emu.s) + ') – irgendwo wird mehr auf den Stapel gelegt als heruntergenommen (JSR ohne RTS, PHA ohne PLA).', 'The stack is almost full (S = ' + h2(emu.s) + ') – somewhere more is pushed than pulled (JSR without RTS, PHA without PLA).') };
+      }
+      schritt++;
+    }
+    emu.testJoy = null; emu.setzeJoystick(0, 0, false); emu.consolTasten = 7;
+    los.disabled = false; erg.innerHTML = '';
+    const sek = ((emu.bildNr - start) / (emu.ntsc ? 60 : 50)).toFixed(1).replace('.', T(',', '.'));
+    if (!problem) {
+      erg.appendChild(el('p', 'fs-hinweis', '✓ ' + T(schritt + ' zufällige Eingaben in ' + sek + ' s – kein Absturz, der Stapel blieb ruhig (tiefster Stand S = ' + h2(minS) + ').', schritt + ' random inputs in ' + sek + ' s – no crash, the stack stayed calm (lowest S = ' + h2(minS) + ').')));
+      erg.appendChild(el('p', 'fs-klein', T('Startzahl ' + seed + '. Ein zweiter Lauf mit anderer Startzahl testet andere Eingaben.', 'Seed ' + seed + '. A second run with another seed tests other inputs.')));
+      return;
+    }
+    EM.pause();
+    erg.appendChild(el('p', 'fs-hinweis fs-rot', '💥 ' + T('Nach ' + sek + ' s: ', 'After ' + sek + ' s: ') + problem.text));
+    erg.appendChild(el('p', 'fs-titel', T('Die letzten Eingaben davor (Bild: Eingabe):', 'The last inputs before it (frame: input):')));
+    erg.appendChild(el('pre', 'fs-klein', protokoll.slice(-15).map(p2 => String(p2.bild).padStart(5) + ': ' + p2.t).join('\n')));
+    erg.appendChild(el('p', 'fs-klein', T('Zum Wiederholen: Startzahl ' + seed + ' eintragen und den Test noch einmal starten – es kommen genau dieselben Eingaben.', 'To repeat: enter seed ' + seed + ' and start the test again – exactly the same inputs follow.')));
+    const b = el('button', 'knopf fs-loesung', T('🔍 Absturz analysieren', '🔍 Analyse the crash')); b.onclick = () => zeichnen();
+    const l2 = el('div', 'fs-loesungen'); l2.appendChild(b); erg.appendChild(l2);
+  };
+  l.append(los, saat); k.append(l, erg); return k;
 }
 // 🧱 Speicher-Überschreiber: 5 Sekunden lang jeden Schreibzugriff deines Programms prüfen
 function schreibKarte(EM, r) {
@@ -53536,15 +54131,15 @@ function schreibKarte(EM, r) {
 }
 // ⏱ Interrupt-Zeiten: 3 Sekunden messen, wie lange jeder DLI und der VBI laufen
 function zeitKarte(EM) {
-  const k = karte(T('⏱ Takte von DLI und VBI', '⏱ DLI and VBI timing'));
+  const k = karte(T('⏱ Takte von DLI und VBI, Zeitbudget', '⏱ DLI and VBI timing, time budget'));
   k.appendChild(el('p', 'fs-klein', T('Eris Studio lässt das Programm 3 Sekunden laufen und misst, von welcher bis zu welcher Rasterzeile jeder DLI und der VBI laufen. So siehst du, ob ein DLI noch läuft, wenn schon der nächste kommt, oder ob der VBI bis ins Bild hinein rechnet.', 'Eris Studio runs the program for 3 seconds and measures from which to which scanline every DLI and the VBI run. This shows whether a DLI is still running when the next one arrives, or whether the VBI keeps calculating into the visible picture.')));
   const l = el('div', 'fs-loesungen'), los = el('button', 'knopf fs-loesung', T('▶ 3 Sekunden messen', '▶ Measure for 3 seconds')), erg = zeitKarte.erg || (zeitKarte.erg = el('div'));
   los.onclick = async () => {
     const emu = EM.emu; if (!emu.intMessStart) return;
-    emu.intMessStart(); if (!EM.E.laeuft) EM.weiter();
+    emu.intMessStart(); if (emu.zeitMessStart) emu.zeitMessStart(); if (!EM.E.laeuft) EM.weiter();
     erg.textContent = T('messe …', 'measuring …'); los.disabled = true;
     await new Promise(r2 => setTimeout(r2, 3000));
-    const M = emu.intMess; emu.intMess = null; los.disabled = false; erg.innerHTML = '';
+    const M = emu.intMess, ZM = emu.zeitMess; emu.intMess = null; emu.zeitMess = null; los.disabled = false; erg.innerHTML = '';
     if (!M) return;
     const proBild = emu.ntsc ? 262 : 312, erste = 8, sy = S().P && S().P.ergebnis && S().P.ergebnis.symbole;
     const nm = a => { if (sy) for (const k2 in sy) if (!k2.includes('.') && !k2.startsWith('?') && (sy[k2] & 0xFFFF) === a) return k2; return h4(a); };
@@ -53580,6 +54175,26 @@ function zeitKarte(EM) {
       const n0 = M.nest[0];
       zeile('fs-hinweis fs-rot', '⚠ ' + T(M.nest.length + '× kam ein neuer ' + n0.neu.toUpperCase() + ', während noch der ' + n0.laeuft.toUpperCase() + ' (ab Zeile ' + n0.ab + ') lief – z. B. in Zeile ' + n0.zeile + '. Der neue Interrupt unterbricht den alten mitten drin: Register und Farben werden dann durcheinandergebracht.',
         M.nest.length + '× a new ' + n0.neu.toUpperCase() + ' arrived while the ' + n0.laeuft.toUpperCase() + ' (from line ' + n0.ab + ') was still running – e.g. at line ' + n0.zeile + '. The new interrupt cuts into the old one: registers and colours get mixed up.'));
+    }
+    // (Punkt 8) Zeitbudget pro Bild
+    if (ZM && ZM.bilder.length > 10) {
+      const B = ZM.bilder.slice(2), n = B.length, summe = b => b.haupt + b.warte + b.vbi + b.dli + b.irq;
+      const mittel = k2 => B.reduce((s2, b) => s2 + b[k2] / summe(b), 0) / n * 100, pz = v => Math.round(v) + ' %';
+      zeile('fs-titel', T('Zeitbudget pro Bild (Durchschnitt über ' + n + ' Bilder):', 'Time budget per frame (average over ' + n + ' frames):'));
+      const balken = el('div', 'fs-budget'), teile = [['haupt', T('Hauptprogramm', 'Main program'), '#4a8cff'], ['warte', T('Warten', 'Waiting'), '#57ab5a'], ['vbi', 'VBI', '#d4a72c'], ['dli', 'DLI', '#e5534b'], ['irq', 'IRQ', '#a371f7']];
+      const leg = el('p', 'fs-klein');
+      for (const [k2, nm2, f2] of teile) { const w = mittel(k2); if (w < 0.5) continue; const t3 = el('span'); t3.style.cssText = 'display:inline-block;height:12px;width:' + w + '%;background:' + f2; t3.title = nm2 + ' ' + pz(w); balken.appendChild(t3); const sp = el('span', null, '■ '); sp.style.color = f2; leg.appendChild(sp); leg.appendChild(document.createTextNode(nm2 + ' ' + pz(w) + '   ')); }
+      balken.style.cssText = 'display:flex;width:100%;border-radius:4px;overflow:hidden;margin:4px 0;background:rgba(128,128,128,.2)'; erg.append(balken, leg);
+      const mitWarten = B.filter(b => b.warte > 0).length, ohne = n - mitWarten;
+      if (mitWarten > 0 && mitWarten < n / 2) {
+        probleme++; zeile('fs-hinweis fs-rot', '⚠ ' + T('Das Hauptprogramm braucht meist mehr als ein Bild: nur in ' + mitWarten + ' von ' + n + ' Bildern wartet es überhaupt. Es läuft also mit halber Bildrate (25 statt 50 Bilder pro Sekunde) oder langsamer – Bewegungen werden ruckelig oder langsam.', 'The main program mostly needs more than one frame: it waits at all in only ' + mitWarten + ' of ' + n + ' frames. So it runs at half the frame rate (25 instead of 50 frames per second) or slower – movement becomes jerky or slow.'));
+      } else if (mitWarten >= n / 2 && ohne > 0) {
+        probleme++; const hmax = Math.max(...B.map(b => b.haupt / summe(b))) * 100;
+        zeile('fs-hinweis fs-rot', '⚠ ' + T('In ' + ohne + ' von ' + n + ' Bildern hat das Hauptprogramm nicht mehr gewartet (bis zu ' + pz(hmax) + ' der Bildzeit gerechnet) – dort schafft es seine Arbeit nicht in einem Bild. Das Spiel wird an solchen Stellen langsamer oder ruckelt.', 'In ' + ohne + ' of ' + n + ' frames the main program did not wait any more (calculated for up to ' + pz(hmax) + ' of the frame time) – there it cannot finish its work within one frame. The game slows down or stutters at such moments.'));
+      } else if (mitWarten >= n / 2) zeile('fs-klein', '✓ ' + T('Das Hauptprogramm wird in jedem Bild rechtzeitig fertig und wartet dann (Reserve ca. ' + pz(Math.min(...B.map(b => b.warte / summe(b))) * 100) + ').', 'The main program finishes in time every frame and then waits (reserve about ' + pz(Math.min(...B.map(b => b.warte / summe(b))) * 100) + ').'));
+      const intAnteil = mittel('vbi') + mittel('dli') + mittel('irq');
+      if (intAnteil > 60 && mittel('warte') < 5) { probleme++; zeile('fs-hinweis fs-rot', '⚠ ' + T('Interrupts brauchen ' + pz(intAnteil) + ' der Bildzeit – für das Hauptprogramm bleibt wenig übrig.', 'Interrupts take ' + pz(intAnteil) + ' of the frame time – little is left for the main program.')); }
+      zeile('fs-klein', T('Die Bildzeit enthält auch die Takte, die ANTIC für Bild und Sprites belegt (DMA).', 'The frame time also includes the cycles ANTIC takes for picture and sprites (DMA).'));
     }
     if (!probleme) zeile('fs-hinweis', T('→ Alles im Takt: kein DLI überholt den nächsten, der VBI ist vor dem Bildaufbau fertig.', '→ All in time: no DLI overruns the next one, the VBI finishes before the picture starts.'));
     else zeile('fs-klein', T('Tipp: Im Emulator zeigt „Rasterzeit“ jede Zeile farbig nach Hauptprogramm, DLI und VBI.', 'Tip: “Raster time” in the emulator colours every line by main program, DLI and VBI.'));
