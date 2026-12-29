@@ -15804,7 +15804,18 @@ window.ErisWoerterSprachen = {
 "Wer schreibt nach ": "Quién escribe en ",
 "DLIs (Rasterzeile → Dauer):": "DLI (línea de barrido → duración):",
 "messe …": "midiendo …",
-"prüfe …": "comprobando …"
+"prüfe …": "comprobando …",
+"📋 Alle Funde kopieren": "📋 Copiar todos los hallazgos",
+"Fund mit Codeausschnitt kopieren": "Copiar hallazgo con fragmento de código",
+"Alle Funde mit Codeausschnitt in die Zwischenablage – zum Weitergeben, z. B. als Fehlermeldung": "Todos los hallazgos con fragmentos de código al portapapeles, para compartirlos, p. ej. como informe de error",
+"Prüfung:": "Revisión:",
+"Locker": "Relajada",
+"Normal": "Normal",
+"Streng": "Estricta",
+"Nur sichere Fehler – z. B. Sprung in Daten, RTS mit falschem Stapel, Interrupt ohne RTI": "Solo errores seguros: p. ej. salto a datos, RTS con la pila mal, interrupción sin RTI",
+"Fehler und Warnungen (Empfehlung)": "Errores y avisos (recomendado)",
+"Alles, auch Hinweise und Stilfragen": "Todo, también notas y cuestiones de estilo",
+"Einzelne Meldungen schaltest du mit „; ok“ im Kommentar der Zeile ab.": "Desactiva un aviso concreto con «; ok» en el comentario de la línea."
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "“$1” no está en la carpeta abierta. El navegador solo puede mirar en carpetas que permitas – añade la carpeta superior (p. ej. “Atari”) como carpeta de búsqueda:",
@@ -19191,7 +19202,18 @@ window.ErisWoerterSprachen = {
 "Wer schreibt nach ": "Qui écrit à ",
 "DLIs (Rasterzeile → Dauer):": "DLI (ligne de balayage → durée) :",
 "messe …": "mesure …",
-"prüfe …": "vérification …"
+"prüfe …": "vérification …",
+"📋 Alle Funde kopieren": "📋 Copier tous les résultats",
+"Fund mit Codeausschnitt kopieren": "Copier le résultat avec extrait de code",
+"Alle Funde mit Codeausschnitt in die Zwischenablage – zum Weitergeben, z. B. als Fehlermeldung": "Tous les résultats avec extraits de code dans le presse-papiers – pour les transmettre, p. ex. comme rapport de bug",
+"Prüfung:": "Vérification :",
+"Locker": "Souple",
+"Normal": "Normale",
+"Streng": "Stricte",
+"Nur sichere Fehler – z. B. Sprung in Daten, RTS mit falschem Stapel, Interrupt ohne RTI": "Seulement les erreurs certaines – p. ex. saut dans des données, RTS avec pile faussée, interruption sans RTI",
+"Fehler und Warnungen (Empfehlung)": "Erreurs et avertissements (recommandé)",
+"Alles, auch Hinweise und Stilfragen": "Tout, y compris les remarques et questions de style",
+"Einzelne Meldungen schaltest du mit „; ok“ im Kommentar der Zeile ab.": "Désactive un message précis avec « ; ok » dans le commentaire de la ligne."
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "“$1” n'est pas dans le dossier ouvert. Le navigateur ne peut regarder que dans les dossiers que tu autorises – ajoute le dossier parent (p. ex. “Atari”) comme dossier de recherche :",
@@ -22578,7 +22600,18 @@ window.ErisWoerterSprachen = {
 "Wer schreibt nach ": "Kto zapisuje do ",
 "DLIs (Rasterzeile → Dauer):": "DLI (linia rastra → czas):",
 "messe …": "mierzę …",
-"prüfe …": "sprawdzam …"
+"prüfe …": "sprawdzam …",
+"📋 Alle Funde kopieren": "📋 Kopiuj wszystkie wyniki",
+"Fund mit Codeausschnitt kopieren": "Kopiuj wynik z fragmentem kodu",
+"Alle Funde mit Codeausschnitt in die Zwischenablage – zum Weitergeben, z. B. als Fehlermeldung": "Wszystkie wyniki z fragmentami kodu do schowka – do przekazania, np. jako zgłoszenie błędu",
+"Prüfung:": "Sprawdzanie:",
+"Locker": "Luźno",
+"Normal": "Normalnie",
+"Streng": "Ściśle",
+"Nur sichere Fehler – z. B. Sprung in Daten, RTS mit falschem Stapel, Interrupt ohne RTI": "Tylko pewne błędy – np. skok w dane, RTS ze złym stosem, przerwanie bez RTI",
+"Fehler und Warnungen (Empfehlung)": "Błędy i ostrzeżenia (zalecane)",
+"Alles, auch Hinweise und Stilfragen": "Wszystko, także wskazówki i kwestie stylu",
+"Einzelne Meldungen schaltest du mit „; ok“ im Kommentar der Zeile ab.": "Pojedyncze komunikaty wyłączysz, pisząc „; ok” w komentarzu wiersza."
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "„$1” nie znajduje się w otwartym folderze. Przeglądarka może zaglądać tylko do folderów, na które pozwolisz – dodaj folder nadrzędny (np. „Atari”) jako folder wyszukiwania:",
@@ -40320,7 +40353,7 @@ function takteRechnen(pfad, z1, z2) {
   return { min, max, sprung, kurz, lang };
 }
 editor.on('cursorActivity', takteAnzeigen);
-window.ErisStudio = { haltAdresse, eintragUmziehen, ablageSetzen, einfuegen, hauptSetzen, projektLaden, ordnerUmbenennen, ordnerLoeschen, binaerLaden, neuesProjektDialog, projektVorlage, ausgabeBauen, markierungenSetzen, einbauen, atrErzeugen, dateiUebernehmen, binaerUebernehmen, P, bauen, oeffne, beispielLaden, projektAusDateiliste, editor, konsole, starten, emulatorZeigen, status, haltepunkteNeu, herunterladen, gehZu, gehZuQuelle, liveVersuch, ausBytesText, finde, textVon, symbolWert, speicherZeigen };
+window.ErisStudio = { VERSION, haltAdresse, eintragUmziehen, ablageSetzen, einfuegen, hauptSetzen, projektLaden, ordnerUmbenennen, ordnerLoeschen, binaerLaden, neuesProjektDialog, projektVorlage, ausgabeBauen, markierungenSetzen, einbauen, atrErzeugen, dateiUebernehmen, binaerUebernehmen, P, bauen, oeffne, beispielLaden, projektAusDateiliste, editor, konsole, starten, emulatorZeigen, status, haltepunkteNeu, herunterladen, gehZu, gehZuQuelle, liveVersuch, ausBytesText, finde, textVon, symbolWert, speicherZeigen };
 })();
 
 
@@ -53211,6 +53244,41 @@ function absturzAnalyse() {
   return { schwer, befund, hinweise, letzteEigene, pc, s: emu.s, laeuft: E.laeuft, ursache };
 }
 
+function pruefStufe() { try { const v = localStorage.getItem('eris.pruefStufe'); return v === null ? 1 : Math.max(0, Math.min(2, +v)); } catch (e) { return 1; } }
+function stufenRegler(versteckt) {
+  const z = el('div', 'fs-stufe'), st = pruefStufe();
+  z.appendChild(el('span', 'fs-klein', T('Prüfung:', 'Checking:') + ' '));
+  const namen = [[T('Locker', 'Relaxed'), T('Nur sichere Fehler – z. B. Sprung in Daten, RTS mit falschem Stapel, Interrupt ohne RTI', 'Only certain errors – e.g. jump into data, RTS with a wrong stack, interrupt without RTI')],
+    [T('Normal', 'Normal'), T('Fehler und Warnungen (Empfehlung)', 'Errors and warnings (recommended)')],
+    [T('Streng', 'Strict'), T('Alles, auch Hinweise und Stilfragen', 'Everything, including notes and style questions')]];
+  namen.forEach(([n, tip], i) => { const b = el('button', 'fs-stufeknopf' + (i === st ? ' aktiv' : ''), n); b.title = tip; b.onclick = () => { try { localStorage.setItem('eris.pruefStufe', String(i)); } catch (e) { } zeichnen(); }; z.appendChild(b); });
+  if (versteckt > 0) z.appendChild(el('span', 'fs-klein', ' ' + T(versteckt + ' ausgeblendet', versteckt + ' hidden')));
+  z.title = T('Einzelne Meldungen schaltest du mit „; ok“ im Kommentar der Zeile ab.', 'Silence a single message with “; ok” in the comment of that line.');
+  return z;
+}
+// Funde als Text (mit Codeausschnitt ±4 Zeilen) – zum Kopieren und Weitergeben
+function fundeText(liste) {
+  const kopf = '[Eris Studio ' + (S().VERSION || '') + ' – ' + T('Fehlersuche', 'Find bugs') + ']';
+  const teile = liste.map(x => {
+    let t = (x.art === 'fehler' ? T('FEHLER', 'ERROR') : x.art === 'warn' ? T('WARNUNG', 'WARNING') : T('HINWEIS', 'NOTE')) + ': ' + x.text;
+    if (x.tipp) t += '\n' + x.tipp;
+    if (x.ort && x.ort.q) {
+      const q = x.ort.q; t += '\n' + q.f.split('/').pop() + ':' + q.n;
+      try {
+        const d = S().finde(q.f, S().P.haupt), z = d ? (S().textVon(d) || '').split(/\r?\n/) : [];
+        const von = Math.max(1, q.n - 4), bis = Math.min(z.length, q.n + 4), br = String(bis).length;
+        for (let n = von; n <= bis; n++) t += '\n' + (n === q.n ? '>' : ' ') + String(n).padStart(br) + ' | ' + z[n - 1].replace(/\t/g, '    ');
+      } catch (e) { if (x.ort.text) t += '\n> ' + x.ort.text; }
+    }
+    return t;
+  });
+  return kopf + '\n\n' + teile.join('\n\n----\n\n') + '\n';
+}
+function kopieren(text, knopf) {
+  const fertig = () => { if (!knopf) return; const alt = knopf.textContent; knopf.textContent = '✓'; setTimeout(() => knopf.textContent = alt, 1200); };
+  const notfall = () => { const ta = el('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); fertig(); } catch (e) { } ta.remove(); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(fertig, notfall); else notfall();
+}
 // ---------------------------------------------------------------- Fenster
 let fenster = null, werVorschlag = null;
 function oeffnen() {
@@ -53279,11 +53347,19 @@ async function zeichnen() {
     box.appendChild(el('div', 'fs-abschnitt fs-ok', T('✓ Bauen ohne Fehler', '✓ Builds without errors')));
     // Ablauf-Analyse
     let ca = []; try { ca = codeAnalyse(r); } catch (e) { console.warn('Code-Analyse', e); }
+    // Prüf-Stufe: Locker = nur sichere Fehler, Normal = Fehler + Warnungen, Streng = alles (auch Hinweise)
+    const stufe = pruefStufe(), alleCa = ca;
+    ca = ca.filter(x => x.art === 'fehler' || (stufe >= 1 && x.art === 'warn') || stufe >= 2);
+    box.appendChild(stufenRegler(alleCa.length - ca.length));
     if (ca.length) {
       box.appendChild(el('div', 'fs-abschnitt' + (ca.some(x => x.art === 'fehler') ? ' fs-rot' : ''), '🔎 ' + T('Ablauf-Analyse: ', 'Flow analysis: ') + ca.length + T(' Fund' + (ca.length > 1 ? 'e' : ''), ' finding' + (ca.length > 1 ? 's' : ''))));
       box.appendChild(el('div', 'fs-klein', T('Eris Studio hat dein Programm wie der Prozessor durchlaufen – alle Wege ab run/ini, jedem Unterprogramm und jeder Interrupt-Routine – und dabei den Stapel und das Carry mitgezählt.', 'Eris Studio followed your program like the processor – every path from run/ini, every subroutine and interrupt routine – counting the stack and the carry.')));
+      { const l = el('div', 'fs-loesungen'), b = el('button', 'knopf klein', T('📋 Alle Funde kopieren', '📋 Copy all findings'));
+        b.title = T('Alle Funde mit Codeausschnitt in die Zwischenablage – zum Weitergeben, z. B. als Fehlermeldung', 'All findings with code snippets to the clipboard – to pass on, e.g. as a bug report');
+        b.onclick = () => kopieren(fundeText(ca.slice(0, 40)), b); l.appendChild(b); box.appendChild(l); }
       for (const x of ca.slice(0, 40)) {
         const k = karte(x.text, x.art === 'fehler' ? 'fs-fehler' : x.art === 'warn' ? 'fs-warn' : '');
+        { const b = el('button', 'fs-kopie', '📋'); b.title = T('Fund mit Codeausschnitt kopieren', 'Copy finding with code snippet'); b.onclick = ev => { ev.stopPropagation(); kopieren(fundeText([x]), b); }; k.insertBefore(b, k.firstChild); }
         if (x.ort) { const o = el('a', 'fs-ort', x.ort.q.f.split('/').pop() + ':' + x.ort.q.n); o.onclick = () => S().gehZuQuelle(x.ort.q); k.appendChild(o); k.appendChild(el('pre', 'fs-code', x.ort.text)); }
         if (x.tipp) k.appendChild(el('p', null, x.tipp));
         if (x.fix) { const l = el('div', 'fs-loesungen'); l.appendChild(el('span', 'fs-lk', T('Lösung:', 'Fix:'))); const b = el('button', 'knopf fs-loesung', x.fix.text); b.onclick = async () => { b.disabled = true; try { await x.fix.tun(); } finally { b.disabled = false; } }; l.appendChild(b); k.appendChild(l); }
@@ -53530,7 +53606,7 @@ function bauen() {
   const st = el('style'); st.textContent = `.fs-fenster{position:fixed;top:64px;right:30px;width:min(620px,92vw);max-height:82vh;display:flex;flex-direction:column;z-index:9100;background:var(--panel,#1e2129);color:var(--text,#ddd);border:1px solid rgba(128,128,128,.35);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.45);font-size:13px}
 .fs-kopf{display:flex;align-items:center;gap:10px;padding:8px 10px 8px 14px;cursor:move;user-select:none;border-bottom:1px solid rgba(128,128,128,.2)}.fs-kopf b{flex:1}
 .fs-zu{background:none;border:0;color:inherit;font-size:16px;cursor:pointer;opacity:.7}.fs-inhalt{overflow:auto;padding:8px 12px 12px}
-.fs-abschnitt{font-weight:700;margin:10px 0 6px}.fs-ok{color:#57ab5a}.fs-rot{color:#e5534b}.fs-ursache{margin:8px 0;padding:8px 10px;border-left:3px solid #e5534b;background:rgba(229,83,75,.08);border-radius:6px}.fs-klein,.fs-leer{opacity:.7;font-size:12px;margin:4px 0}
+.fs-abschnitt{font-weight:700;margin:10px 0 6px}.fs-ok{color:#57ab5a}.fs-rot{color:#e5534b}.fs-stufe{display:flex;align-items:center;gap:4px;margin:6px 0 2px}.fs-stufeknopf{padding:2px 10px;border:1px solid rgba(128,128,128,.4);background:transparent;color:inherit;border-radius:12px;cursor:pointer;font-size:12px}.fs-stufeknopf.aktiv{background:var(--akzent,#4a8cff);border-color:transparent;color:#fff}.fs-karte{position:relative}.fs-kopie{float:right;margin:-2px -4px 0 8px;padding:2px 6px;border:1px solid rgba(128,128,128,.35);border-radius:6px;background:transparent;color:inherit;cursor:pointer;font-size:12px;opacity:.7}.fs-kopie:hover{opacity:1}.fs-ursache{margin:8px 0;padding:8px 10px;border-left:3px solid #e5534b;background:rgba(229,83,75,.08);border-radius:6px}.fs-klein,.fs-leer{opacity:.7;font-size:12px;margin:4px 0}
 .fs-karte{border:1px solid rgba(128,128,128,.25);border-left:3px solid #888;border-radius:8px;padding:8px 10px;margin:6px 0;line-height:1.45}.fs-karte p{margin:5px 0}
 .fs-fehler{border-left-color:#e5534b}.fs-warn{border-left-color:#d4a72c}.fs-titel{font-weight:600}.fs-ort{font:12px var(--mono,monospace);color:#7fb4ff;cursor:pointer;text-decoration:underline dotted}
 .fs-code{font:12px var(--mono,monospace);background:rgba(0,0,0,.22);padding:4px 8px;border-radius:5px;margin:4px 0;white-space:pre;overflow:auto}
