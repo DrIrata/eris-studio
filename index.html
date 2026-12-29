@@ -46740,7 +46740,7 @@ function findeRoutine(dateien, name) {
 function routinenZeilen(fund, bis) {
   const out = [], zl = fund.f.zeilen;
   let tiefe = 0;
-  for (let i = fund.i; i < Math.min(zl.length, fund.i + 300); i++) {
+  for (let i = fund.i; i < Math.min(zl.length, fund.i + (fund.proc ? 20000 : 300)); i++) {   // .proc: bis .endp, egal wie lang (BoE4: VBI mit über 400 Zeilen)
     const z = zl[i];
     if (/^\s*\.proc\b/i.test(z)) { tiefe++; if (i > fund.i && !fund.proc) break; continue; }
     if (/^\s*\.endp\b/i.test(z)) { if (--tiefe <= 0) break; continue; }
@@ -46748,6 +46748,12 @@ function routinenZeilen(fund, bis) {
     if (i > fund.i && !fund.proc && x.label && !/^[@?]/.test(x.label) && !x.befehl && out.length > 1 && bis === 'label') break;
     if (x.befehl) out.push({ ...x, n: i + 1 });
     if (bis && x.befehl === 'rti') break;
+    // ohne .proc: nach einem unbedingten Ende (jmp/rts/rti) ist die Routine vorbei, wenn das nächste Label von innen nicht angesprungen wird
+    if (!fund.proc && x.befehl && /^(jmp|rts|rti)$/.test(x.befehl)) {
+      let k = i + 1, nl = null; for (; k < Math.min(zl.length, i + 40); k++) { const y = zerlege(zl[k]); if (!y) continue; if (y.label && !/^[@?]/.test(y.label)) { nl = y.label.toLowerCase(); break; } if (y.befehl) break; }
+      const ziele = new Set(out.filter(o => /^(jmp|jsr|b(cc|cs|eq|ne|mi|pl|vc|vs))$/.test(o.befehl)).map(o => (o.operand || '').trim().toLowerCase()));
+      if (!nl || !ziele.has(nl)) break;
+    }
   }
   return out;
 }
@@ -46856,7 +46862,7 @@ function pruefen(r) {
     if (SCHREIBT.has(b)) {
       const a = wertVon(schreibZiel(b, x.operand));
       if (a === undefined) continue;
-      if (a < 0x80 && !osAus && !D.REG_ADR.has(a) && !zpGemeldet.has(a)) {
+      if (a < 0x80 && !osAus && !D.REG_ADR.has(a) && !zpGemeldet.has(a) && !/,\s*[xy]\s*$/i.test(x.operand || '')) {   // indiziert (sta 0,y): Ziel steht erst zur Laufzeit fest
         zpGemeldet.add(a);
         melde('hinweis', x.f, x.n, 'Schreibt in ' + h2(a) + ' – das ist die Nullseite des Betriebssystems ($00–$7F).', 'Frei für eigene Programme sind $80–$FF (ohne BASIC). Das OS kann den Wert jederzeit überschreiben.');
       }
@@ -46915,6 +46921,11 @@ function pruefen(r) {
     if (x.befehl === 'lda' && /^#</.test(x.operand)) { const n2 = alle[k + 1]; if (n2 && n2.befehl === 'sta' && [0x230, 0xD402].includes(wertVon(n2.operand))) { const v = wertVon(x.operand.slice(2)); if (v !== undefined) dlListe.add(v); } }
   }
   const BREITE = { 2: 40, 3: 40, 4: 40, 5: 40, 6: 20, 7: 20, 8: 10, 9: 10, 10: 20, 11: 20, 12: 20, 13: 40, 14: 40, 15: 40 };
+  // Spielfeldbreite aus SDMCTL/DMACTL (Bits 0–1: 1 = schmal 32, 2 = normal 40, 3 = breit 48 Zeichen); mit HSCROL holt ANTIC eine Stufe breiter
+  let pfBreite = 2;
+  for (let k = 0; k < alle.length; k++) { const x = alle[k]; const ziel = x.befehl === 'sta' ? wertVon(x.operand) : x.befehl === 'mva' ? wertVon((x.operand.split(/\s+/)[1] || '')) : undefined; if (ziel !== 0x22F && ziel !== 0xD400) continue;
+    const q = x.befehl === 'mva' ? x.operand.split(/\s+/)[0] : (alle[k - 1] && alle[k - 1].befehl === 'lda' ? alle[k - 1].operand : null); if (!q || q[0] !== '#') continue; const v = wertVon(q); if (v !== undefined && (v & 3)) { pfBreite = v & 3; break; } }
+  const FAKTOR = [0, 0.8, 1, 1.2];
   for (const start of dlListe) {
     if (speicher(start) === undefined) continue;
     const [f0, n0] = ortVon(start);
@@ -46929,7 +46940,7 @@ function pruefen(r) {
       if (modus === 1) { if (b & 0x40) break; const z = speicher(pc + 1) | (speicher(pc + 2) << 8); if (z === start || z === undefined) break; pc = z; gesprungen = true; continue; }
       if (modus >= 2) {
         if (b & 0x40) schirm = speicher(pc + 1) | (speicher(pc + 2) << 8);
-        const br = (BREITE[modus] || 40) * ((b & 0x10) ? 1.2 : 1);
+        const br = (BREITE[modus] || 40) * FAKTOR[(b & 0x10) ? Math.min(3, pfBreite + 1) : pfBreite];
         if (schirm !== null && !schirmGemeldet && (schirm & 0xF000) !== ((schirm + br - 1) & 0xF000)) {
           schirmGemeldet = true; const [f, n] = ortVon(pc);
           melde('fehler', f || f0, f ? n : n0, 'Bildschirmspeicher kreuzt bei ' + h4((schirm + br - 1) & 0xF000) + ' eine 4-KB-Grenze (Zeile ab ' + h4(schirm) + ').', 'ANTIC springt dort an den Anfang des 4-KB-Blocks zurück – Datenmüll. Vor der Grenze in der Displayliste mit LMS (64 + Modus) eine neue Adresse setzen.');
@@ -53387,16 +53398,33 @@ function codeAnalyse(r) {
         if (!zusammen) continue;
         const bereich = T('Schleife Zeile ' + zn(body[0]) + '–' + zn(br), 'loop lines ' + zn(body[0]) + '–' + zn(br));
         // (1) Register geht durch JSR verloren
+        const bodyIdx = new Map(body.map((c, k) => [c.a, k]));
+        // Wird reg nach dem jsr auf irgendeinem Weg durch die Schleife gelesen, bevor es neu gesetzt wird? (Sprünge werden verfolgt)
+        const brauchtNach = (j, reg) => {
+          const offen = [j + 1], gesehen = new Set();
+          while (offen.length) {
+            const p = offen.pop(); if (p >= body.length || gesehen.has(p)) continue; gesehen.add(p);
+            const c = body[p];
+            if (LIEST[reg](c)) return c;
+            if (UEBERSCHREIBT[reg].test(c.mn) || (c.mn === 'JSR' && jsrAendert(c, reg))) continue;
+            if (c.mn === 'RTS' || c.mn === 'RTI' || c.mn === 'BRK') continue;
+            if (c.mn === 'JMP') { if (c.art === 'abs' && bodyIdx.has(c.arg)) offen.push(bodyIdx.get(c.arg)); continue; }   // Sprung aus der Schleife hinaus: dort wird reg nicht mehr gebraucht
+            if (c.art === 'rel') { if (bodyIdx.has(c.ziel)) offen.push(bodyIdx.get(c.ziel)); if (p + 1 < body.length) offen.push(p + 1); continue; }
+            offen.push(p + 1);
+          }
+          return null;
+        };
         body.forEach((b, j) => {
           if (b.mn !== 'JSR') return;
           for (const reg of ['X', 'Y']) {
-            let braucht = null;
-            for (let k = 1; k < body.length; k++) {
-              const c = body[(j + k) % body.length];
-              if (LIEST[reg](c)) { braucht = c; break; }
-              if (UEBERSCHREIBT[reg].test(c.mn) || (c.mn === 'JSR' && jsrAendert(c, reg))) break;
-            }
+            const braucht = brauchtNach(j, reg);
             if (!braucht) continue;
+            // Rückgabewert statt Schleifenregister: Die Schleife selbst setzt reg nie (nur Unterprogramme tun es) –
+            // oder direkt nach dem jsr wird reg als Ergebnis ausgewertet (txa, cpx #…, stx …)
+            const regR = reg === 'X' ? /^(LDX|INX|DEX|TAX|TSX)$/ : /^(LDY|INY|DEY|TAY)$/;
+            if (!body.some(c => regR.test(c.mn))) continue;
+            const naechster = body[j + 1];
+            if (naechster === braucht && new RegExp('^(T' + reg + 'A|CP' + reg + '|ST' + reg + ')$').test(braucht.mn)) continue;
             const w = jsrAendert(b, reg); if (!w) continue;
             if (w.nurLaden && [...w.nurLaden].every(m => body.some(c => (c.mn === 'ST' + reg || c.mn === 'LD' + reg) && c.arg === m && (c.art === 'zp' || c.art === 'abs')))) continue;   // Aufrufer hat X dort hineingeschrieben oder von dort geladen
             const ziel = name(b.arg) || h4(b.arg);
