@@ -968,6 +968,9 @@ html.eclipse .paneltitel .vtitel, html.eclipse .paneltitel .ptext { font-family:
 .versliste { display: flex; flex-direction: column; }
 .verszeile { display: flex; gap: 14px; padding: 4px 6px; border-bottom: 1px solid var(--linie); cursor: pointer; font-size: 12px; align-items: baseline; }
 .verszeile:hover, .verszeile.offen { background: rgba(128,128,128,.1); }
+.versweg { margin-left: auto; background: none; border: 0; color: inherit; cursor: pointer; opacity: 0; font-size: 12px; padding: 0 4px; }
+.verszeile:hover .versweg { opacity: .7; } .versweg:hover { opacity: 1 !important; }
+.versalleweg { margin-left: 12px; }
 .verszeit { font-family: var(--mono); min-width: 150px; }
 .versok { color: #57ab5a; min-width: 70px; } .versfehler { color: #e5534b; min-width: 70px; }
 .versdat { color: var(--text3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2886,6 +2889,7 @@ class Assembler {
   emit(bs) {
     if (this.ladepc === null) throw new AsmFehler('org fehlt vor dem ersten Byte');
     const s = this.segs[this.segs.length - 1];
+    if (s && !s.daten.length && s.fuell === undefined) s.fuell = !!this.fuellen;   // opt f+/f- gilt je Block (wie MADS)
     if (this.letzter && this.z) { this.quelle[this.pc] = { f: this.z.f, n: this.z.n }; (s.q = s.q || {})[s.daten.length] = { f: this.z.f, n: this.z.n, pc: this.pc }; }
     if (this.letzter && this.inBefehl) this.befehlsStart.add(this.pc);      // hier beginnt ein Prozessorbefehl (für die Code-Prüfung)
     for (const b of bs) {
@@ -2965,6 +2969,13 @@ class Assembler {
     }
     // MADS: ein anonymes Label „@“ vor einem Befehl gilt erst nach dessen Operand
     // (in der Zeile selbst zeigt @- auf das vorige, @+ auf dieses)
+    // Ausnahme Makroaufruf („@  FoundGround“): das @ markiert den Anfang des Makros und zählt sofort –
+    // ein @+ im Makro ohne eigenes folgendes @ zeigt dann (wie bei MADS) auf das nächste @ HINTER dem Aufruf.
+    if (label === '@' && mn && !mn.startsWith('.') && this.makros[mn.toLowerCase()]) {
+      this.anonJetzt.push(this.pc);
+      this.zeileRest(z, p);
+      return;
+    }
     if (label === '@' && mn && !mn.startsWith('.')) {
       const anonPc = this.pc;
       try { this.zeileRest(z, p); } finally { this.anonJetzt.push(anonPc); }
@@ -3292,15 +3303,21 @@ class Assembler {
     return a.trim();
   }
 
-  // "TEXT"+$40 / 'TEXT'-1 (MADS): Versatz auf jedes Zeichen; bei "…" (Bildschirmcode) wird
-  // erst auf ATASCII addiert und dann umgerechnet – genau wie MADS
+  // "TEXT"+$40 / 'TEXT'-1 (MADS): Versatz auf jedes Zeichen. Bei "…" in .byte/.db/dta d (Bildschirmcode)
+  // wird – wie im aktuellen MADS 2.x – ERST in Bildschirmcode umgerechnet und DANN der Versatz addiert
+  // (so landen +$40/+$80/+$C0 als Farbbits in ANTIC-Modus 6/7). MADS 1.9.9 rechnete andersherum.
+  // .sb rechnet weiter erst ATASCII + Versatz, dann um.
   kettePlus(z, x, mn) {
     const m = x.match(/^([cdCD])?(["'])(.*)\2(\*?)\s*([+-].+)$/);
     if (!m) return null;
     const n = this.wertMuss(z, '0' + m[5]);
     const art = m[1] ? m[1].toLowerCase() : (m[2] === '"' && mn !== '.by' && mn !== 'dtac' ? 'd' : 'c');
     const inv = m[4] ? 0x80 : 0;
-    return Array.from(m[3]).map(c => { const a = ((c.charCodeAt(0) & 255) + n) & 255; return (art === 'd' || mn === '.sb' ? intern(a) : a) | inv; });
+    return Array.from(m[3]).map(c => {
+      const z0 = c.charCodeAt(0) & 255;
+      if (art === 'd' && mn !== '.sb') return ((intern(z0) + n) & 255) | inv;
+      const a = (z0 + n) & 255; return (mn === '.sb' ? intern(a) : a) | inv;
+    });
   }
   zeichenkette(x) {
     const m = x.match(/^([cdCD])?(["'])(.*)\2(\*)?$/);
@@ -3637,7 +3654,8 @@ class Assembler {
           // MADS spart das zweite lda nur, wenn der Wert schon im 1. Durchlauf bekannt ist
           const mk = 'mwa:' + z.f + ':' + z.n + ':' + this.rnr;
           const nurZahl = !this.adressBezug;
-          if (this.pas === 1) this.wahl[mk] = nurZahl && v !== undefined && (v & 255) === ((v >> 8) & 255);
+          // beim ERSTEN Antreffen entscheiden (der Zähler rnr kann sich im 2. Durchlauf verschieben, wenn Makros erst später definiert sind)
+          if (!(mk in this.wahl)) this.wahl[mk] = nurZahl && v !== undefined && (v & 255) === ((v >> 8) & 255);
           this.befehl(z, 'ld' + r, '#<(' + q.slice(1) + ')'); this.befehl(z, 'st' + r, ziel);
           zwischen();
           if (!this.wahl[mk]) this.befehl(z, 'ld' + r, '#>(' + q.slice(1) + ')');
@@ -3889,7 +3907,7 @@ class Assembler {
     const out = []; let ende = null;
     for (const s of this.segs) {
       if (s.ende <= s.start) continue;
-      if (this.fuellen && ende !== null && s.start > ende) for (let a = ende; a < s.start; a++) out.push(0xFF);
+      if ((s.fuell !== undefined ? s.fuell : this.fuellen) && ende !== null && s.start > ende) for (let a = ende; a < s.start; a++) out.push(0xFF);
       for (const b of s.daten) out.push(b);
       ende = s.ende;
     }
@@ -26898,6 +26916,7 @@ kap('belegung', 'Memory usage of your program', 'Programming', `
 </ul>`);
 kap('versionen', 'Versions – back to an earlier state', 'Programming', `
 <p>On <b>every build</b> Eris Studio automatically saves the state of all text files of your project – only if something changed since last time. The states are kept in the project folder in the hidden subfolder <code>.versionen</code> (the last 100). If the folder is read-only (browser), Eris Studio keeps the last 20 states in the browser.</p>
+<p>To remove versions you no longer need, open the “Versions” tab: 🗑 at the end of a row (appears on hover) deletes that one version, “🗑 Delete all” at the top deletes all versions of the project. Your files themselves stay unchanged.</p>
 <p>The <b>Versions</b> tab at the bottom lists all states with time, whether the build worked and which files changed. Click a state to see its files:</p>
 <ul>
 <li><b>Differences</b> – line by line what is different now (− now, + saved state).</li>
@@ -28026,6 +28045,7 @@ const HILFE = [
 </ul>` },
 { id: 'versionen', titel: 'Versionen – zurück zu einem früheren Stand', gruppe: 'Programmieren', html: `
 <p>Bei <b>jedem Bauen</b> sichert Eris Studio automatisch den Stand aller Textdateien deines Projekts – aber nur, wenn sich seit dem letzten Mal etwas geändert hat. Die Stände liegen im Projektordner im unsichtbaren Unterordner <code>.versionen</code> (die letzten 100). Ist der Ordner nur lesbar (Browser), merkt sich Eris Studio die letzten 20 Stände im Browser.</p>
+<p>Nicht mehr gebrauchte Stände löschst du im Reiter „Versionen“: 🗑 am Ende einer Zeile (erscheint beim Drüberfahren) löscht diesen einen Stand, „🗑 Alle löschen“ oben alle Stände des Projekts. Deine Dateien selbst bleiben dabei unverändert.</p>
 <p>Im Reiter <b>Versionen</b> unten siehst du alle Stände mit Uhrzeit, ob das Bauen geklappt hat und welche Dateien sich geändert haben. Ein Klick auf einen Stand zeigt seine Dateien:</p>
 <ul>
 <li><b>Unterschiede</b> – Zeile für Zeile, was jetzt anders ist (− jetzt, + gesicherter Stand).</li>
@@ -39008,7 +39028,12 @@ async function bauen(danachStarten) {
     if (d) gehZu(d.pfad, f.zeile);
     return null;
   }
-  const xexName = P.haupt.replace(/\.[^.\/]+$/, '') + '.xex';
+  // Fertiges Disketten-Abbild aus dem Quelltext (OPT h- mit eigenem ATR-Kopf $96 $02, wie bei WUDSN mit
+  // „@com.wudsn.ide.lng.outputfileextension=.atr“): als .atr speichern und im Emulator von Diskette booten
+  const hd = P.dateien.get(P.haupt);
+  const wudsnEndung = ((hd ? textVon(hd).slice(0, 4000) : '').match(/@com\.wudsn\.ide\.\w+\.outputfileextension\s*=\s*\.?(\w+)/i) || [])[1];
+  const rohAtr = !!(r.datei && r.datei.length > 16 && r.datei[0] === 0x96 && r.datei[1] === 0x02 && r.datei !== r.xex);
+  const xexName = P.haupt.replace(/\.[^.\/]+$/, '') + (rohAtr ? '.atr' : wudsnEndung && /^(xex|com|exe|bin|obx|atr)$/i.test(wudsnEndung) && r.datei !== r.xex ? '.' + wudsnEndung.toLowerCase() : '.xex');
   const labName = P.haupt.replace(/\.[^.\/]+$/, '') + '.lab';
   let geschrieben = false;
   const sonderAusgabe = ausgabeArt();      // Bootdiskette, Kassette, Steckmodul: keine .xex schreiben
@@ -39035,6 +39060,11 @@ async function bauen(danachStarten) {
       if (aus.modul) { if (!window.ErisEmu) return r; emulatorZeigen(true); if (r.symbole) ErisEmu.setzeSymbole(r.symbole); ErisEmu.E.routinen = routinenListe(); haltepunkteNeu(); ErisEmu.modulEinstecken(aus.bytes, ausName.split('/').pop()); }
       else starten(aus.emu || aus.bytes, ausName);
     }
+    return r;
+  }
+  if (rohAtr) {
+    konsole(T('💾 Der Quelltext baut ein fertiges Disketten-Abbild (eigener ATR-Kopf) – der Emulator bootet ' + xexName.split('/').pop() + ' von Laufwerk D1:.', '💾 The source builds a complete disk image (its own ATR header) – the emulator boots ' + xexName.split('/').pop() + ' from drive D1:.'), 'info');
+    if (danachStarten) starten(r.datei, xexName);
     return r;
   }
   if (danachStarten) starten(r.xex, xexName);
@@ -39559,10 +39589,10 @@ async function versionSichern(ok) {
 async function versStand(e, dir) { if (e.dateien) return e.dateien; return (await versLies(dir, e.datei)).dateien; }
 function versZeit(t) {
   const d = new Date(t), h = new Date(), gestern = new Date(h.getFullYear(), h.getMonth(), h.getDate() - 1);
-  const uhr = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-  if (d.toDateString() === h.toDateString()) return 'heute ' + uhr;
-  if (d.toDateString() === gestern.toDateString()) return 'gestern ' + uhr;
-  return d.toLocaleDateString('de-DE') + ' ' + uhr;
+  const loc = T('de-DE', 'en-GB'), uhr = d.toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  if (d.toDateString() === h.toDateString()) return T('heute ', 'today ') + uhr;
+  if (d.toDateString() === gestern.toDateString()) return T('gestern ', 'yesterday ') + uhr;
+  return d.toLocaleDateString(loc) + ' ' + uhr;
 }
 // einfacher Zeilenvergleich (gemeinsamer Anfang/Ende abgeschnitten, Mitte per LCS)
 function zeilenDiff(a, b) {
@@ -39583,47 +39613,67 @@ function zeilenDiff(a, b) {
 }
 async function versZurueck(pfad, text) {
   let d = datei(pfad);
-  if (!d) { status(pfad + ' gibt es nicht mehr im Projekt'); return; }
+  if (!d) { status(T(pfad + ' gibt es nicht mehr im Projekt', pfad + ' no longer exists in the project')); return; }
   if (d.text === null && !d.doc) await textLaden(d);
   oeffne(pfad);
   if (d.doc) d.doc.setValue(text);
-  status('↺ ' + pfad + ' auf den gesicherten Stand zurückgeholt – rückgängig mit ' + MOD + 'Z, speichern mit ' + MOD + 'S');
+  status(T('↺ ' + pfad + ' auf den gesicherten Stand zurückgeholt – rückgängig mit ' + MOD + 'Z, speichern mit ' + MOD + 'S', '↺ ' + pfad + ' restored to the saved version – undo with ' + MOD + 'Z, save with ' + MOD + 'S'));
+}
+// Stände löschen: einzeln oder alle (Projektordner: Datei stand-NNN.json + Eintrag in index.json; Browser: nur der Eintrag)
+async function versLoeschen(eintraege) {
+  const { dir, idx } = await versIndex();
+  const weg = new Set(eintraege.map(e => e.zeit + '|' + (e.datei || '')));
+  if (dir) for (const e of idx.staende) if (weg.has(e.zeit + '|' + (e.datei || '')) && e.datei) { try { await dir.removeEntry(e.datei); } catch (x) { } }
+  idx.staende = idx.staende.filter(e => !weg.has(e.zeit + '|' + (e.datei || '')));
+  if (dir) await versSchreib(dir, 'index.json', idx); else speicher.set(versLsKey(), idx);
+  versionenZeigen();
 }
 async function versionenZeigen() {
   const s = $('#versionen'); if (!s) return;
   s.innerHTML = '';
-  if (!P.haupt) { s.appendChild(el('div', 'leerhinweis', 'Noch nichts gebaut. Bei jedem Bauen sichert Eris Studio automatisch den Stand aller Dateien deines Projekts – hier kannst du dann zurückspringen.')); return; }
+  if (!P.haupt) { s.appendChild(el('div', 'leerhinweis', T('Noch nichts gebaut. Bei jedem Bauen sichert Eris Studio automatisch den Stand aller Dateien deines Projekts – hier kannst du dann zurückspringen.', 'Nothing built yet. Every build automatically saves the state of all files of your project – you can jump back here.'))); return; }
   const { dir, idx } = await versIndex();
   const kopf = el('div', 'skkopf');
-  kopf.innerHTML = '<b>' + idx.staende.length + ' gesicherte Stände</b> von ' + esc(versProjekt() || P.name || 'Projekt') + ' · ' + (dir ? 'gespeichert im Projektordner unter „.versionen“ (die letzten ' + VERS_MAX + ')' : 'gespeichert im Browser (die letzten ' + VERS_MAX_LS + ')');
+  const n = idx.staende.length, pn = esc(versProjekt() || P.name || T('Projekt', 'project'));
+  kopf.innerHTML = T('<b>' + n + ' gesicherte Stände</b> von ' + pn + ' · ' + (dir ? 'gespeichert im Projektordner unter „.versionen“ (die letzten ' + VERS_MAX + ')' : 'gespeichert im Browser (die letzten ' + VERS_MAX_LS + ')'),
+    '<b>' + n + ' saved ' + (n === 1 ? 'version' : 'versions') + '</b> of ' + pn + ' · ' + (dir ? 'stored in the project folder under “.versionen” (the last ' + VERS_MAX + ')' : 'stored in the browser (the last ' + VERS_MAX_LS + ')'));
+  if (n) {
+    const alleWeg = el('button', 'knopf klein versalleweg', T('🗑 Alle löschen', '🗑 Delete all'));
+    alleWeg.title = T('Alle gesicherten Stände dieses Projekts löschen – deine Dateien selbst bleiben unverändert', 'Delete all saved versions of this project – your files themselves stay unchanged');
+    alleWeg.onclick = ev => { ev.stopPropagation(); if (!confirm(T('Alle ' + n + ' gesicherten Stände löschen?\nDas lässt sich nicht rückgängig machen. Deine Dateien selbst bleiben unverändert.', 'Delete all ' + n + ' saved versions?\nThis cannot be undone. Your files themselves stay unchanged.'))) return; versLoeschen(idx.staende.slice()); };
+    kopf.appendChild(alleWeg);
+  }
   s.appendChild(kopf);
-  if (!idx.staende.length) { s.appendChild(el('div', 'leerhinweis', 'Noch kein Stand gesichert – der erste entsteht beim nächsten Bauen.')); return; }
+  if (!idx.staende.length) { s.appendChild(el('div', 'leerhinweis', T('Noch kein Stand gesichert – der erste entsteht beim nächsten Bauen.', 'No version saved yet – the first one is created with the next build.'))); return; }
   const liste = el('div', 'versliste');
   [...idx.staende].reverse().forEach((e, nr) => {
     const z = el('div', 'verszeile');
     const g = e.geaendert || [];
-    z.innerHTML = '<span class="verszeit">' + versZeit(e.zeit) + '</span><span class="' + (e.ok ? 'versok' : 'versfehler') + '">' + (e.ok ? '✓ gebaut' : '✗ Fehler') + '</span><span class="versdat">' + (nr === idx.staende.length - 1 ? 'erster Stand' : g.length ? 'geändert: ' + esc(g.map(x => x.split('/').pop()).join(', ')) : '') + '</span>';
+    z.innerHTML = '<span class="verszeit">' + versZeit(e.zeit) + '</span><span class="' + (e.ok ? 'versok' : 'versfehler') + '">' + (e.ok ? T('✓ gebaut', '✓ built') : T('✗ Fehler', '✗ error')) + '</span><span class="versdat">' + (nr === idx.staende.length - 1 ? T('erster Stand', 'first version') : g.length ? T('geändert: ', 'changed: ') + esc(g.map(x => x.split('/').pop()).join(', ')) : '') + '</span>';
+    const weg = el('button', 'versweg', '🗑'); weg.title = T('Diesen Stand löschen', 'Delete this version');
+    weg.onclick = ev => { ev.stopPropagation(); if (!confirm(T('Den Stand von ' + versZeit(e.zeit) + ' löschen?', 'Delete the version from ' + versZeit(e.zeit) + '?'))) return; versLoeschen([e]); };
+    z.appendChild(weg);
     z.onclick = async () => {
       const offen = z.nextSibling && z.nextSibling.classList && z.nextSibling.classList.contains('versdetail');
       liste.querySelectorAll('.versdetail').forEach(x => x.remove());
       liste.querySelectorAll('.verszeile').forEach(x => x.classList.remove('offen'));
       if (offen) return;
       z.classList.add('offen');
-      const det = el('div', 'versdetail'); z.after(det); det.textContent = 'lade …';
-      let stand; try { stand = await versStand(e, dir); } catch (x) { det.textContent = 'Dieser Stand konnte nicht gelesen werden.'; return; }
+      const det = el('div', 'versdetail'); z.after(det); det.textContent = T('lade …', 'loading …');
+      let stand; try { stand = await versStand(e, dir); } catch (x) { det.textContent = T('Dieser Stand konnte nicht gelesen werden.', 'This version could not be read.'); return; }
       det.innerHTML = '';
-      const alle = el('button', 'knopf klein', '↺ Ganzen Stand zurückholen'); alle.title = 'Alle Dateien dieses Stands zurückholen (rückgängig machbar)';
-      alle.onclick = async ev => { ev.stopPropagation(); if (!confirm('Alle ' + Object.keys(stand).length + ' Dateien auf den Stand von ' + versZeit(e.zeit) + ' zurücksetzen?\n(Jede Datei lässt sich danach mit ' + MOD + 'Z rückgängig machen.)')) return; for (const k in stand) { const d = datei(k); if (d && textVon(d) !== stand[k]) await versZurueck(k, stand[k]); } status('↺ Stand von ' + versZeit(e.zeit) + ' zurückgeholt'); };
+      const alle = el('button', 'knopf klein', T('↺ Ganzen Stand zurückholen', '↺ Restore whole version')); alle.title = T('Alle Dateien dieses Stands zurückholen (rückgängig machbar)', 'Restore all files of this version (can be undone)');
+      alle.onclick = async ev => { ev.stopPropagation(); const nd = Object.keys(stand).length; if (!confirm(T('Alle ' + nd + ' Dateien auf den Stand von ' + versZeit(e.zeit) + ' zurücksetzen?\n(Jede Datei lässt sich danach mit ' + MOD + 'Z rückgängig machen.)', 'Reset all ' + nd + ' files to the version from ' + versZeit(e.zeit) + '?\n(Each file can be undone afterwards with ' + MOD + 'Z.)'))) return; for (const k in stand) { const d = datei(k); if (d && textVon(d) !== stand[k]) await versZurueck(k, stand[k]); } status(T('↺ Stand von ' + versZeit(e.zeit) + ' zurückgeholt', '↺ Version from ' + versZeit(e.zeit) + ' restored')); };
       det.appendChild(alle);
       for (const k of Object.keys(stand).sort()) {
         const d = datei(k); if (d && d.text === null && !d.doc) await textLaden(d);
         const jetzt = d ? textVon(d) : null, gleich = jetzt === stand[k];
         const r = el('div', 'versdatei');
         r.appendChild(el('span', 'versname', k));
-        r.appendChild(el('span', gleich ? 'versgleich' : 'versanders', jetzt === null ? 'gibt es nicht mehr' : gleich ? 'wie jetzt' : 'anders als jetzt'));
+        r.appendChild(el('span', gleich ? 'versgleich' : 'versanders', jetzt === null ? T('gibt es nicht mehr', 'no longer exists') : gleich ? T('wie jetzt', 'same as now') : T('anders als jetzt', 'differs from now')));
         if (!gleich) {
-          const v = el('button', 'knopf klein', 'Unterschiede'); const zb = el('button', 'knopf klein', '↺ zurückholen');
-          v.onclick = ev => { ev.stopPropagation(); const n = r.nextSibling; if (n && n.classList.contains('versdiff')) { n.remove(); return; } const df = zeilenDiff(jetzt || '', stand[k]); const box = el('div', 'versdiff'); if (!df.length) box.textContent = 'nur Leerzeichen/Zeilenenden verschieden'; box.appendChild(el('div', 'versdiffkopf', '− jetzt   + gesicherter Stand (' + versZeit(e.zeit) + ')')); for (const [art, nrz, t] of df.slice(0, 400)) box.appendChild(el('div', art === '+' ? 'dplus' : 'dminus', art + String(nrz).padStart(5) + '  ' + t)); if (df.length > 400) box.appendChild(el('div', 'emuklein', '… und ' + (df.length - 400) + ' weitere Zeilen')); r.after(box); };
+          const v = el('button', 'knopf klein', T('Unterschiede', 'Differences')); const zb = el('button', 'knopf klein', T('↺ zurückholen', '↺ restore'));
+          v.onclick = ev => { ev.stopPropagation(); const n = r.nextSibling; if (n && n.classList.contains('versdiff')) { n.remove(); return; } const df = zeilenDiff(jetzt || '', stand[k]); const box = el('div', 'versdiff'); if (!df.length) box.textContent = T('nur Leerzeichen/Zeilenenden verschieden', 'only spaces/line endings differ'); box.appendChild(el('div', 'versdiffkopf', T('− jetzt   + gesicherter Stand (', '− now   + saved version (') + versZeit(e.zeit) + ')')); for (const [art, nrz, t] of df.slice(0, 400)) box.appendChild(el('div', art === '+' ? 'dplus' : 'dminus', art + String(nrz).padStart(5) + '  ' + t)); if (df.length > 400) box.appendChild(el('div', 'emuklein', T('… und ' + (df.length - 400) + ' weitere Zeilen', '… and ' + (df.length - 400) + ' more lines'))); r.after(box); };
           zb.onclick = ev => { ev.stopPropagation(); versZurueck(k, stand[k]); setTimeout(versionenZeigen, 100); };
           r.append(v, zb);
         }
