@@ -1146,6 +1146,21 @@ html.ohneGl { --glbreite: 0px !important; }
 /* Startwarnung für Browser ohne Ordnerzugriff */
 .browserhinweis { position: fixed; top: 0; left: 0; right: 0; z-index: 9000; display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: #5a4410; color: #ffe9b0; font-size: 13px; box-shadow: 0 2px 8px rgba(0,0,0,.4); }
 .browserhinweis .fensterzu { color: #ffe9b0; }
+
+/* Statusleiste: Internetgeschwindigkeit */
+#status .stnetz { cursor: pointer; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#status .stnetz.gut { color: #5fd38a; }
+#status .stnetz.mittel { color: #e8c35a; }
+#status .stnetz.schlecht { color: #ef6b6b; }
+#status .stnetz.aus { opacity: .5; }
+#status .stnetz.misst { opacity: .7; }
+#status .stuhr { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Probleme: fehlende Variablen anlegen */
+#probleme .varleiste { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; background: var(--bg2); cursor: default; }
+#probleme .varauto { display: inline-flex; align-items: center; gap: 4px; color: var(--text2); font-size: 12px; cursor: pointer; }
+#probleme .varknopf { margin-left: 8px; padding: 1px 8px; }
+#probleme .varhinweis { margin-left: 8px; color: #e8c35a; font-size: 12px; }
 </style>
 </head>
 <body>
@@ -1245,11 +1260,13 @@ html.ohneGl { --glbreite: 0px !important; }
     <span id="stBau">Bereit</span>
     <span id="stHaupt"></span>
     <span class="luecke"></span>
+    <span id="stNetz" class="stnetz"></span>
     <span id="stTakte" class="sttakte"></span>
     <span id="stPos"></span>
     <span id="stDatei"></span>
     <span title="Eigener Editor – ohne fremde Bibliotheken">Editor: ErisEdit 1.0</span>
     <span>MADS-kompatibel</span>
+    <span id="stUhr" class="stuhr"></span>
   </footer>
 </div>
 <div id="tooltip"></div>
@@ -2215,7 +2232,11 @@ function ohneKommentar(t) {
 
 // Liste an Kommas trennen (nicht in Klammern / Anführungszeichen)
 // Atari-Hardware- und OS-Namen (aus der Speicherkarte, ohne allgemeine Wörter wie TEMP oder STATUS): gelten automatisch, wenn das Programm sie nicht selbst definiert
-const ATARI_HW = {CASINI:0x2,WARMST:0x8,DOSVEC:0xA,DOSINI:0xC,APPMHI:0xE,POKMSK:0x10,BRKKEY:0x11,RTCLOK:0x12,ICCOMT:0x17,DSKFMS:0x18,DSKUTL:0x1A,PTIMOT:0x1C,PBPNT:0x1D,PBUFSZ:0x1E,PTEMP:0x1F,ICHIDZ:0x20,ICDNOZ:0x21,ICCOMZ:0x22,ICSTAZ:0x23,ICBALZ:0x24,ICPTLZ:0x26,ICBLLZ:0x28,ICAX1Z:0x2A,ICAX2Z:0x2B,ICSPRZ:0x2C,ICIDNO:0x2E,CIOCHR:0x2F,CHKSUM:0x31,BUFRLO:0x32,BFENLO:0x34,CRETRY:0x36,DRETRY:0x37,BUFRFL:0x38,RECVDN:0x39,XMTDON:0x3A,CHKSNT:0x3B,NOCKSM:0x3C,SOUNDR:0x41,CRITIC:0x42,FMSZPG:0x43,CASSBT:0x4B,ATRACT:0x4D,DRKMSK:0x4E,COLRSH:0x4F,LMARGN:0x52,RMARGN:0x53,ROWCRS:0x54,COLCRS:0x55,DINDEX:0x57,SAVMSC:0x58,OLDROW:0x5A,OLDCOL:0x5B,OLDCHR:0x5D,OLDADR:0x5E,NEWROW:0x60,NEWCOL:0x61,LOGCOL:0x63,RAMTOP:0x6A,ROWAC:0x70,COLAC:0x72,DELTAR:0x76,DELTAC:0x77,ROWINC:0x79,COLINC:0x7A,FR0:0xD4,FR1:0xE0,FR2:0xE6,FRX:0xEC,CIX:0xF2,INBUFF:0xF3,FLPTR:0xFC,FPTR2:0xFE,VDSLST:0x200,VPRCED:0x202,VINTER:0x204,VBREAK:0x206,VKEYBD:0x208,VSERIN:0x20A,VSEROR:0x20C,VSEROC:0x20E,VTIMR1:0x210,VTIMR2:0x212,VTIMR4:0x214,VIMIRQ:0x216,CDTMV1:0x218,CDTMV2:0x21A,CDTMV3:0x21C,CDTMV4:0x21E,CDTMV5:0x220,VVBLKI:0x222,VVBLKD:0x224,CDTMA1:0x226,CDTMA2:0x228,CDTMF3:0x22A,SRTIMR:0x22B,CDTMF4:0x22C,CDTMF5:0x22E,SDMCTL:0x22F,SDLSTL:0x230,SDLSTH:0x231,SSKCTL:0x232,LPENH:0x234,LPENV:0x235,BRKKY:0x236,CDEVIC:0x23A,CCOMND:0x23B,CAUX1:0x23C,CAUX2:0x23D,ERRFLG:0x23F,DFLAGS:0x240,DBSECT:0x241,BOOTAD:0x242,COLDST:0x244,DSKTIM:0x246,PDVMSK:0x247,GPRIOR:0x26F,PADDL0:0x270,PADDL1:0x271,PADDL2:0x272,PADDL3:0x273,PADDL4:0x274,PADDL5:0x275,PADDL6:0x276,PADDL7:0x277,STICK0:0x278,STICK1:0x279,STICK2:0x27A,STICK3:0x27B,PTRIG0:0x27C,PTRIG1:0x27D,PTRIG2:0x27E,PTRIG3:0x27F,PTRIG4:0x280,PTRIG5:0x281,PTRIG6:0x282,PTRIG7:0x283,STRIG0:0x284,STRIG1:0x285,STRIG2:0x286,STRIG3:0x287,TXTROW:0x290,TXTCOL:0x291,TINDEX:0x293,TXTMSC:0x294,TXTOLD:0x296,ESCFLG:0x2A2,TABMAP:0x2A3,LOGMAP:0x2B2,INVFLG:0x2B6,FILFLG:0x2B7,SCRFLG:0x2BB,SHFLOK:0x2BE,BOTSCR:0x2BF,PCOLR0:0x2C0,PCOLR1:0x2C1,PCOLR2:0x2C2,PCOLR3:0x2C3,COLOR0:0x2C4,COLOR1:0x2C5,COLOR2:0x2C6,COLOR3:0x2C7,COLOR4:0x2C8,RUNAD:0x2E0,INITAD:0x2E2,RAMSIZ:0x2E4,MEMTOP:0x2E5,MEMLO:0x2E7,DVSTAT:0x2EA,CBAUDL:0x2EE,CBAUDH:0x2EF,CRSINH:0x2F0,KEYDEL:0x2F1,CH1:0x2F2,CHACT:0x2F3,CHBAS:0x2F4,ATACHR:0x2FB,CH:0x2FC,FILDAT:0x2FD,DSPFLG:0x2FE,SSFLAG:0x2FF,DDEVIC:0x300,DUNIT:0x301,DCOMND:0x302,DSTATS:0x303,DBUFLO:0x304,DBUFHI:0x305,DTIMLO:0x306,DBYTLO:0x308,DBYTHI:0x309,DAUX1:0x30A,DAUX2:0x30B,HATABS:0x31A,ICHID:0x340,ICDNO:0x341,ICCOM:0x342,ICSTA:0x343,ICBAL:0x344,ICBAH:0x345,ICPTL:0x346,ICBLL:0x348,ICBLH:0x349,ICAX1:0x34A,ICAX2:0x34B,ICAX3:0x34C,IOCB1:0x350,IOCB2:0x360,IOCB3:0x370,IOCB4:0x380,IOCB5:0x390,IOCB6:0x3A0,IOCB7:0x3B0,BASICF:0x3F8,CARTCS:0xBFFA,CARTFG:0xBFFD,CARTAD:0xBFFE,HPOSP0:0xD000,M0PF:0xD000,HPOSP1:0xD001,M1PF:0xD001,HPOSP2:0xD002,M2PF:0xD002,HPOSP3:0xD003,M3PF:0xD003,HPOSM0:0xD004,P0PF:0xD004,HPOSM1:0xD005,P1PF:0xD005,HPOSM2:0xD006,P2PF:0xD006,HPOSM3:0xD007,P3PF:0xD007,M0PL:0xD008,SIZEP0:0xD008,M1PL:0xD009,SIZEP1:0xD009,M2PL:0xD00A,SIZEP2:0xD00A,M3PL:0xD00B,SIZEP3:0xD00B,P0PL:0xD00C,SIZEM:0xD00C,GRAFP0:0xD00D,P1PL:0xD00D,GRAFP1:0xD00E,P2PL:0xD00E,GRAFP2:0xD00F,P3PL:0xD00F,GRAFP3:0xD010,TRIG0:0xD010,GRAFM:0xD011,TRIG1:0xD011,COLPM0:0xD012,TRIG2:0xD012,COLPM1:0xD013,TRIG3:0xD013,COLPM2:0xD014,PAL:0xD014,COLPM3:0xD015,COLPF0:0xD016,COLPF1:0xD017,COLPF2:0xD018,COLPF3:0xD019,COLBK:0xD01A,PRIOR:0xD01B,VDELAY:0xD01C,GRACTL:0xD01D,HITCLR:0xD01E,CONSOL:0xD01F,AUDF1:0xD200,POT0:0xD200,AUDC1:0xD201,POT1:0xD201,AUDF2:0xD202,POT2:0xD202,AUDC2:0xD203,POT3:0xD203,AUDF3:0xD204,POT4:0xD204,AUDC3:0xD205,POT5:0xD205,AUDF4:0xD206,POT6:0xD206,AUDC4:0xD207,POT7:0xD207,ALLPOT:0xD208,AUDCTL:0xD208,KBCODE:0xD209,STIMER:0xD209,RANDOM:0xD20A,SKRES:0xD20A,POTGO:0xD20B,SERIN:0xD20D,SEROUT:0xD20D,IRQEN:0xD20E,IRQST:0xD20E,SKCTL:0xD20F,SKSTAT:0xD20F,PORTA:0xD300,PORTB:0xD301,PACTL:0xD302,PBCTL:0xD303,DMACTL:0xD400,CHACTL:0xD401,DLISTL:0xD402,DLISTH:0xD403,HSCROL:0xD404,VSCROL:0xD405,PMBASE:0xD407,CHBASE:0xD409,WSYNC:0xD40A,VCOUNT:0xD40B,PENH:0xD40C,PENV:0xD40D,NMIEN:0xD40E,NMIRES:0xD40F,NMIST:0xD40F,AFP:0xD800,FASC:0xD8E6,IFP:0xD9AA,FPI:0xD9D2,ZFR0:0xDA44,ZF1:0xDA46,FSUB:0xDA60,FADD:0xDA66,FMUL:0xDADB,FDIV:0xDB28,PLYEVL:0xDD40,FLD0R:0xDD89,FLD0P:0xDD8D,FLD1R:0xDD98,FLD1P:0xDD9C,FST0R:0xDDA7,FST0P:0xDDAB,FMOVE:0xDDB6,EXP10:0xDDCC,LOG10:0xDED1,EDITRV:0xE400,SCRENV:0xE410,KEYBDV:0xE420,PRINTV:0xE430,CASETV:0xE440,DISKIV:0xE450,DSKINV:0xE453,CIOV:0xE456,SIOV:0xE459,SETVBV:0xE45C,SYSVBV:0xE45F,XITVBV:0xE462,SIOINV:0xE465,SENDEV:0xE468,INTINV:0xE46B,CIOINV:0xE46E,BLKBDV:0xE471,WARMSV:0xE474,COLDSV:0xE477,RBLOKV:0xE47A,CSOPIV:0xE47D,NMIVEC:0xFFFA,RESVEC:0xFFFC,IRQVEC:0xFFFE};
+const ATARI_HW = {CASINI:0x2,WARMST:0x8,DOSVEC:0xA,DOSINI:0xC,APPMHI:0xE,POKMSK:0x10,BRKKEY:0x11,RTCLOK:0x12,ICCOMT:0x17,DSKFMS:0x18,DSKUTL:0x1A,PTIMOT:0x1C,PBPNT:0x1D,PBUFSZ:0x1E,PTEMP:0x1F,ICHIDZ:0x20,ICDNOZ:0x21,ICCOMZ:0x22,ICSTAZ:0x23,ICBALZ:0x24,ICPTLZ:0x26,ICBLLZ:0x28,ICAX1Z:0x2A,ICAX2Z:0x2B,ICSPRZ:0x2C,ICIDNO:0x2E,CIOCHR:0x2F,CHKSUM:0x31,BUFRLO:0x32,BFENLO:0x34,CRETRY:0x36,DRETRY:0x37,BUFRFL:0x38,RECVDN:0x39,XMTDON:0x3A,CHKSNT:0x3B,NOCKSM:0x3C,SOUNDR:0x41,CRITIC:0x42,FMSZPG:0x43,CASSBT:0x4B,ATRACT:0x4D,DRKMSK:0x4E,COLRSH:0x4F,LMARGN:0x52,RMARGN:0x53,ROWCRS:0x54,COLCRS:0x55,DINDEX:0x57,SAVMSC:0x58,OLDROW:0x5A,OLDCOL:0x5B,OLDCHR:0x5D,OLDADR:0x5E,NEWROW:0x60,NEWCOL:0x61,LOGCOL:0x63,RAMTOP:0x6A,ROWAC:0x70,COLAC:0x72,DELTAR:0x76,DELTAC:0x77,ROWINC:0x79,COLINC:0x7A,FR0:0xD4,FR1:0xE0,FR2:0xE6,FRX:0xEC,CIX:0xF2,INBUFF:0xF3,FLPTR:0xFC,FPTR2:0xFE,VDSLST:0x200,VPRCED:0x202,VINTER:0x204,VBREAK:0x206,VKEYBD:0x208,VSERIN:0x20A,VSEROR:0x20C,VSEROC:0x20E,VTIMR1:0x210,VTIMR2:0x212,VTIMR4:0x214,VIMIRQ:0x216,CDTMV1:0x218,CDTMV2:0x21A,CDTMV3:0x21C,CDTMV4:0x21E,CDTMV5:0x220,VVBLKI:0x222,VVBLKD:0x224,CDTMA1:0x226,CDTMA2:0x228,CDTMF3:0x22A,SRTIMR:0x22B,CDTMF4:0x22C,CDTMF5:0x22E,SDMCTL:0x22F,SDLSTL:0x230,SDLSTH:0x231,SSKCTL:0x232,LPENH:0x234,LPENV:0x235,BRKKY:0x236,CDEVIC:0x23A,CCOMND:0x23B,CAUX1:0x23C,CAUX2:0x23D,ERRFLG:0x23F,DFLAGS:0x240,DBSECT:0x241,BOOTAD:0x242,COLDST:0x244,DSKTIM:0x246,PDVMSK:0x247,GPRIOR:0x26F,PADDL0:0x270,PADDL1:0x271,PADDL2:0x272,PADDL3:0x273,PADDL4:0x274,PADDL5:0x275,PADDL6:0x276,PADDL7:0x277,STICK0:0x278,STICK1:0x279,STICK2:0x27A,STICK3:0x27B,PTRIG0:0x27C,PTRIG1:0x27D,PTRIG2:0x27E,PTRIG3:0x27F,PTRIG4:0x280,PTRIG5:0x281,PTRIG6:0x282,PTRIG7:0x283,STRIG0:0x284,STRIG1:0x285,STRIG2:0x286,STRIG3:0x287,TXTROW:0x290,TXTCOL:0x291,TINDEX:0x293,TXTMSC:0x294,TXTOLD:0x296,ESCFLG:0x2A2,TABMAP:0x2A3,LOGMAP:0x2B2,INVFLG:0x2B6,FILFLG:0x2B7,SCRFLG:0x2BB,SHFLOK:0x2BE,BOTSCR:0x2BF,PCOLR0:0x2C0,PCOLR1:0x2C1,PCOLR2:0x2C2,PCOLR3:0x2C3,COLOR0:0x2C4,COLOR1:0x2C5,COLOR2:0x2C6,COLOR3:0x2C7,COLOR4:0x2C8,RUNAD:0x2E0,INITAD:0x2E2,RAMSIZ:0x2E4,MEMTOP:0x2E5,MEMLO:0x2E7,DVSTAT:0x2EA,CBAUDL:0x2EE,CBAUDH:0x2EF,CRSINH:0x2F0,KEYDEL:0x2F1,CH1:0x2F2,CHACT:0x2F3,CHBAS:0x2F4,ATACHR:0x2FB,CH:0x2FC,FILDAT:0x2FD,DSPFLG:0x2FE,SSFLAG:0x2FF,DDEVIC:0x300,DUNIT:0x301,DCOMND:0x302,DSTATS:0x303,DBUFLO:0x304,DBUFHI:0x305,DTIMLO:0x306,DBYTLO:0x308,DBYTHI:0x309,DAUX1:0x30A,DAUX2:0x30B,HATABS:0x31A,ICHID:0x340,ICDNO:0x341,ICCOM:0x342,ICSTA:0x343,ICBAL:0x344,ICBAH:0x345,ICPTL:0x346,ICBLL:0x348,ICBLH:0x349,ICAX1:0x34A,ICAX2:0x34B,ICAX3:0x34C,IOCB1:0x350,IOCB2:0x360,IOCB3:0x370,IOCB4:0x380,IOCB5:0x390,IOCB6:0x3A0,IOCB7:0x3B0,BASICF:0x3F8,CARTCS:0xBFFA,CARTFG:0xBFFD,CARTAD:0xBFFE,HPOSP0:0xD000,M0PF:0xD000,HPOSP1:0xD001,M1PF:0xD001,HPOSP2:0xD002,M2PF:0xD002,HPOSP3:0xD003,M3PF:0xD003,HPOSM0:0xD004,P0PF:0xD004,HPOSM1:0xD005,P1PF:0xD005,HPOSM2:0xD006,P2PF:0xD006,HPOSM3:0xD007,P3PF:0xD007,M0PL:0xD008,SIZEP0:0xD008,M1PL:0xD009,SIZEP1:0xD009,M2PL:0xD00A,SIZEP2:0xD00A,M3PL:0xD00B,SIZEP3:0xD00B,P0PL:0xD00C,SIZEM:0xD00C,GRAFP0:0xD00D,P1PL:0xD00D,GRAFP1:0xD00E,P2PL:0xD00E,GRAFP2:0xD00F,P3PL:0xD00F,GRAFP3:0xD010,TRIG0:0xD010,GRAFM:0xD011,TRIG1:0xD011,COLPM0:0xD012,TRIG2:0xD012,COLPM1:0xD013,TRIG3:0xD013,COLPM2:0xD014,PAL:0xD014,COLPM3:0xD015,COLPF0:0xD016,COLPF1:0xD017,COLPF2:0xD018,COLPF3:0xD019,COLBK:0xD01A,PRIOR:0xD01B,VDELAY:0xD01C,GRACTL:0xD01D,HITCLR:0xD01E,CONSOL:0xD01F,AUDF1:0xD200,POT0:0xD200,AUDC1:0xD201,POT1:0xD201,AUDF2:0xD202,POT2:0xD202,AUDC2:0xD203,POT3:0xD203,AUDF3:0xD204,POT4:0xD204,AUDC3:0xD205,POT5:0xD205,AUDF4:0xD206,POT6:0xD206,AUDC4:0xD207,POT7:0xD207,ALLPOT:0xD208,AUDCTL:0xD208,KBCODE:0xD209,STIMER:0xD209,RANDOM:0xD20A,SKRES:0xD20A,POTGO:0xD20B,SERIN:0xD20D,SEROUT:0xD20D,IRQEN:0xD20E,IRQST:0xD20E,SKCTL:0xD20F,SKSTAT:0xD20F,PORTA:0xD300,PORTB:0xD301,PACTL:0xD302,PBCTL:0xD303,DMACTL:0xD400,CHACTL:0xD401,DLISTL:0xD402,DLISTH:0xD403,HSCROL:0xD404,VSCROL:0xD405,PMBASE:0xD407,CHBASE:0xD409,WSYNC:0xD40A,VCOUNT:0xD40B,PENH:0xD40C,PENV:0xD40D,NMIEN:0xD40E,NMIRES:0xD40F,NMIST:0xD40F,AFP:0xD800,FASC:0xD8E6,IFP:0xD9AA,FPI:0xD9D2,ZFR0:0xDA44,ZF1:0xDA46,FSUB:0xDA60,FADD:0xDA66,FMUL:0xDADB,FDIV:0xDB28,PLYEVL:0xDD40,FLD0R:0xDD89,FLD0P:0xDD8D,FLD1R:0xDD98,FLD1P:0xDD9C,FST0R:0xDDA7,FST0P:0xDDAB,FMOVE:0xDDB6,EXP10:0xDDCC,LOG10:0xDED1,EDITRV:0xE400,SCRENV:0xE410,KEYBDV:0xE420,PRINTV:0xE430,CASETV:0xE440,DISKIV:0xE450,DSKINV:0xE453,CIOV:0xE456,SIOV:0xE459,SETVBV:0xE45C,SYSVBV:0xE45F,XITVBV:0xE462,SIOINV:0xE465,SENDEV:0xE468,INTINV:0xE46B,CIOINV:0xE46E,BLKBDV:0xE471,WARMSV:0xE474,COLDSV:0xE477,RBLOKV:0xE47A,CSOPIV:0xE47D,NMIVEC:0xFFFA,RESVEC:0xFFFC,IRQVEC:0xFFFE,
+  // Namen aus der verbreiteten MADS-Datei atari.hea (polnische Schreibweise, z. B. colbak, chrctl, dlptr, vbiv, dliv)
+  LMARGIN:0x52,RMARGIN:0x53,COLBAK:0xD01A,KOLM0PF:0xD000,KOLM1PF:0xD001,KOLM2PF:0xD002,KOLM3PF:0xD003,KOLP0PF:0xD004,KOLP1PF:0xD005,KOLP2PF:0xD006,KOLP3PF:0xD007,KOLM0P:0xD008,KOLM1P:0xD009,KOLM2P:0xD00A,KOLM3P:0xD00B,KOLP0P:0xD00C,KOLP1P:0xD00D,KOLP2P:0xD00E,KOLP3P:0xD00F,GTICTL:0xD01B,PMCNTL:0xD01D,IRQENS:0x10,IRQSTAT:0x11,SKSTRES:0xD20A,POTG0:0xD20B,CHRCTL:0xD401,DLPTR:0xD402,COLPF0S:0x2C4,COLPF1S:0x2C5,COLPF2S:0x2C6,COLPF3S:0x2C7,COLBAKS:0x2C8,VBIV:0x222,DLIV:0x200,RESETVEC:0xFFFC,GTIACTL:0xD01B,
+  // weitere Namen aus den üblichen hardware.txt-Dateien (u. a. NMIEN_VBI/NMIEN_DLI, ICAUX1…)
+  LINZBS:0x0,RAMLO:0x4,TRAMSZ:0x6,TSTDAT:0x7,BUFADR:0x15,ICAX3Z:0x2C,ICAX4Z:0x2C,ICAX5Z:0x2E,ICAX6Z:0x2F,BUFRHI:0x33,BFENHI:0x35,BPTR:0x3D,FTYPE:0x3E,FEOF:0x3F,FMZSPG:0x43,ZDRVA:0x45,ZSBA:0x47,ERRNO:0x49,CKEY:0x4A,DSTAT:0x4C,TMPCHR:0x50,MLTTMP:0x66,SAVADR:0x68,BUFCNT:0x6B,BUFSTR:0x6C,BITMSK:0x6E,SHFAMT:0x6F,SWPFLG:0x7B,HOLDCH:0x7C,INSDAT:0x7D,INTEMP:0x22D,LINBUF:0x247,CSTAT:0x288,WMODE:0x289,BLIM:0x28A,TMPX1:0x29C,SUBTMP:0x29E,DMASK:0x2A0,TMPLBT:0x2A1,TMPROW:0x2B8,TMPCOL:0x2B9,DUNUSE:0x307,ADDCOR:0x30E,CASFLG:0x30F,SAVIO:0x316,TIMFLG:0x317,STACKP:0x318,TSTAT:0x319,IOCB0:0x340,PRNBUF:0x3C0,CASBUF:0x3FD,SKREST:0xD20A,NMIEN_DLI:0x80,NMIEN_VBI:0x40,ICBTL:0x346,ICBTH:0x347,ICAUX1:0x34A,ICAUX2:0x34B,ICAUX3:0x34C,ICAUX4:0x34D,ICAUX5:0x34E,ICAUX6:0x34F};
 function liste(a) {
   const out = []; let cur = '', tiefe = 0, q = null;
   for (let i = 0; i < a.length; i++) {
@@ -3905,7 +3926,7 @@ function assemble(dateien, haupt, binaer) {
   };
 }
 
-const API = { assemble, Assembler, MNEMONICS, OPS, IMPL, BR };
+const API = { assemble, Assembler, MNEMONICS, OPS, IMPL, BR, ATARI_HW };
 if (typeof module !== 'undefined' && module.exports) module.exports = API;
 else global.ErisAsm = API;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -4020,7 +4041,7 @@ const ZYK = [
  2,6,2,8,3,3,5,5,2,2,2,2,4,4,6,6, 2,5,2,8,4,4,6,6,2,4,2,7,4,4,7,7];
 
 // Adressierungsart je Opcode (für Disassembler): 0 impl,1 imm,2 zp,3 zpx,4 zpy,5 abs,6 absx,7 absy,8 indx,9 indy,10 ind,11 rel,12 akku
-const ZUSTAND_OHNE = new Set(['ser', 'kassette', 'sioLetzt', 'modul', 'ed', 'haltepunkte', 'spur', 'beiHalt', 'nachStart', 'tonLesen', 'tonSchreib', 'wachen', 'wachTreffer', 'bedingungen', 'verlaufPuf', 'lastZeile', 'lastBild', 'intStapel', 'vb', 'vbW', 'vbWA', 'vbWB', 'vbWBA', 'profil', 'profilN', 'profilBilder', 'profilI', 'profilIN', 'profilRuf', 'profilCnt', 'wachLog', 'bildLog', 'bildLogN', 'bildLogLetzt', 'basicHandler', 'stopAdressen']);
+const ZUSTAND_OHNE = new Set(['ser', 'kassette', 'sioLetzt', 'modul', 'ed', 'haltepunkte', 'spur', 'beiHalt', 'nachStart', 'tonLesen', 'tonSchreib', 'wachen', 'wachTreffer', 'bedingungen', 'verlaufPuf', 'lastZeile', 'lastBild', 'intStapel', 'vb', 'vbW', 'vbWA', 'vbWB', 'vbWBA', 'profil', 'profilN', 'profilBilder', 'profilI', 'profilIN', 'profilRuf', 'profilCnt', 'wachLog', 'bildLog', 'bildLogN', 'bildLogLetzt', 'basicHandler', 'stopAdressen', 'intMess', 'schreibPruef', 'ausgefuehrt', 'ersterBrk']);
 // beim Zurückspulen (Schnappschüsse im Speicher) zusätzlich nicht kopieren
 const SCHNAPP_OHNE = new Set([...ZUSTAND_OHNE, 'bildIdx', 'tonPuffer', 'tonPufferR', 'rom', 'laufwerke', 'basicRom', 'gtiaLog', 'gtiaStart']);
 SCHNAPP_OHNE.delete('intStapel'); SCHNAPP_OHNE.delete('ed');
@@ -4678,6 +4699,7 @@ class Atari {
   modulBelegt(a) { const m = this.modul; return !!m && (a < 0xA000 ? m.rd4() : m.rd5()); }
   schreib(a, v) {
     if (this.wachAn) this.wachPruefen(a, 'w', v);
+    if (this.schreibPruef) this.schreibPruef(a, v);
     if (this.vb) { const w = this.vbW && a >= this.vbW.a0 && a < this.vbW.a1 && (a < 0xD000 || a >= 0xD800) ? this.vbW : (this.vbWB && a >= 0x4000 && a < 0x8000 ? this.vbWB : null); if (w) { this.vb.vram[(w.base + a - w.a0) & 0x7FFFF] = v; return; } }
     if (a < 0x4000) { this.ram[a] = v; return; }
     if (this.alt) {
@@ -4854,6 +4876,21 @@ class Atari {
     else { this.takt = ZYKLEN; this.wsyncBis = 104; }   // in der nächsten Zeile
   }
 
+  // Interrupt-Zeiten (für die Fehlersuche): Dauer jedes DLI/VBI in Rasterzeilen
+  intMessStart() { this.intMess = { dli: new Map(), vbi: { n: 0, maxZeilen: 0, maxEnde: -1, ueberBild: 0, insBild: 0, insBildZeile: -1 }, nest: [], bilder: this.bildNr }; }
+  intMessen(e) {
+    const proBild = this.ntsc ? 262 : ZEILEN, M = this.intMess;
+    const dauer = (this.bildNr - e.b0) * proBild + (this.zeile - e.z0) + (this.takt - e.t0) / ZYKLEN;
+    if (e.art === 'dli') {
+      const k = e.z0 + ':' + e.vek, d = M.dli.get(k) || { zeile: e.z0, vek: e.vek, n: 0, max: 0 };
+      d.n++; if (dauer > d.max) d.max = dauer; M.dli.set(k, d);
+    } else if (e.art === 'vbi') {
+      const V = M.vbi; V.n++; if (dauer > V.maxZeilen) V.maxZeilen = dauer;
+      const ende = this.bildNr > e.b0 ? this.zeile : -1;            // im nächsten Bild beendet
+      if (ende > V.maxEnde) V.maxEnde = ende;
+    }
+  }
+
   // ================================================================ 6502
   setzeNZ(v) { this.fn = v & 0x80; this.fz = (v & 0xFF) === 0 ? 1 : 0; }
   pStatus() { return (this.fn ? 0x80 : 0) | (this.fv ? 0x40 : 0) | 0x20 | (this.fd ? 8 : 0) | (this.fi ? 4 : 0) | (this.fz ? 2 : 0) | (this.fc ? 1 : 0); }
@@ -4982,7 +5019,8 @@ class Atari {
       case 0x20: { const r = (this.pc - 1) & 0xFFFF; this.push(r >> 8); this.push(r & 0xFF); this.pc = (adr & 0xFF) | (this.lies(r) << 8); break; }   // oberes Byte erst nach dem Stapelschreiben lesen (wie der echte 6502)
       case 0x60: { const lo = this.pop(), hi = this.pop(); this.pc = (((hi << 8) | lo) + 1) & 0xFFFF; break; }
       case 0x40: { this.setzeP(this.pop()); const lo = this.pop(), hi = this.pop(); this.pc = (hi << 8) | lo; break; }
-      case 0x00: this.pc = (this.pc + 1) & 0xFFFF; this.unterbrechung(0xFFFE, true); break;
+      case 0x00: if (!this.ersterBrk && this.verlaufPuf) this.ersterBrk = { pc: (this.pc - 1) & 0xFFFF, verlauf: this.verlauf(4000) };   // Fehlersuche: Zustand beim ersten BRK merken
+        this.pc = (this.pc + 1) & 0xFFFF; this.unterbrechung(0xFFFE, true); break;
       case 0x10: verzweige(!this.fn); break; case 0x30: verzweige(this.fn); break;
       case 0x50: verzweige(!this.fv); break; case 0x70: verzweige(this.fv); break;
       case 0x90: verzweige(!this.fc); break; case 0xB0: verzweige(this.fc); break;
@@ -5159,8 +5197,14 @@ class Atari {
       // NMI
       if (this.nmiZeit >= 0 && this.takt >= this.nmiZeit) {
         this.nmiZeit = -1;
+        // Interrupt-Zeiten messen (Fehlersuche): läuft noch ein DLI/VBI, wenn der nächste NMI kommt?
+        if (this.intMess) { const st0 = this.intStapel, top = st0.length ? st0[st0.length - 1] : null, M = this.intMess, vbiLaeuft = st0.some(e => e.art === 'vbi');
+          if (this.nmiTyp === 'vbi' && vbiLaeuft) M.vbi.ueberBild++;
+          if (this.nmiTyp === 'dli' && vbiLaeuft) { M.vbi.insBild++; if (M.vbi.insBildZeile < 0 || this.zeile < M.vbi.insBildZeile) M.vbi.insBildZeile = this.zeile; }
+          if (this.nmiTyp === 'dli' && top && top.art === 'dli' && M.nest.length < 40) M.nest.push({ neu: 'dli', laeuft: 'dli', ab: top.z0, zeile: this.zeile, vek: top.vek }); }
+        const vek0 = this.ram[0x200] | (this.ram[0x201] << 8);
         this.takt = this.taktNach(this.takt, this.unterbrechung(0xFFFA, false));
-        this.intStapel.push({ art: this.nmiTyp, s: this.s });
+        this.intStapel.push({ art: this.nmiTyp, s: this.s, z0: this.zeile, t0: this.takt, b0: this.bildNr, vek: this.nmiTyp === 'dli' ? (this.pc >= 0xC000 && this.osAn() ? vek0 : this.pc) : 0 });
         continue;
       }
       // POKEY-Timer 1, 2 und 4 (nur wenn ihr Interrupt freigegeben ist)
@@ -5197,7 +5241,7 @@ class Atari {
       if (this.spur) { this.spur.push(this.pc, this.a, this.x, this.y, this.s, this.zeile, this.takt); if (this.spur.length > 7 * 400) this.spur.splice(0, 7); }
       this.befehlStart = this.takt; this.hwGeschrieben = false; this.wsyncGesetzt = false;
       // Verlauf (Ring mit 4096 Befehlen)
-      const pc0 = this.pc; this.befehlPC = pc0;
+      const pc0 = this.pc; this.befehlPC = pc0; if (this.ausgefuehrt) this.ausgefuehrt[pc0] = 1;
       { const P = this.verlaufPuf, k = this.verlaufPos * 8;
         P[k] = pc0; P[k + 1] = this.a; P[k + 2] = this.x; P[k + 3] = this.y; P[k + 4] = this.s; P[k + 5] = this.pStatus(); P[k + 6] = this.zeile; P[k + 7] = this.takt;
         this.verlaufPos = (this.verlaufPos + 1) & 4095; if (this.verlaufAnzahl < 4096) this.verlaufAnzahl++; }
@@ -5214,7 +5258,7 @@ class Atari {
       // Rasterzeit: Zyklen je Zeile nach Programmteil
       { const st = this.intStapel, art = st.length ? st[st.length - 1].art : 'haupt';
         this.lastZeile[art][this.zeile] += z;
-        if (op === 0x40) { while (st.length && this.s >= st[st.length - 1].s + 3) st.pop(); } }
+        if (op === 0x40) { while (st.length && this.s >= st[st.length - 1].s + 3) { const e = st.pop(); if (this.intMess && e.z0 !== undefined) this.intMessen(e); } } }
       // Step-out: Rücksprung über die Ausgangstiefe hinaus
       if (this.rausBis >= 0 && (op === 0x60 || op === 0x40) && this.s > this.rausBis) {
         this.rausBis = -1; this.takt = this.taktNach(this.befehlStart, z); this.angehalten = true;
@@ -8473,6 +8517,7 @@ function kassetteEinlegenMenue(fertig) {
   i.click();
 }
 function starten(xex, name, fremd) {
+  emu.ersterBrk = null;
   E.stapel = []; E.stapelGemeldet = false; E.stapelTakt = 0; emu.sMin = 0xFF;
   spulen = []; spulenZaehler = 0; if (spulenLeiste) { spulenLeiste.remove(); spulenLeiste = null; }
   E.linealZeile = null;
@@ -15718,7 +15763,48 @@ window.ErisWoerterSprachen = {
 "Baustein kopiert": "Bloque copiado",
 "Erst eine Datei öffnen": "Abre primero un archivo",
 "Dieser Browser (z. B. Firefox oder Safari) darf nicht in deine Ordner schreiben.\n\nDie Änderung gilt deshalb nur hier in Eris Studio – auf der Festplatte bleibt alles, wie es ist. Löschen und Umbenennen auf der Festplatte geht in Chrome, Edge oder der Eris-Studio-App.\n\nTrotzdem nur in Eris Studio ändern?": "Este navegador (p. ej. Firefox o Safari) no puede escribir en tus carpetas.\n\nPor eso el cambio solo se aplica aquí en Eris Studio; en el disco todo queda igual. Borrar y renombrar en el disco funciona en Chrome, Edge o la app Eris Studio.\n\n¿Cambiarlo de todos modos solo en Eris Studio?",
-"Dieser Browser (z. B. Firefox oder Safari) kann Ordner nur lesen: Speichern lädt Dateien herunter, Löschen, Umbenennen und Verschieben wirken nur in Eris Studio, nicht auf der Festplatte. Voller Zugriff: Chrome, Edge oder die Eris-Studio-App.": "Este navegador (p. ej. Firefox o Safari) solo puede leer carpetas: guardar descarga los archivos, y borrar, renombrar y mover solo se aplican dentro de Eris Studio, no en el disco. Acceso completo: Chrome, Edge o la app Eris Studio."
+"Dieser Browser (z. B. Firefox oder Safari) kann Ordner nur lesen: Speichern lädt Dateien herunter, Löschen, Umbenennen und Verschieben wirken nur in Eris Studio, nicht auf der Festplatte. Voller Zugriff: Chrome, Edge oder die Eris-Studio-App.": "Este navegador (p. ej. Firefox o Safari) solo puede leer carpetas: guardar descarga los archivos, y borrar, renombrar y mover solo se aplican dentro de Eris Studio, no en el disco. Acceso completo: Chrome, Edge o la app Eris Studio.",
+"Internetgeschwindigkeit – zum Einschalten klicken": "Velocidad de internet: haz clic para activar",
+"Internetgeschwindigkeit (Download), alle 30 Sekunden gemessen": "Velocidad de internet (descarga), medida cada 30 segundos",
+"Download: ": "Descarga: ",
+"Gemessen: ": "Medido: ",
+"Keine Messung möglich: ": "No se puede medir: ",
+"Verbraucht bisher: ": "Datos usados: ",
+"Klick = ausschalten": "Clic = apagar",
+"Zeitüberschreitung": "tiempo agotado",
+"Internetgeschwindigkeit (Download), alle 5 Minuten gemessen": "Velocidad de internet (descarga), medida cada 5 minutos",
+"Internetgeschwindigkeit (Download), alle 30 Minuten gemessen": "Velocidad de internet (descarga), medida cada 30 minutos",
+"von Eris Studio angelegt": "creado por Eris Studio",
+"Variablen (von Eris Studio angelegt)": "Variables (creadas por Eris Studio)",
+"als .byte 0 angelegt (Zeile ": "creado como .byte 0 (línea ",
+"⌘Z nimmt es zurück": "⌘Z lo deshace",
+"Alle fehlenden Variablen anlegen": "Crear todas las variables que faltan",
+"künftig automatisch anlegen (unsichtbar, nur zum Testen)": "crear automáticamente a partir de ahora (invisible, solo para pruebas)",
+"Fehlende Variablen werden beim Bauen hinter dem Programm als .byte 0 angelegt – ohne Änderung am Quelltext. Gelbe Warnung statt Fehler. Achtung: Tippfehler fallen dann weniger auf, und der Code baut so nicht in MADS/Eclipse.": "Al compilar, las variables que faltan se crean tras el programa como .byte 0, sin cambiar el código. Aviso amarillo en lugar de error. Ojo: las erratas se notan menos y el código así no compila en MADS/Eclipse.",
+"Als Variable anlegen": "Crear como variable",
+"Meintest du ": "¿Querías decir ",
+"Sprungziel fehlt – keine Variable": "falta el destino del salto: no es una variable",
+"wird mit # als Wert benutzt – Konstante (name = wert) anlegen": "se usa con # como valor: define una constante (nombre = valor)",
+"automatisch als .byte 0 angelegt bei $": "creado automáticamente como .byte 0 en $",
+"(nur in Eris Studio)": "(solo en Eris Studio)",
+"Kein Platz hinter dem Programm (unter $C000) für automatische Variablen": "No hay sitio tras el programa (por debajo de $C000) para variables automáticas",
+"unter defvar angelegt": "creado bajo defvar",
+"automatisch unter defvar angelegt": "creado automáticamente bajo defvar",
+"Tipp: Ein Label defvar in deinem Variablenbereich – dann trägt Eris Studio fehlende Variablen beim Bauen automatisch dort ein.": "Consejo: pon una etiqueta defvar en tu zona de variables y Eris Studio añadirá allí automáticamente las que falten al compilar.",
+"Zum Aufruf (Zeile ": "A la llamada (línea ",
+"Zum Unterprogramm „": "A la subrutina «",
+"“": "»",
+"→ Prüfe, ob jedes Unterprogramm mit rts endet (nicht mit bne/jmp herausspringt) und jedes pha ein pla hat.": "→ Comprueba que cada subrutina termine con rts (sin salir con bne/jmp) y que cada pha tenga su pla.",
+"⏱ Takte von DLI und VBI": "⏱ Tiempos de DLI y VBI",
+"▶ 3 Sekunden messen": "▶ Medir 3 segundos",
+"🧱 Speicher-Überschreiber": "🧱 Sobrescrituras de memoria",
+"▶ 5 Sekunden prüfen": "▶ Comprobar 5 segundos",
+"🔎 Ursache (zurückverfolgt):": "🔎 Causa (rastreada):",
+"Zur Zeile ": "A la línea ",
+"Wer schreibt nach ": "Quién escribe en ",
+"DLIs (Rasterzeile → Dauer):": "DLI (línea de barrido → duración):",
+"messe …": "midiendo …",
+"prüfe …": "comprobando …"
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "“$1” no está en la carpeta abierta. El navegador solo puede mirar en carpetas que permitas – añade la carpeta superior (p. ej. “Atari”) como carpeta de búsqueda:",
@@ -19064,7 +19150,48 @@ window.ErisWoerterSprachen = {
 "Baustein kopiert": "Bloc copié",
 "Erst eine Datei öffnen": "Ouvre d’abord un fichier",
 "Dieser Browser (z. B. Firefox oder Safari) darf nicht in deine Ordner schreiben.\n\nDie Änderung gilt deshalb nur hier in Eris Studio – auf der Festplatte bleibt alles, wie es ist. Löschen und Umbenennen auf der Festplatte geht in Chrome, Edge oder der Eris-Studio-App.\n\nTrotzdem nur in Eris Studio ändern?": "Ce navigateur (p. ex. Firefox ou Safari) ne peut pas écrire dans tes dossiers.\n\nLa modification ne vaut donc qu’ici dans Eris Studio – rien ne change sur le disque. Supprimer et renommer sur le disque fonctionne dans Chrome, Edge ou l’app Eris Studio.\n\nModifier quand même seulement dans Eris Studio ?",
-"Dieser Browser (z. B. Firefox oder Safari) kann Ordner nur lesen: Speichern lädt Dateien herunter, Löschen, Umbenennen und Verschieben wirken nur in Eris Studio, nicht auf der Festplatte. Voller Zugriff: Chrome, Edge oder die Eris-Studio-App.": "Ce navigateur (p. ex. Firefox ou Safari) ne peut que lire les dossiers : enregistrer télécharge les fichiers, et supprimer, renommer ou déplacer ne s’appliquent que dans Eris Studio, pas sur le disque. Accès complet : Chrome, Edge ou l’app Eris Studio."
+"Dieser Browser (z. B. Firefox oder Safari) kann Ordner nur lesen: Speichern lädt Dateien herunter, Löschen, Umbenennen und Verschieben wirken nur in Eris Studio, nicht auf der Festplatte. Voller Zugriff: Chrome, Edge oder die Eris-Studio-App.": "Ce navigateur (p. ex. Firefox ou Safari) ne peut que lire les dossiers : enregistrer télécharge les fichiers, et supprimer, renommer ou déplacer ne s’appliquent que dans Eris Studio, pas sur le disque. Accès complet : Chrome, Edge ou l’app Eris Studio.",
+"Internetgeschwindigkeit – zum Einschalten klicken": "Débit internet – clique pour activer",
+"Internetgeschwindigkeit (Download), alle 30 Sekunden gemessen": "Débit internet (téléchargement), mesuré toutes les 30 secondes",
+"Download: ": "Téléchargement : ",
+"Gemessen: ": "Mesuré : ",
+"Keine Messung möglich: ": "Mesure impossible : ",
+"Verbraucht bisher: ": "Données utilisées : ",
+"Klick = ausschalten": "Clic = désactiver",
+"Zeitüberschreitung": "délai dépassé",
+"Internetgeschwindigkeit (Download), alle 5 Minuten gemessen": "Débit internet (téléchargement), mesuré toutes les 5 minutes",
+"Internetgeschwindigkeit (Download), alle 30 Minuten gemessen": "Débit internet (téléchargement), mesuré toutes les 30 minutes",
+"von Eris Studio angelegt": "créé par Eris Studio",
+"Variablen (von Eris Studio angelegt)": "Variables (créées par Eris Studio)",
+"als .byte 0 angelegt (Zeile ": "créé comme .byte 0 (ligne ",
+"⌘Z nimmt es zurück": "⌘Z annule",
+"Alle fehlenden Variablen anlegen": "Créer toutes les variables manquantes",
+"künftig automatisch anlegen (unsichtbar, nur zum Testen)": "créer automatiquement désormais (invisible, pour tester seulement)",
+"Fehlende Variablen werden beim Bauen hinter dem Programm als .byte 0 angelegt – ohne Änderung am Quelltext. Gelbe Warnung statt Fehler. Achtung: Tippfehler fallen dann weniger auf, und der Code baut so nicht in MADS/Eclipse.": "À la compilation, les variables manquantes sont créées après le programme en .byte 0 – sans modifier le source. Avertissement jaune au lieu d’une erreur. Attention : les fautes de frappe se voient moins, et le code ne compile pas ainsi dans MADS/Eclipse.",
+"Als Variable anlegen": "Créer comme variable",
+"Meintest du ": "Voulais-tu dire ",
+"Sprungziel fehlt – keine Variable": "cible de saut manquante – pas une variable",
+"wird mit # als Wert benutzt – Konstante (name = wert) anlegen": "utilisé avec # comme valeur – définis une constante (nom = valeur)",
+"automatisch als .byte 0 angelegt bei $": "créé automatiquement en .byte 0 à $",
+"(nur in Eris Studio)": "(seulement dans Eris Studio)",
+"Kein Platz hinter dem Programm (unter $C000) für automatische Variablen": "Pas de place après le programme (sous $C000) pour les variables automatiques",
+"unter defvar angelegt": "créé sous defvar",
+"automatisch unter defvar angelegt": "créé automatiquement sous defvar",
+"Tipp: Ein Label defvar in deinem Variablenbereich – dann trägt Eris Studio fehlende Variablen beim Bauen automatisch dort ein.": "Astuce : place une étiquette defvar dans ta zone de variables – Eris Studio y ajoutera automatiquement les variables manquantes à la compilation.",
+"Zum Aufruf (Zeile ": "Vers l’appel (ligne ",
+"Zum Unterprogramm „": "Vers le sous-programme « ",
+"“": " »",
+"→ Prüfe, ob jedes Unterprogramm mit rts endet (nicht mit bne/jmp herausspringt) und jedes pha ein pla hat.": "→ Vérifie que chaque sous-programme se termine par rts (sans sortir par bne/jmp) et que chaque pha a son pla.",
+"⏱ Takte von DLI und VBI": "⏱ Cycles des DLI et du VBI",
+"▶ 3 Sekunden messen": "▶ Mesurer 3 secondes",
+"🧱 Speicher-Überschreiber": "🧱 Écrasements de mémoire",
+"▶ 5 Sekunden prüfen": "▶ Vérifier 5 secondes",
+"🔎 Ursache (zurückverfolgt):": "🔎 Cause (retracée) :",
+"Zur Zeile ": "Vers la ligne ",
+"Wer schreibt nach ": "Qui écrit à ",
+"DLIs (Rasterzeile → Dauer):": "DLI (ligne de balayage → durée) :",
+"messe …": "mesure …",
+"prüfe …": "vérification …"
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "“$1” n'est pas dans le dossier ouvert. Le navigateur ne peut regarder que dans les dossiers que tu autorises – ajoute le dossier parent (p. ex. “Atari”) comme dossier de recherche :",
@@ -22410,7 +22537,48 @@ window.ErisWoerterSprachen = {
 "Baustein kopiert": "Blok skopiowany",
 "Erst eine Datei öffnen": "Najpierw otwórz plik",
 "Dieser Browser (z. B. Firefox oder Safari) darf nicht in deine Ordner schreiben.\n\nDie Änderung gilt deshalb nur hier in Eris Studio – auf der Festplatte bleibt alles, wie es ist. Löschen und Umbenennen auf der Festplatte geht in Chrome, Edge oder der Eris-Studio-App.\n\nTrotzdem nur in Eris Studio ändern?": "Ta przeglądarka (np. Firefox lub Safari) nie może zapisywać w twoich folderach.\n\nZmiana obowiązuje więc tylko tutaj w Eris Studio – na dysku nic się nie zmienia. Usuwanie i zmiana nazw na dysku działa w Chrome, Edge lub aplikacji Eris Studio.\n\nZmienić mimo to tylko w Eris Studio?",
-"Dieser Browser (z. B. Firefox oder Safari) kann Ordner nur lesen: Speichern lädt Dateien herunter, Löschen, Umbenennen und Verschieben wirken nur in Eris Studio, nicht auf der Festplatte. Voller Zugriff: Chrome, Edge oder die Eris-Studio-App.": "Ta przeglądarka (np. Firefox lub Safari) może foldery tylko czytać: zapis pobiera pliki, a usuwanie, zmiana nazw i przenoszenie działają tylko w Eris Studio, nie na dysku. Pełny dostęp: Chrome, Edge lub aplikacja Eris Studio."
+"Dieser Browser (z. B. Firefox oder Safari) kann Ordner nur lesen: Speichern lädt Dateien herunter, Löschen, Umbenennen und Verschieben wirken nur in Eris Studio, nicht auf der Festplatte. Voller Zugriff: Chrome, Edge oder die Eris-Studio-App.": "Ta przeglądarka (np. Firefox lub Safari) może foldery tylko czytać: zapis pobiera pliki, a usuwanie, zmiana nazw i przenoszenie działają tylko w Eris Studio, nie na dysku. Pełny dostęp: Chrome, Edge lub aplikacja Eris Studio.",
+"Internetgeschwindigkeit – zum Einschalten klicken": "Prędkość internetu – kliknij, aby włączyć",
+"Internetgeschwindigkeit (Download), alle 30 Sekunden gemessen": "Prędkość internetu (pobieranie), mierzona co 30 sekund",
+"Download: ": "Pobieranie: ",
+"Gemessen: ": "Zmierzono: ",
+"Keine Messung möglich: ": "Pomiar niemożliwy: ",
+"Verbraucht bisher: ": "Zużyto dotąd: ",
+"Klick = ausschalten": "Kliknięcie = wyłącz",
+"Zeitüberschreitung": "przekroczono czas",
+"Internetgeschwindigkeit (Download), alle 5 Minuten gemessen": "Prędkość internetu (pobieranie), mierzona co 5 minut",
+"Internetgeschwindigkeit (Download), alle 30 Minuten gemessen": "Prędkość internetu (pobieranie), mierzona co 30 minut",
+"von Eris Studio angelegt": "utworzone przez Eris Studio",
+"Variablen (von Eris Studio angelegt)": "Zmienne (utworzone przez Eris Studio)",
+"als .byte 0 angelegt (Zeile ": "utworzono jako .byte 0 (wiersz ",
+"⌘Z nimmt es zurück": "⌘Z cofa zmianę",
+"Alle fehlenden Variablen anlegen": "Utwórz wszystkie brakujące zmienne",
+"künftig automatisch anlegen (unsichtbar, nur zum Testen)": "od teraz twórz automatycznie (niewidocznie, tylko do testów)",
+"Fehlende Variablen werden beim Bauen hinter dem Programm als .byte 0 angelegt – ohne Änderung am Quelltext. Gelbe Warnung statt Fehler. Achtung: Tippfehler fallen dann weniger auf, und der Code baut so nicht in MADS/Eclipse.": "Brakujące zmienne są przy budowaniu tworzone za programem jako .byte 0 – bez zmiany kodu. Żółte ostrzeżenie zamiast błędu. Uwaga: literówki są wtedy mniej widoczne, a kod tak nie zbuduje się w MADS/Eclipse.",
+"Als Variable anlegen": "Utwórz jako zmienną",
+"Meintest du ": "Czy chodziło o ",
+"Sprungziel fehlt – keine Variable": "brak celu skoku – to nie zmienna",
+"wird mit # als Wert benutzt – Konstante (name = wert) anlegen": "używane z # jako wartość – zdefiniuj stałą (nazwa = wartość)",
+"automatisch als .byte 0 angelegt bei $": "utworzono automatycznie jako .byte 0 pod $",
+"(nur in Eris Studio)": "(tylko w Eris Studio)",
+"Kein Platz hinter dem Programm (unter $C000) für automatische Variablen": "Brak miejsca za programem (poniżej $C000) na automatyczne zmienne",
+"unter defvar angelegt": "utworzono pod defvar",
+"automatisch unter defvar angelegt": "automatycznie utworzono pod defvar",
+"Tipp: Ein Label defvar in deinem Variablenbereich – dann trägt Eris Studio fehlende Variablen beim Bauen automatisch dort ein.": "Wskazówka: etykieta defvar w obszarze zmiennych – wtedy Eris Studio przy budowaniu automatycznie dopisze tam brakujące zmienne.",
+"Zum Aufruf (Zeile ": "Do wywołania (wiersz ",
+"Zum Unterprogramm „": "Do podprogramu „",
+"“": "”",
+"→ Prüfe, ob jedes Unterprogramm mit rts endet (nicht mit bne/jmp herausspringt) und jedes pha ein pla hat.": "→ Sprawdź, czy każdy podprogram kończy się rts (nie wyskakuje przez bne/jmp) i czy każde pha ma pla.",
+"⏱ Takte von DLI und VBI": "⏱ Takty DLI i VBI",
+"▶ 3 Sekunden messen": "▶ Mierz 3 sekundy",
+"🧱 Speicher-Überschreiber": "🧱 Nadpisywanie pamięci",
+"▶ 5 Sekunden prüfen": "▶ Sprawdzaj 5 sekund",
+"🔎 Ursache (zurückverfolgt):": "🔎 Przyczyna (prześledzona):",
+"Zur Zeile ": "Do wiersza ",
+"Wer schreibt nach ": "Kto zapisuje do ",
+"DLIs (Rasterzeile → Dauer):": "DLI (linia rastra → czas):",
+"messe …": "mierzę …",
+"prüfe …": "sprawdzam …"
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "„$1” nie znajduje się w otwartym folderze. Przeglądarka może zaglądać tylko do folderów, na które pozwolisz – dodaj folder nadrzędny (np. „Atari”) jako folder wyszukiwania:",
@@ -37209,6 +37377,58 @@ function baumZielOrdner() {
   if (!baumAuswahl) return P.gewOrdner || '';
   return baumAuswahl.ordner ? baumAuswahl.pfad : elternOrdner(baumAuswahl.pfad).pfad;
 }
+// ---------------------------------------------------------------- Uhr in der Statusleiste
+(function uhr() {
+  const feld = document.getElementById('stUhr'); if (!feld) return;
+  const stellen = () => { const d = new Date(); feld.textContent = '🕒 ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); feld.title = d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); };
+  stellen(); setTimeout(() => { stellen(); setInterval(stellen, 60000); }, 60000 - Date.now() % 60000 + 50);
+})();
+// ---------------------------------------------------------------- Internetgeschwindigkeit
+// Alle 30 Minuten ein kleiner Download vom Cloudflare-Messserver (speed.cloudflare.com) – Anzeige unten in der Statusleiste.
+// Klick = an/aus. Gemessen wird nur, solange das Fenster sichtbar ist.
+setTimeout(function netzMesser() {
+  const feld = document.getElementById('stNetz'); if (!feld) return;
+  const SERVER = 'https://speed.cloudflare.com/__down?bytes=';
+  let an = speicher.get('netzAn', true), zuletzt = null, ping = null, zeit = null, fehler = null, laeuft = false, groesse = 1000000, gesamt = 0;
+  const fmt = v => v >= 100 ? Math.round(v) : v >= 10 ? v.toFixed(0) : v.toFixed(1);
+  function zeigen() {
+    feld.classList.remove('gut', 'mittel', 'schlecht', 'aus');
+    if (!an) { feld.textContent = '⇣ ' + T('aus', 'off'); feld.classList.add('aus'); feld.title = T('Internetgeschwindigkeit – zum Einschalten klicken', 'Internet speed – click to switch on'); return; }
+    if (fehler) { feld.textContent = '⇣ –'; feld.classList.add('schlecht'); }
+    else if (zuletzt === null) feld.textContent = '⇣ …';
+    else { feld.textContent = '⇣ ' + fmt(zuletzt) + ' Mbit/s'; feld.classList.add(zuletzt >= 25 ? 'gut' : zuletzt >= 5 ? 'mittel' : 'schlecht'); }
+    feld.title = T('Internetgeschwindigkeit (Download), alle 30 Minuten gemessen', 'Internet speed (download), measured every 30 minutes') +
+      (zuletzt !== null ? '\n' + T('Download: ', 'Download: ') + fmt(zuletzt) + ' Mbit/s' : '') +
+      (ping !== null ? '\n' + T('Ping: ', 'Ping: ') + Math.round(ping) + ' ms' : '') +
+      (zeit ? '\n' + T('Gemessen: ', 'Measured: ') + zeit.toLocaleTimeString() : '') +
+      (fehler ? '\n' + T('Keine Messung möglich: ', 'Measurement not possible: ') + fehler : '') +
+      '\n' + T('Verbraucht bisher: ', 'Data used so far: ') + (gesamt / 1e6).toFixed(0) + ' MB' +
+      '\n' + T('Klick = ausschalten', 'Click = switch off');
+  }
+  async function messen() {
+    if (!an || laeuft || document.hidden) return;
+    if (navigator.onLine === false) { fehler = T('offline', 'offline'); zeigen(); return; }
+    laeuft = true; feld.classList.add('misst');
+    const ab = new AbortController(), uhr = setTimeout(() => ab.abort(), 12000);
+    try {
+      let t0 = performance.now();
+      await (await fetch(SERVER + '0&r=' + Math.random(), { cache: 'no-store', signal: ab.signal })).arrayBuffer();
+      ping = performance.now() - t0;
+      const antwort = await fetch(SERVER + groesse + '&r=' + Math.random(), { cache: 'no-store', signal: ab.signal });
+      if (!antwort.ok || !antwort.body) throw new Error('HTTP ' + antwort.status);
+      const leser = antwort.body.getReader(); let bytes = 0; t0 = performance.now();
+      for (;;) { const { done, value } = await leser.read(); if (done) break; bytes += value.length; }
+      const dauer = (performance.now() - t0) / 1000; gesamt += bytes;
+      zuletzt = bytes * 8 / Math.max(dauer, 0.001) / 1e6; zeit = new Date(); fehler = null;
+      // Nächste Messung so groß, dass sie etwa eine Sekunde dauert (0,5 bis 5 MB)
+      groesse = Math.round(Math.min(5e6, Math.max(5e5, zuletzt * 1e6 / 8)));
+    } catch (e) { fehler = e.name === 'AbortError' ? T('Zeitüberschreitung', 'timeout') : (e.message || String(e)); }
+    clearTimeout(uhr); laeuft = false; feld.classList.remove('misst'); zeigen();
+  }
+  feld.onclick = () => { an = !an; speicher.set('netzAn', an); zeigen(); if (an) messen(); };
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && an && (!zeit || Date.now() - zeit > 1800000)) messen(); });
+  zeigen(); setTimeout(messen, 3000); setInterval(messen, 1800000);
+}, 0);
 // Warnung beim Start: Browser ohne Ordnerzugriff (Firefox, Safari) – Dateien können dort nur gelesen werden
 setTimeout(() => {
   if (window.showDirectoryPicker || window.ErisNativ || speicher.get('browserHinweisZu', false)) return;
@@ -38309,6 +38529,33 @@ async function bauen(danachStarten) {
     if (!nach.length) break;
     for (const n of nach) { const d = datei(n.slice(1)); if (d) { if (d.text === null && !d.doc && TEXTENDUNGEN.test(d.name)) { const b = await binaerLaden(d); const x = dekodiere(b); d.text = x.text; d.enc = x.enc; } await binaerLaden(d); } }
   }
+  // defvar: fehlende Variablen automatisch und sichtbar unter dem Label „defvar“ eintragen, dann neu bauen
+  if (!r.ok && !bauen.defvarRunde) {
+    const kand = variablenKandidaten(r).filter(k => !k.grund), dv = kand.length ? defvarZiel() : null;
+    if (dv) {
+      zeilenEinfuegen(dv.d, dv.pos, kand.map(k => variablenZeile(k.name)));
+      laeuft = false; bauen.defvarRunde = true;
+      try { const erg = await bauen(danachStarten); konsole('➕ ' + kand.map(k => k.name).join(', ') + ' ' + T('automatisch unter defvar angelegt', 'automatically created below defvar') + ' (' + dv.d.name + ', ' + T('Zeile ', 'line ') + (dv.pos + 1) + ') – ' + T('⌘Z nimmt es zurück', '⌘Z undoes it'), 'ok'); return erg; }
+      finally { bauen.defvarRunde = false; }
+    }
+  }
+  // B: fehlende Variablen automatisch hinter dem Programm anlegen (Schalter in den Problemen)
+  if (!r.ok && speicher.get('autoVariablen', false)) {
+    const kand = variablenKandidaten(r).filter(k => !k.grund);
+    const mitAnhang = a => { const anhang = '\n\t; --- von Eris Studio automatisch angelegte Variablen (nur in Eris Studio) ---\n\torg $' + a.toString(16).toUpperCase() + '\n' + kand.map(k => k.name + '\t.byte 0').join('\n') + '\n';
+      return ErisAsm.assemble((name, von, art) => { const t = leser(name, von, art); return (t !== null && name === hauptName && art !== 'bin') ? t + anhang : t; }, hauptName); };
+    // erst probeweise weit oben anlegen, damit alle Befehle ihre volle Länge haben, dann das echte Programmende nehmen
+    let adr = null;
+    if (kand.length) { const probe = mitAnhang(0xBF00); const segs = (probe.segmente || []).filter(x => x.start !== 0xBF00); adr = autoVarAdresse({ segmente: segs }, kand.length); }
+    if (kand.length && adr !== null) {
+      const r2 = mitAnhang(adr);
+      if (r2.fehler.length < r.fehler.length) {
+        kand.map((k, i) => [k, i]).reverse().forEach(([k, i]) => { const f = k.fehler[0]; r2.warnungen.unshift({ text: '„' + k.name + '“ ' + T('automatisch als .byte 0 angelegt bei $', 'automatically created as .byte 0 at $') + (adr + i).toString(16).toUpperCase() + ' ' + T('(nur in Eris Studio)', '(Eris Studio only)'), datei: f.datei, zeile: f.zeile, quelltext: f.quelltext }); });
+        r2.autoVar = { adr, namen: kand.map(k => k.name) };
+        r = r2;
+      }
+    } else if (kand.length) r.warnungen.unshift({ text: T('Kein Platz hinter dem Programm (unter $C000) für automatische Variablen', 'No room behind the program (below $C000) for automatic variables'), datei: hauptName, zeile: 1, quelltext: '' });
+  }
   const ms = Math.round(performance.now() - t0);
   P.ergebnis = r;
   laeuft = false;
@@ -38430,11 +38677,103 @@ function ausgabeBauen(r, art) {
   const x = [0xFF, 0xFF, start & 255, start >> 8, (start + laenge - 1) & 255, ((start + laenge - 1) >> 8) & 255, ...img, 0x00, 0x01, 0x00 + stub.length - 1, 0x01, ...stub, 0xE0, 0x02, 0xE1, 0x02, 0x00, 0x01];
   return { bytes: cas, emu: new Uint8Array(x), endung: '.cas', text: 'Kassette (' + (laenge / 128) + ' Blöcke)' };
 }
+// ---------------------------------------------------------------- Fehlende Variablen als .byte 0
+// A (Standard): Knöpfe in den Problemen schreiben „name .byte 0“ sichtbar in den Variablenbereich der Hauptdatei.
+// B (Schalter, zum schnellen Testen): beim Bauen unsichtbar hinter dem Programm anlegen, gelbe Warnung statt Fehler.
+const SPRUNGBEFEHLE = /^(jmp|jsr|bcc|bcs|beq|bne|bmi|bpl|bvc|bvs|bra|jcc|jcs|jeq|jne|jmi|jpl|jvc|jvs|scc|scs|seq|sne|smi|spl|svc|svs)$/i;
+function aehnlich(a, b) {                      // Levenshtein-Abstand ≤ 1
+  if (a === b) return true; if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0, j = 0, d = 0;
+  while (i < a.length && j < b.length) { if (a[i] === b[j]) { i++; j++; continue; } if (++d > 1) return false; if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; } }
+  return d + (a.length - i) + (b.length - j) <= 1;
+}
+function variablenKandidaten(r) {
+  const liste = new Map(), hw = (ErisAsm.ATARI_HW ? Object.keys(ErisAsm.ATARI_HW) : []);
+  for (const f of r.fehler || []) {
+    const m = /^unbekanntes Label: (.+)$/.exec(f.text); if (!m) continue;
+    const n = m[1].trim(), k = n.toLowerCase();
+    const qt = ausBytesText(f.quelltext || '').replace(/;.*$/, '');
+    const wort = qt.trim().split(/\s+/); const befIdx = /^[A-Za-z_@?][\w@?.]*$/.test(wort[0] || '') && !/^\s/.test(qt) ? 1 : 0;
+    const bef = (wort[befIdx] || '').replace(/^\./, '');
+    let grund = null, meint = null;
+    if (/[.:@]/.test(n)) grund = 'punkt';
+    else if (SPRUNGBEFEHLE.test(bef)) grund = 'sprung';
+    else if (new RegExp('#\\s*' + n.replace(/[$^\\]/g, '\\$&') + '\\b', 'i').test(qt)) grund = 'konstante';
+    else if (n.length >= 4) { const t = hw.find(h => aehnlich(h, n.toUpperCase())); if (t) { grund = 'tippfehler'; meint = t; } }
+    if (!liste.has(k)) liste.set(k, { name: originalName(n), grund, meint, fehler: [] });
+    const e = liste.get(k); e.fehler.push(f); if (grund && !e.grund) { e.grund = grund; e.meint = meint; }
+  }
+  return [...liste.values()];
+}
+function variablenZeile(n) { return n + ' '.repeat(Math.max(1, 16 - n.length)) + '.byte 0' + ' '.repeat(10) + '; ' + T('von Eris Studio angelegt', 'created by Eris Studio'); }
+async function variablenAnlegen(namen) {
+  if (!namen.length || !P.haupt) return;
+  const dv = defvarZiel();
+  if (dv) { zeilenEinfuegen(dv.d, dv.pos, namen.map(variablenZeile)); konsole('➕ ' + namen.join(', ') + ' ' + T('unter defvar angelegt', 'created below defvar') + ' (' + dv.d.name + ')', 'ok'); await bauen(false); return; }
+  if (P.aktiv !== P.haupt) oeffne(P.haupt);
+  const zeilen = editor.getValue().split('\n');
+  const istVar = l => /^[A-Za-z_@?][\w@?]*\s+(\.byte|\.by|\.ds|\.word|\.wo|\.he|\.db|\.dw|dta)\b/i.test(l);
+  let pos = -1, kopf = false;
+  const erste = zeilen.findIndex(istVar);
+  if (erste >= 0) { pos = erste; for (let i = erste; i < zeilen.length; i++) { if (istVar(zeilen[i])) pos = i; else if (zeilen[i].trim() && !/^\s*;/.test(zeilen[i])) break; } pos++; }
+  else { for (let i = zeilen.length - 1; i >= 0; i--) if (/^\s+run\b/i.test(zeilen[i])) { pos = i; break; } if (pos < 0) pos = zeilen.length; kopf = true; }
+  const neu = (kopf ? ['', '; ' + '-'.repeat(60), '; ' + T('Variablen (von Eris Studio angelegt)', 'Variables (created by Eris Studio)'), '; ' + '-'.repeat(60)] : []).concat(namen.map(variablenZeile)).concat(kopf ? [''] : []);
+  editor.replaceRange(neu.join('\n') + '\n', { line: pos, ch: 0 }, { line: pos, ch: 0 });
+  editor.setCursor({ line: pos + (kopf ? 4 : 0), ch: 0 }); editor.scrollIntoView({ line: pos, ch: 0 }, 120);
+  konsole('➕ ' + namen.join(', ') + ' ' + T('als .byte 0 angelegt (Zeile ', 'created as .byte 0 (line ') + (pos + 1 + (kopf ? 4 : 0)) + ') – ' + T('⌘Z nimmt es zurück', '⌘Z undoes it'), 'ok');
+  await bauen(false);
+}
+// defvar: Wer ein Label „defvar“ setzt, bekommt fehlende Variablen beim Bauen automatisch und sichtbar dort eingetragen.
+const IST_VARZEILE = l => /^[A-Za-z_@?][\w@?]*\s+(\.byte|\.by|\.ds|\.word|\.wo|\.he|\.db|\.dw|dta)\b/i.test(l);
+function defvarZiel() {
+  const reihe = [P.dateien.get(P.haupt)].concat([...P.dateien.values()].filter(d => d.pfad !== P.haupt));
+  for (const d of reihe) {
+    if (!d || d.bib || !QUELLENDUNGEN.test(d.name || '')) continue;
+    if (d.text === null && !d.doc) continue;
+    const zeilen = textVon(d).split(/\r?\n/);
+    const i = zeilen.findIndex(l => /^defvar\b:?/i.test(l)); if (i < 0) continue;
+    let pos = i + 1;
+    for (let k = i + 1; k < zeilen.length; k++) { if (IST_VARZEILE(zeilen[k])) pos = k + 1; else if (zeilen[k].trim() && !/^\s*;/.test(zeilen[k])) break; }
+    return { d, pos };
+  }
+  return null;
+}
+function zeilenEinfuegen(d, pos, neu) {
+  docVon(d).replaceRange(neu.join('\n') + '\n', { line: pos, ch: 0 }, { line: pos, ch: 0 }, '+input');
+  if (!d.geaendert) { d.geaendert = true; tabsZeichnen(); baumZeichnen(); }
+}
+// B: Adresse hinter dem Programm suchen
+function autoVarAdresse(r, anzahl) {
+  const segs = (r.segmente || []).filter(x => x.start >= 0x400 && x.start + x.laenge <= 0xC000);
+  if (!segs.length) return null;
+  const a = Math.max(...segs.map(x => x.start + x.laenge));
+  if (a + anzahl > 0xC000) return null;
+  return a;
+}
+
 function problemeZeigen(r) {
   const p = $('#probleme'); p.innerHTML = '';
   const alle = r.fehler.map(f => ({ ...f, art: 'f' })).concat(r.warnungen.map(w => ({ ...w, art: 'w' })));
   const z = $('#problemzahl'); z.textContent = alle.length; z.className = 'zahl' + (r.fehler.length ? ' rot' : r.warnungen.length ? ' gelb' : '');
   if (!alle.length) { p.appendChild(el('div', 'leerhinweis', 'Keine Probleme. 👍')); return; }
+  const kand = r.fehler.length ? variablenKandidaten(r) : [], kandNamen = new Map(kand.map(k => [k.name.toLowerCase(), k]));
+  const anlegbar = kand.filter(k => !k.grund);
+  if (anlegbar.length || r.autoVar) {
+    const z = el('div', 'problem varleiste');
+    if (anlegbar.length) {
+      const k = el('button', 'knopf klein', '➕ ' + T('Alle fehlenden Variablen anlegen', 'Create all missing variables') + ' (' + anlegbar.length + ')');
+      k.title = anlegbar.map(x => x.name).join(', ') + ' → .byte 0';
+      k.onclick = ev => { ev.stopPropagation(); variablenAnlegen(anlegbar.map(x => x.name)); };
+      z.appendChild(k);
+    }
+    const lab = el('label', 'varauto'); const cb = el('input'); cb.type = 'checkbox'; cb.checked = speicher.get('autoVariablen', false);
+    cb.onchange = () => { speicher.set('autoVariablen', cb.checked); bauen(false); };
+    lab.appendChild(cb); lab.appendChild(el('span', null, ' ' + T('künftig automatisch anlegen (unsichtbar, nur zum Testen)', 'create automatically from now on (invisible, for testing only)')));
+    lab.title = T('Fehlende Variablen werden beim Bauen hinter dem Programm als .byte 0 angelegt – ohne Änderung am Quelltext. Gelbe Warnung statt Fehler. Achtung: Tippfehler fallen dann weniger auf, und der Code baut so nicht in MADS/Eclipse.', 'Missing variables are created as .byte 0 behind the program when building – without changing the source. Yellow warning instead of an error. Note: typos are less obvious, and the code will not build like this in MADS/Eclipse.');
+    z.appendChild(lab);
+    const tipp = el('span', 'varhinweis', T('Tipp: Ein Label defvar in deinem Variablenbereich – dann trägt Eris Studio fehlende Variablen beim Bauen automatisch dort ein.', 'Tip: put a label defvar in your variable area – Eris Studio then adds missing variables there automatically when building.'));
+    z.appendChild(tipp); p.appendChild(z);
+  }
   for (const f of alle.slice(0, 500)) {
     const e = el('div', 'problem ' + f.art);
     e.appendChild(el('span', 'sym', f.art === 'f' ? '✖' : '⚠'));
@@ -38442,6 +38781,11 @@ function problemeZeigen(r) {
     e.appendChild(el('span', 'ort', f.datei + ':' + f.zeile));
     e.appendChild(el('span', 'qt', ausBytesText(f.quelltext || '').trim()));
     e.onclick = () => { const d = finde(f.datei, P.haupt); if (d) gehZu(d.pfad, f.zeile); };
+    { const m = f.art === 'f' && /^unbekanntes Label: (.+)$/.exec(f.text), k = m && kandNamen.get(m[1].trim().toLowerCase());
+      if (k && !k.grund) { const b = el('button', 'knopf klein varknopf', '➕ ' + T('Als Variable anlegen', 'Create as variable')); b.title = k.name + ' .byte 0'; b.onclick = ev => { ev.stopPropagation(); variablenAnlegen([k.name]); }; e.appendChild(b); }
+      else if (k && k.grund === 'tippfehler') e.appendChild(el('span', 'varhinweis', T('Meintest du ', 'Did you mean ') + k.meint + '?'));
+      else if (k && k.grund === 'sprung') e.appendChild(el('span', 'varhinweis', T('Sprungziel fehlt – keine Variable', 'jump target missing – not a variable')));
+      else if (k && k.grund === 'konstante') e.appendChild(el('span', 'varhinweis', T('wird mit # als Wert benutzt – Konstante (name = wert) anlegen', 'used as a value with # – define a constant (name = value)'))); }
     if (window.ErisHelfer && ErisHelfer.kiDa()) { const k = el('button', 'hkiknopf', '✦ KI'); k.title = 'Fehler von der KI erklären und beheben lassen'; k.onclick = ev => { ev.stopPropagation(); ErisHelfer.kiFrage(f.art === 'f' ? 'fehler' : 'fehler', f); }; e.appendChild(k); }
     p.appendChild(e);
   }
@@ -52267,7 +52611,7 @@ function codeAnalyse(r) {
   // Befehle verfolgen
   const befehle = new Map();          // K -> Befehl (für die Schleifenprüfungen)
   const befehlStart = new Set(), routineVon = new Map(), aufrufer = new Map(), rueckkehr = new Map();
-  const dezKandidaten = []; let nutztSED = false;
+  const dezKandidaten = []; let nutztSED = false; const carryNachJsr = [], rtsCarry = new Map();
   const tiefeBei = new Map(), zeigerBenutzt = new Map(), geschrieben = new Set(), indiziert = [];
   let schritte = 0;
   const istEigen = a => !!quelleNah(a);
@@ -52276,9 +52620,9 @@ function codeAnalyse(r) {
   const routineFertig = new Set();
   while (warteschlange.length && schritte < 300000) {
     const R = warteschlange.shift(); if (!R.L) continue; const rk = (R.L ? R.L.i : -1) + ':' + R.a; if (routineFertig.has(rk)) continue; routineFertig.add(rk); cur = R.L;
-    const stapel = [{ a: R.a, t: 0, c: '?', d: R.art === 'int' ? '?' : 0 }]; let kehrtZurueck = false;
+    const stapel = [{ a: R.a, t: 0, c: '?', d: R.art === 'int' ? '?' : 0, z: '?', n: '?', v: '?', cv: null }]; let kehrtZurueck = false;
     while (stapel.length && schritte++ < 300000) {
-      let { a, t, c, d } = stapel.pop();
+      let { a, t, c, d, z, n, v, cv } = stapel.pop();
       while (true) {
         if (mehrdeutig(a, cur)) { kehrtZurueck = true; break; }
         { const L2 = lageVon(a, cur); if (L2 && L2 !== cur && cur && L2.bank !== cur.bank && a >= 0x4000 && a < 0x8000) { kehrtZurueck = true; break; } }
@@ -52307,16 +52651,22 @@ function codeAnalyse(r) {
         befehle.set(K, { a, L: cur, mn, art: o.art, arg, len, R: R.a, ziel: o.art === 'rel' ? ((weiter + ((mem[a + 1] & 255) ^ 0x80) - 0x80) & 0xFFFF) : undefined });
         for (let k = 1; k < len; k++) if (!befehlStart.has(K + k)) operand.set(K + k, a);
         // Carry vor ADC/SBC
-        if ((mn === 'ADC' || mn === 'SBC') && c === '?' && R.art !== 'ref') melde('warn', a, T(mn + ' ohne vorheriges ' + (mn === 'ADC' ? 'CLC' : 'SEC') + ' (Zeile ' + zeileVon(a).q.n + ').', mn + ' without a ' + (mn === 'ADC' ? 'CLC' : 'SEC') + ' before it (line ' + zeileVon(a).q.n + ').'), T('Das Carry kommt hier von irgendwoher (Aufruf, Unterprogramm) – das Ergebnis ist dann manchmal um 1 falsch. Wenn das Absicht ist (Übertrag weiterrechnen), kannst du den Hinweis übergehen.', 'The carry comes from somewhere (caller, subroutine) – the result is then sometimes off by 1. If intended (carrying on), ignore this.'), 'carry' + R.a, { text: T((mn === 'ADC' ? 'CLC' : 'SEC') + ' davor einfügen', 'Insert ' + (mn === 'ADC' ? 'CLC' : 'SEC') + ' before it'), tun: async () => { const q = zeileVon(a).q; await zeileEinfuegen(q, '\t' + (mn === 'ADC' ? 'clc' : 'sec')); } });
+        if ((mn === 'ADC' || mn === 'SBC') && c === '?' && R.art !== 'ref' && cv !== null) carryNachJsr.push({ a, mn, ziel: cv, L: cur, R: R.a });
+        else if ((mn === 'ADC' || mn === 'SBC') && c === '?' && R.art !== 'ref') melde('warn', a, T(mn + ' ohne vorheriges ' + (mn === 'ADC' ? 'CLC' : 'SEC') + ' (Zeile ' + zeileVon(a).q.n + ').', mn + ' without a ' + (mn === 'ADC' ? 'CLC' : 'SEC') + ' before it (line ' + zeileVon(a).q.n + ').'), T('Das Carry kommt hier von irgendwoher (Aufruf, Unterprogramm) – das Ergebnis ist dann manchmal um 1 falsch. Wenn das Absicht ist (Übertrag weiterrechnen), kannst du den Hinweis übergehen.', 'The carry comes from somewhere (caller, subroutine) – the result is then sometimes off by 1. If intended (carrying on), ignore this.'), 'carry' + R.a, { text: T((mn === 'ADC' ? 'CLC' : 'SEC') + ' davor einfügen', 'Insert ' + (mn === 'ADC' ? 'CLC' : 'SEC') + ' before it'), tun: async () => { const q = zeileVon(a).q; await zeileEinfuegen(q, '\t' + (mn === 'ADC' ? 'clc' : 'sec')); } });
         if (mn === 'SED') d = 1; else if (mn === 'CLD') d = 0;
         if ((mn === 'ADC' || mn === 'SBC') && d === '?' && R.art === 'int') dezKandidaten.push(() => melde('warn', a, T(mn + ' in einer Interrupt-Routine ohne CLD davor (Zeile ' + zeileVon(a).q.n + ').', mn + ' in an interrupt routine without CLD before it (line ' + zeileVon(a).q.n + ').'), T('Ein Interrupt kann mitten in einer Dezimal-Rechnung (SED) des Hauptprogramms kommen – dann rechnet auch dein ' + mn + ' dezimal. CLD am Anfang der Routine schützt davor.', 'An interrupt can arrive in the middle of a decimal calculation (SED) of the main program – then your ' + mn + ' calculates in decimal too. CLD at the start of the routine prevents this.'), 'intdez'));
         // Zeiger für (zp),Y / (zp,X) merken
         if (o.art === 'izy' || o.art === 'izx') zeigerBenutzt.has(arg) || zeigerBenutzt.set(arg, a);
         if (/^(STA|STX|STY|INC|DEC)$/.test(mn) && (o.art === 'zp' || o.art === 'abs')) geschrieben.add(arg);
         if (/^(STA|STX|STY)$/.test(mn) && (o.art === 'zpx' || o.art === 'zpy' || o.art === 'abx' || o.art === 'aby')) indiziert.push(arg);
-        if (mn === 'CLC') c = 0; else if (mn === 'SEC') c = 1;
-        else if (/^(ADC|SBC|CMP|CPX|CPY|ASL|LSR|ROL|ROR)$/.test(mn)) c = 'b';
-        else if (mn === 'PLP' || mn === 'RTI') c = '?';
+        // Z-, N- und V-Flag mitverfolgen: so erkennt die Analyse Sprünge, die immer (oder nie) ausgeführt werden,
+        // z. B. „lda #$C8 / sta … / bne ziel“ als Ersatz für JMP (Byte-/Takt-Trick)
+        if ((mn === 'LDA' || mn === 'LDX' || mn === 'LDY') && o.art === 'imm') { z = arg === 0 ? 1 : 0; n = arg & 0x80 ? 1 : 0; }
+        else if (mn === 'CLV') v = 0;
+        else if (!/^(STA|STX|STY|CLC|SEC|CLD|SED|CLI|SEI|NOP|PHA|PHP|TXS|JMP|BCC|BCS|BEQ|BNE|BMI|BPL|BVC|BVS)$/.test(mn)) { z = '?'; n = '?'; if (/^(ADC|SBC|BIT|PLP|RTI)$/.test(mn)) v = '?'; }
+        if (mn === 'CLC') { c = 0; cv = null; } else if (mn === 'SEC') { c = 1; cv = null; }
+        else if (/^(ADC|SBC|CMP|CPX|CPY|ASL|LSR|ROL|ROR)$/.test(mn)) { c = 'b'; cv = null; }
+        else if (mn === 'PLP' || mn === 'RTI') { c = '?'; cv = null; }
         // PORTB im Bankfenster umschalten
         if ((op === 0x8D || op === 0x8E || op === 0x8C) && arg === 0xD301 && a >= 0x4000 && a < 0x8000) melde('warn', a, T('Code im Bankfenster ($4000–$7FFF) schaltet PORTB um (Zeile ' + zeileVon(a).q.n + ').', 'Code in the bank window ($4000–$7FFF) switches PORTB (line ' + zeileVon(a).q.n + ').'), T('Sobald eine andere Bank eingeblendet ist, verschwindet der Code unter dem Prozessor – der nächste Befehl kommt aus der neuen Bank. Bankwechsel gehören in Code außerhalb von $4000–$7FFF.', 'As soon as another bank is switched in, the code disappears under the processor – the next instruction comes from the new bank. Bank switching belongs in code outside $4000–$7FFF.'), 'bank');
         // nur lesbare Register beschreiben
@@ -52327,7 +52677,7 @@ function codeAnalyse(r) {
           if (t < 0 && R.art !== 'int' && R.art !== 'ref') { melde('fehler', a, T('PLA/PLP holt mehr vom Stapel, als diese Routine abgelegt hat (Zeile ' + zeileVon(a).q.n + ').', 'PLA/PLP pulls more from the stack than this routine pushed (line ' + zeileVon(a).q.n + ').'), T('Damit wird die Rücksprungadresse zerstört – das RTS springt danach ins Leere. Prüfe, ob zu jedem PLA ein PHA gehört.', 'This destroys the return address – the RTS then jumps into nowhere. Check that every PLA has a matching PHA.'), 'unterlauf'); t = null; } } }
         else if (mn === 'TXS') t = null;
         if (mn === 'RTS') {
-          kehrtZurueck = true;
+          kehrtZurueck = true; (rtsCarry.get(R.a) || rtsCarry.set(R.a, new Set()).get(R.a)).add(c);
           if (d === 1 && R.art === 'unter') melde('warn', a, T('Unterprogramm „' + (name(R.a) || h4(R.a)) + '“ kehrt mit eingeschaltetem Dezimalmodus zurück (SED ohne CLD, Zeile ' + zeileVon(a).q.n + ').', 'Subroutine “' + (name(R.a) || h4(R.a)) + '” returns with decimal mode still on (SED without CLD, line ' + zeileVon(a).q.n + ').'), T('Danach rechnen alle ADC/SBC des Aufrufers dezimal. CLD vor das RTS setzen.', 'Afterwards every ADC/SBC of the caller calculates in decimal. Put a CLD before the RTS.'), 'dezrts' + R.a, { text: T('CLD vor dem RTS einfügen', 'Insert CLD before the RTS'), tun: async () => { await zeileEinfuegen(zeileVon(a).q, '\tcld'); } });
           if (R.art === 'int') melde('fehler', a, T('Interrupt-Routine „' + (name(R.a) || h4(R.a)) + '“ endet mit RTS (Zeile ' + zeileVon(a).q.n + ').', 'Interrupt routine “' + (name(R.a) || h4(R.a)) + '” ends with RTS (line ' + zeileVon(a).q.n + ').'), T('Ein DLI muss mit RTI enden, ein VBI mit JMP SYSVBV ($E45F) bzw. JMP XITVBV ($E462).', 'A DLI must end with RTI, a VBI with JMP SYSVBV ($E45F) or JMP XITVBV ($E462).'), 'intrts', { text: T('RTS durch RTI ersetzen (DLI)', 'Replace RTS with RTI (DLI)'), tun: async () => { await ersetzeInZeile({ datei: zeileVon(a).q.f, zeile: zeileVon(a).q.n }, 'rts', 'rti'); } });
           else if (t && t > 0 && t !== 2 && R.art !== 'ref') melde('fehler', a, T('RTS mit ' + t + ' Byte' + (t > 1 ? 's' : '') + ' zu viel auf dem Stapel (Zeile ' + zeileVon(a).q.n + ', Routine „' + (name(R.a) || h4(R.a)) + '“).', 'RTS with ' + t + ' byte' + (t > 1 ? 's' : '') + ' too many on the stack (line ' + zeileVon(a).q.n + ', routine “' + (name(R.a) || h4(R.a)) + '”).'), T('Ein PHA ohne passendes PLA: das RTS holt dann deinen Wert als Rücksprungadresse und springt ins Leere. Vor dem RTS fehlt ein PLA (oder ein PHA ist zu viel).', 'A PHA without a matching PLA: the RTS then takes your value as the return address and jumps into nowhere. A PLA is missing before the RTS (or one PHA too many).'), 'rtsvoll');
@@ -52338,7 +52688,7 @@ function codeAnalyse(r) {
         if (mn === 'JSR') {
           if (arg >= 0xC000 || !istEigen(arg)) { if (arg < 0xC000 && !geladen(arg)) melde('hinweis', a, T('JSR an ' + h4(arg) + ' – dorthin lädt dein Programm nichts (Zeile ' + zeileVon(a).q.n + ').', 'JSR to ' + h4(arg) + ' – your program loads nothing there (line ' + zeileVon(a).q.n + ').'), T('Wird der Code erst zur Laufzeit dorthin kopiert (oder gehört er zu DOS/einem Treiber), ist das in Ordnung – sonst ist das Ziel falsch.', 'If the code is copied there at run time (or belongs to DOS/a driver) this is fine – otherwise the target is wrong.'), 'jsrleer'); }
           else { if (istDaten(arg)) melde('fehler', a, T('JSR auf Daten (Zeile ' + zeileVon(a).q.n + ' → ' + (name(arg) || h4(arg)) + ').', 'JSR into data (line ' + zeileVon(a).q.n + ' → ' + (name(arg) || h4(arg)) + ').'), '', 'jsrdaten'); else { if (!einstiege.has(arg)) einstiege.set(arg, 'unter'); warteschlange.push({ a: arg, art: einstiege.get(arg) === 'ref' ? 'unter' : einstiege.get(arg), L: lageVon(arg, cur) }); (aufrufer.get(arg) || aufrufer.set(arg, []).get(arg)).push(a); } }
-          c = '?'; if (d === 1) d = '?'; a = weiter;
+          c = '?'; cv = arg < 0xC000 ? arg : null; z = '?'; n = '?'; v = '?'; if (d === 1) d = '?'; a = weiter;
           if (istEigen(a) && istDaten(a)) break;          // Daten direkt hinter JSR = Parameter für das Unterprogramm (z. B. jsr print / .by "Text")
           continue;
         }
@@ -52352,9 +52702,21 @@ function codeAnalyse(r) {
         }
         if (o.art === 'rel') {
           const ziel = (weiter + ((mem[a + 1] & 255) ^ 0x80) - 0x80) & 0xFFFF;
+          { const Kz = (cur ? cur.i : -1) * 65536 + ziel, rz = routineVon.get(Kz);
+            if (R.art === 'unter' && rz !== undefined && rz !== R.a && einstiege.get(rz) === 'haupt') {
+              melde('fehler', a, T('Unterprogramm „' + (name(R.a) || h4(R.a)) + '“ springt mit ' + mn + ' zurück ins Hauptprogramm statt mit RTS (Zeile ' + zeileVon(a).q.n + ' → ' + (name(ziel) || h4(ziel)) + ').', 'Subroutine “' + (name(R.a) || h4(R.a)) + '” branches back into the main program with ' + mn + ' instead of returning with RTS (line ' + zeileVon(a).q.n + ' → ' + (name(ziel) || h4(ziel)) + ').'), T('Es wurde mit JSR aufgerufen – jeder solche Sprung lässt 2 Bytes auf dem Stapel liegen. Zähle die Schleife im Hauptprogramm und beende das Unterprogramm immer mit RTS.', 'It was called with JSR – every such branch leaves 2 bytes on the stack. Count the loop in the main program and always end the subroutine with RTS.'), 'brhaupt' + R.a);
+              kehrtZurueck = true; break;
+            } }
           let cz = c, cw = c;
           if (mn === 'BCC') { cz = 0; cw = 1; } else if (mn === 'BCS') { cz = 1; cw = 0; }
-          stapel.push({ a: ziel, t, c: cz, d });
+          // Ist das abgefragte Flag sicher bekannt, gibt es nur einen Weg
+          const fl = { BNE: [z, 0], BEQ: [z, 1], BPL: [n, 0], BMI: [n, 1], BVC: [v, 0], BVS: [v, 1], BCC: [c, 0], BCS: [c, 1] }[mn];
+          if (fl && (fl[0] === 0 || fl[0] === 1)) {
+            if (fl[0] === fl[1]) { a = ziel; c = cz; continue; }     // springt immer
+            a = weiter; c = cw; continue;                            // springt nie
+          }
+          stapel.push({ a: ziel, t, c: cz, cv, d, z: (mn === 'BEQ' ? 1 : mn === 'BNE' ? 0 : z), n: (mn === 'BMI' ? 1 : mn === 'BPL' ? 0 : n), v: (mn === 'BVS' ? 1 : mn === 'BVC' ? 0 : v) });
+          if (mn === 'BEQ') z = 0; else if (mn === 'BNE') z = 1; else if (mn === 'BMI') n = 0; else if (mn === 'BPL') n = 1; else if (mn === 'BVS') v = 0; else if (mn === 'BVC') v = 1;
           a = weiter; c = cw; continue;
         }
         a = weiter;
@@ -52364,6 +52726,14 @@ function codeAnalyse(r) {
   }
   // Dezimalmodus im Interrupt nur ein Thema, wenn das Programm überhaupt SED benutzt
   if (nutztSED) dezKandidaten.forEach(f => f());
+  // ADC/SBC direkt nach einem Unterprogramm: endet das Unterprogramm auf allen Wegen mit dem passenden Carry
+  // (z. B. CLC vor dem RTS), ist alles in Ordnung – sonst die übliche Warnung
+  for (const k of carryNachJsr) {
+    const S0 = rtsCarry.get(k.ziel), soll = k.mn === 'ADC' ? 0 : 1;
+    if (S0 && S0.size && [...S0].every(x => x === soll)) continue;
+    cur = k.L; const a = k.a, mn = k.mn;
+    melde('warn', a, T(mn + ' ohne vorheriges ' + (mn === 'ADC' ? 'CLC' : 'SEC') + ' (Zeile ' + zeileVon(a).q.n + ').', mn + ' without a ' + (mn === 'ADC' ? 'CLC' : 'SEC') + ' before it (line ' + zeileVon(a).q.n + ').'), T('Das Carry kommt hier aus dem Unterprogramm „' + (name(k.ziel) || h4(k.ziel)) + '“ – das endet nicht auf allen Wegen mit ' + (mn === 'ADC' ? 'gelöschtem' : 'gesetztem') + ' Carry. Das Ergebnis ist dann manchmal um 1 falsch. Wenn das Absicht ist, kannst du den Hinweis übergehen.', 'The carry comes from the subroutine “' + (name(k.ziel) || h4(k.ziel)) + '” here – it does not end with the carry ' + (mn === 'ADC' ? 'clear' : 'set') + ' on every path. The result is then sometimes off by 1. If intended, ignore this.'), 'carry' + k.R, { text: T((mn === 'ADC' ? 'CLC' : 'SEC') + ' davor einfügen', 'Insert ' + (mn === 'ADC' ? 'CLC' : 'SEC') + ' before it'), tun: async () => { const q = zeileVon(a).q; await zeileEinfuegen(q, '\t' + (mn === 'ADC' ? 'clc' : 'sec')); } });
+  }
   // Interrupt-Routinen, die nie zum Ende kommen
   for (const [a, rk] of rueckkehr) if (!rk && einstiege.get(a) === 'int') melde('fehler', a, T('Interrupt-Routine „' + (name(a) || h4(a)) + '“ kommt nie zum Ende (Endlosschleife, kein RTI/JMP XITVBV).', 'Interrupt routine “' + (name(a) || h4(a)) + '” never finishes (endless loop, no RTI/JMP XITVBV).'), T('Der Atari bleibt darin hängen – das Hauptprogramm läuft nicht mehr weiter.', 'The Atari gets stuck in it – the main program no longer runs.'), 'intewig');
   // Zeiger, die nie gesetzt werden (auch im Quelltext nachsehen – Code in Bänken wird nicht verfolgt)
@@ -52422,6 +52792,24 @@ function codeAnalyse(r) {
           if (reg === 'Y' && (b.arg === 0xE456 || b.arg === 0xE459)) { if (!w) w = { b, rom: true }; nurLaden = null; }
           else if (b.arg < 0xC000) { const L2 = lageVon(b.arg, b.L); const w2 = L2 ? veraendert(L2, b.arg, reg, (tiefe || 0) + 1) : null; if (w2) { if (!w) w = { b: w2.b, ueber: b }; if (w2.nurLaden && nurLaden) w2.nurLaden.forEach(m => nurLaden.add(m)); else nurLaden = null; } }
         }
+      }
+      // Wird das Register vor jedem RTS zuletzt aus einer Variablen neu geladen (TAX … LDX merker / RTS),
+      // zählt nur dieses Neuladen: Hat der Aufrufer X vorher dort hineingeschrieben, bleibt X gleich.
+      if (w && !nurLaden) {
+        const ms = new Set(); let ok = arr.some(b => b.mn === 'RTS');
+        for (let i = 0; ok && i < arr.length; i++) {
+          if (arr[i].mn !== 'RTS') continue;
+          let gefunden = false;
+          for (let j = i - 1; j >= -1; j--) {
+            if (j < 0) { if (arr[0].a === sub) gefunden = true; break; }   // bis zum Anfang nichts verändert
+            const b = arr[j];
+            if (b.mn === 'RTS' || b.mn === 'RTI' || b.mn === 'JMP' || b.a + b.len !== arr[j + 1].a) break;
+            if (AENDERT[reg].test(b.mn)) { if (b.mn === LD && (b.art === 'zp' || b.art === 'abs')) { ms.add(b.arg); gefunden = true; } break; }
+            if (b.mn === 'JSR' && b.arg < 0xC000) { const L2 = lageVon(b.arg, b.L); if (!L2 || veraendert(L2, b.arg, reg, (tiefe || 0) + 1)) break; }
+          }
+          if (!gefunden) ok = false;
+        }
+        if (ok && ms.size) nurLaden = ms;
       }
       if (w) w.nurLaden = nurLaden;
       memo.set(key, w); return w;
@@ -52490,7 +52878,7 @@ function codeAnalyse(r) {
             }
             if (!braucht) continue;
             const w = jsrAendert(b, reg); if (!w) continue;
-            if (w.nurLaden && [...w.nurLaden].every(m => body.some(c => c.mn === 'ST' + reg && c.arg === m && (c.art === 'zp' || c.art === 'abs')))) continue;
+            if (w.nurLaden && [...w.nurLaden].every(m => body.some(c => (c.mn === 'ST' + reg || c.mn === 'LD' + reg) && c.arg === m && (c.art === 'zp' || c.art === 'abs')))) continue;   // Aufrufer hat X dort hineingeschrieben oder von dort geladen
             const ziel = name(b.arg) || h4(b.arg);
             const wo = w.rom ? T('CIO/SIO gibt in Y den Status zurück', 'CIO/SIO returns the status in Y') : T('Zeile ' + zn(w.b) + ': ' + zt(w.b) + (w.ueber ? ', über jsr ' + (name(w.ueber.arg) || h4(w.ueber.arg)) : ''), 'line ' + zn(w.b) + ': ' + zt(w.b) + (w.ueber ? ', via jsr ' + (name(w.ueber.arg) || h4(w.ueber.arg)) : ''));
             const alt = cur; cur = b.L;
@@ -52740,8 +53128,17 @@ function absturzAnalyse() {
   const befund = [], hinweise = [];
   const eigen = a => !!q(a);
   const os = a => a >= 0xC000 && (emu.portb & 1) && !(a >= 0xD000 && a < 0xD800);
+  // eigener Code = Befehlsanfänge des gebauten Programms (Datenzeilen zählen nicht)
+  const rr = S().P && S().P.ergebnis, befehle = rr && rr.befehle && rr.befehle.size ? rr.befehle : null;
+  const eigenCode = a => befehle ? befehle.has(a) : eigen(a);
+  // Lief das Programm in einen BRK, gilt der Verlauf bis zu diesem ersten BRK (danach dreht sich oft nur noch das OS)
+  const brk0 = emu.ersterBrk && !eigenCode(emu.ersterBrk.pc) && !os(emu.ersterBrk.pc) ? emu.ersterBrk : null;
+  const weit = brk0 ? brk0.verlauf.concat([{ pc: brk0.pc, a: 0, x: 0, y: 0, s: 0 }]) : emu.verlauf(4000);
+  // BRK ($00) außerhalb deines Codes und des ROMs = Sprung ins Leere (danach läuft das OS weiter, der Absturz bleibt unbemerkt)
+  let iEnde = weit.length, insLeere = null;
+  for (let i = weit.length - 1; i >= 0; i--) { const e = weit[i]; if (emu.spähen(e.pc) === 0 && !eigenCode(e.pc) && !os(e.pc)) { iEnde = i; insLeere = e; } }
   let letzteEigene = null;
-  for (let i = verlauf.length - 1; i >= 0; i--) if (eigen(verlauf[i].pc)) { letzteEigene = { ...verlauf[i], i }; break; }
+  for (let i = iEnde - 1; i >= 0; i--) if (eigenCode(weit[i].pc)) { letzteEigene = { ...weit[i], i, iWeit: i }; break; }
   const op = emu.spähen(pc);
   const ort = a => eigen(a) ? T('in deinem Programm (Zeile ' + q(a).n + ')', 'in your program (line ' + q(a).n + ')') : os(a) ? T('im Betriebssystem-ROM', 'in the operating system ROM') : a < 0x100 ? T('in der Zero Page', 'in the zero page') : a < 0x200 ? T('im Stapel', 'in the stack') : T('außerhalb deines Programms', 'outside your program');
   let schwer = false;
@@ -52751,13 +53148,49 @@ function absturzAnalyse() {
     befund.push(T('Der Programmzähler steht bei ' + h4(pc) + ' – ' + ort(pc) + '.', 'The program counter is at ' + h4(pc) + ' – ' + ort(pc) + '.'));
     if (op === 0) hinweise.push(T('Dort steht $00 (BRK) – leerer Speicher. Das Programm ist ins Leere gesprungen.', 'There is $00 (BRK) – empty memory. The program jumped into nowhere.'));
   }
+  if (insLeere && !schwer) { schwer = true; befund.push(T('Das Programm ist bei ' + h4(insLeere.pc) + ' ins Leere gesprungen (' + ort(insLeere.pc) + ' steht nur $00 = BRK). Danach hat das Betriebssystem übernommen.', 'The program jumped into nowhere at ' + h4(insLeere.pc) + ' (' + ort(insLeere.pc) + ' there is only $00 = BRK). The operating system took over afterwards.')); }
   // Was führte dorthin?
   if (letzteEigene) {
-    const nach = verlauf.slice(letzteEigene.i + 1);
+    const nach = weit.slice(letzteEigene.i + 1);
     const opL = emu.spähen(letzteEigene.pc);
     if (schwer && opL === 0x60) hinweise.push(T('Der letzte eigene Befehl war ein RTS. Er ist an eine falsche Adresse zurückgesprungen: Wahrscheinlich passt der Stapel nicht – mehr PHA als PLA (oder umgekehrt) im Unterprogramm, ein RTS ohne JSR (z. B. mit JMP statt JSR hineingesprungen) oder ein Unterprogramm, das mit RTS statt RTI aus einem Interrupt zurückkehrt.', 'The last instruction of yours was an RTS. It returned to a wrong address: the stack is probably unbalanced – more PHA than PLA (or vice versa) in the subroutine, an RTS without JSR (e.g. entered with JMP instead of JSR), or an interrupt routine ending with RTS instead of RTI.'));
     else if (schwer && (opL === 0x4C || opL === 0x6C || opL === 0x20)) hinweise.push(T('Der letzte eigene Befehl war ein ' + (opL === 0x20 ? 'JSR' : 'JMP') + ' auf ' + h4(nach.length ? nach[0].pc : pc) + '. Stimmt das Ziel? Bei JMP (vektor) prüfen, ob der Vektor gesetzt ist.', 'The last instruction of yours was a ' + (opL === 0x20 ? 'JSR' : 'JMP') + ' to ' + h4(nach.length ? nach[0].pc : pc) + '. Is the target right? For JMP (vector) check that the vector is set.'));
     else if (schwer && opL === 0x40) hinweise.push(T('Der letzte eigene Befehl war ein RTI – der Stapel passte nicht zum Interrupt (PHA/PLA in der Routine ungleich?).', 'The last instruction of yours was an RTI – the stack did not match the interrupt (PHA/PLA unbalanced in the routine?).'));
+  }
+  // Zur Ursache zurückverfolgen: Welcher Befehl hat den Sprung ins Leere ausgelöst – und woher kam die falsche Adresse?
+  let ursache = null;
+  if (schwer && letzteEigene) {
+    const D = window.ErisHelferDaten, opL = emu.spähen(letzteEigene.pc), qL = q(letzteEigene.pc), zl = qL ? qL.n : '?';
+    const sy = (S().P && S().P.ergebnis && S().P.ergebnis.symbole) || {};
+    const labelNahe = a => { let best = null; for (const k in sy) { if (k.includes('.') || k.startsWith('?') || k.startsWith('__')) continue; const v = sy[k] & 0xFFFF; if (v <= a && a - v < 256 && (!best || v > best[1])) best = [k, v]; } return best ? (best[1] === a ? best[0] : best[0] + '+' + (a - best[1])) : null; };
+    const iL = letzteEigene.iWeit;
+    if (opL === 0x60) {                                       // RTS
+      const s0 = letzteEigene.s, sLo = (s0 + 1) & 0xFF, sHi = (s0 + 2) & 0xFF;
+      const wert = emu.spähen(0x100 + sLo) | (emu.spähen(0x100 + sHi) << 8);
+      let quelle = null;
+      for (let i = iL - 1; i >= 0 && i >= iL - 4000; i--) {
+        const e = weit[i], o = emu.spähen(e.pc);
+        if ((o === 0x48 || o === 0x08) && (e.s === sLo || e.s === sHi)) { quelle = { art: 'pha', e }; break; }
+        if (o === 0x20 && e.s === sHi) { quelle = { art: 'jsr', e }; break; }
+        if (o === 0x9A) { quelle = { art: 'txs', e }; break; }
+      }
+      const qq = quelle && q(quelle.e.pc);
+      if (quelle && quelle.art === 'pha') ursache = { text: T('Das RTS in Zeile ' + zl + ' hat als Rücksprungadresse ' + h4((wert + 1) & 0xFFFF) + ' genommen – diese Bytes hat ein ' + (emu.spähen(quelle.e.pc) === 0x08 ? 'PHP' : 'PHA') + (qq ? ' in Zeile ' + qq.n : '') + ' (A = ' + h2(quelle.e.a) + ') auf den Stapel gelegt. Vor dem RTS fehlt das passende PLA.', 'The RTS in line ' + zl + ' used ' + h4((wert + 1) & 0xFFFF) + ' as its return address – these bytes were pushed by a ' + (emu.spähen(quelle.e.pc) === 0x08 ? 'PHP' : 'PHA') + (qq ? ' in line ' + qq.n : '') + ' (A = ' + h2(quelle.e.a) + '). The matching PLA is missing before the RTS.'), q: qq || qL };
+      else if (quelle && quelle.art === 'txs') ursache = { text: T('Das RTS in Zeile ' + zl + ' sprang nach ' + h4((wert + 1) & 0xFFFF) + '. Kurz vorher hat ein TXS' + (qq ? ' in Zeile ' + qq.n : '') + ' den Stapelzeiger umgestellt – danach passte die Rücksprungadresse nicht mehr.', 'The RTS in line ' + zl + ' jumped to ' + h4((wert + 1) & 0xFFFF) + '. Shortly before, a TXS' + (qq ? ' in line ' + qq.n : '') + ' changed the stack pointer – after that the return address no longer matched.'), q: qq || qL };
+      else if (quelle && quelle.art === 'jsr') ursache = { text: T('Das RTS in Zeile ' + zl + ' kehrte zum JSR' + (qq ? ' in Zeile ' + qq.n : '') + ' zurück, die Rücksprungadresse wurde aber inzwischen überschrieben (jetzt ' + h4((wert + 1) & 0xFFFF) + '). Etwas schreibt in den Stapel ($0100–$01FF) – z. B. ein STA mit falschem Index oder Zeiger.', 'The RTS in line ' + zl + ' returned to the JSR' + (qq ? ' in line ' + qq.n : '') + ', but its return address had been overwritten in the meantime (now ' + h4((wert + 1) & 0xFFFF) + '). Something writes into the stack ($0100–$01FF) – e.g. a STA with a wrong index or pointer.'), q: qq || qL, wer: 0x100 + sHi };
+      else ursache = { text: T('Das RTS in Zeile ' + zl + ' sprang nach ' + h4((wert + 1) & 0xFFFF) + '. Diese Adresse wurde in den letzten 4000 Befehlen weder von einem JSR noch von einem PHA abgelegt: Vermutlich wurde das Unterprogramm mit JMP oder einer Verzweigung betreten (nicht mit JSR) – oder es holt mit PLA mehr vom Stapel, als es abgelegt hat.', 'The RTS in line ' + zl + ' jumped to ' + h4((wert + 1) & 0xFFFF) + '. No JSR or PHA pushed this address in the last 4000 instructions: probably the subroutine was entered with JMP or a branch (not JSR) – or it pulls more with PLA than it pushed.'), q: qL };
+    } else if (opL === 0x6C) {                                // JMP (vektor)
+      const ptr = emu.spähen(letzteEigene.pc + 1) | (emu.spähen(letzteEigene.pc + 2) << 8), wert = emu.spähen(ptr) | (emu.spähen((ptr + 1) & 0xFFFF) << 8);
+      ursache = { text: T('JMP (' + (labelNahe(ptr) || h4(ptr)) + ') in Zeile ' + zl + ' sprang nach ' + h4(wert) + ' – der Vektor ' + (labelNahe(ptr) || h4(ptr)) + ' enthält eine falsche Adresse. Ist er gesetzt, bevor gesprungen wird? Mit „Wer verändert …?“ siehst du, wer ihn beschreibt.', 'JMP (' + (labelNahe(ptr) || h4(ptr)) + ') in line ' + zl + ' jumped to ' + h4(wert) + ' – the vector ' + (labelNahe(ptr) || h4(ptr)) + ' holds a wrong address. Is it set before the jump? “Who changes …?” shows who writes it.'), q: qL, wer: ptr };
+    } else if (opL === 0x4C || opL === 0x20) {                // JMP/JSR auf eine feste Adresse
+      const ziel = emu.spähen(letzteEigene.pc + 1) | (emu.spähen(letzteEigene.pc + 2) << 8), ln = labelNahe(ziel);
+      ursache = { text: T((opL === 0x20 ? 'JSR' : 'JMP') + ' in Zeile ' + zl + ' springt nach ' + h4(ziel) + (ln ? ' (' + ln + ')' : '') + ' – dort steht kein Code deines Programms. Falsches Label, oder wird der Code erst zur Laufzeit dorthin kopiert (Bank/RAM unter dem ROM nicht eingeschaltet)?', (opL === 0x20 ? 'JSR' : 'JMP') + ' in line ' + zl + ' jumps to ' + h4(ziel) + (ln ? ' (' + ln + ')' : '') + ' – there is no code of your program there. Wrong label, or is the code only copied there at run time (bank/RAM under ROM not switched on)?'), q: qL };
+    } else if (D && D.OPCODES[opL] && D.OPCODES[opL].art === 'rel') {
+      const ziel = (letzteEigene.pc + 2 + ((emu.spähen(letzteEigene.pc + 1) ^ 0x80) - 0x80)) & 0xFFFF;
+      ursache = { text: T('Die Verzweigung in Zeile ' + zl + ' springt nach ' + h4(ziel) + ' – außerhalb deines Codes. Stimmt das Sprungziel?', 'The branch in line ' + zl + ' jumps to ' + h4(ziel) + ' – outside your code. Is the target right?'), q: qL };
+    } else if (opL !== 0x40 && D && D.OPCODES[opL]) {        // einfach weitergelaufen
+      ursache = { text: T('Nach Zeile ' + zl + ' läuft das Programm einfach weiter – in Daten oder leeren Speicher. Dort fehlt vermutlich ein RTS oder JMP.', 'After line ' + zl + ' the program simply keeps running – into data or empty memory. An RTS or JMP is probably missing there.'), q: qL };
+    }
   }
   // Stapel
   if (emu.s < 0x20) { schwer = schwer || emu.s < 0x08; befund.push(T('Der Stapel ist fast voll (S = ' + h2(emu.s) + '). Ursache: Unterprogramme, die nie zurückkehren (JSR in einer Schleife ohne RTS), PHA ohne PLA oder eine Rekursion ohne Ende.', 'The stack is almost full (S = ' + h2(emu.s) + '). Cause: subroutines that never return (JSR in a loop without RTS), PHA without PLA or endless recursion.')); }
@@ -52775,11 +53208,11 @@ function absturzAnalyse() {
     const pcs = new Set(verlauf.slice(-200).map(v => v.pc));
     if (pcs.size <= 3 && eigen(pc)) befund.push(T('Das Programm dreht sich in einer engen Schleife (' + pcs.size + ' Befehle, Zeile ' + q(pc).n + '). Wenn es dort warten soll (z. B. auf das nächste Bild), ist das in Ordnung – sonst wird die Abbruchbedingung nie erreicht.', 'The program spins in a tight loop (' + pcs.size + ' instructions, line ' + q(pc).n + '). If it is meant to wait there (e.g. for the next frame) that is fine – otherwise the exit condition is never reached.'));
   }
-  return { schwer, befund, hinweise, letzteEigene, pc, s: emu.s, laeuft: E.laeuft };
+  return { schwer, befund, hinweise, letzteEigene, pc, s: emu.s, laeuft: E.laeuft, ursache };
 }
 
 // ---------------------------------------------------------------- Fenster
-let fenster = null;
+let fenster = null, werVorschlag = null;
 function oeffnen() {
   if (!fenster) bauen();
   fenster.style.display = 'flex';
@@ -52875,6 +53308,13 @@ async function zeichnen() {
     const k = karte(a && a.schwer ? T('Was passiert ist', 'What happened') : (a && a.laeuft ? T('Läuft – zum genauen Prüfen anhalten', 'Running – pause for a detailed check') : T('Angehalten bei ', 'Paused at ') + h4(a.pc)), a && a.schwer ? 'fs-fehler' : '');
     if (a) {
       for (const b of a.befund) k.appendChild(el('p', null, b));
+      if (a.ursache) {
+        const u = el('div', 'fs-ursache'); u.appendChild(el('p', 'fs-titel', T('🔎 Ursache (zurückverfolgt):', '🔎 Cause (traced back):'))); u.appendChild(el('p', null, a.ursache.text));
+        const lu = el('div', 'fs-loesungen');
+        if (a.ursache.q) { const b = el('button', 'knopf fs-loesung', T('Zur Zeile ', 'To line ') + a.ursache.q.n); b.onclick = () => S().gehZuQuelle(a.ursache.q); lu.appendChild(b); }
+        if (a.ursache.wer !== undefined) { const b = el('button', 'knopf fs-loesung', T('Wer schreibt nach ', 'Who writes to ') + h4(a.ursache.wer) + '?'); b.onclick = () => { werVorschlag = '$' + a.ursache.wer.toString(16).toUpperCase(); zeichnen(); }; lu.appendChild(b); }
+        u.appendChild(lu); k.appendChild(u);
+      }
       for (const h of a.hinweise) k.appendChild(el('p', 'fs-hinweis', '→ ' + h));
       if (a.schwer && r && r.ok) { let ca = []; try { ca = codeAnalyse(r).filter(x => x.art === 'fehler'); } catch (e) { }
         if (ca.length) { k.appendChild(el('p', 'fs-titel', T('Wahrscheinliche Ursache laut Ablauf-Analyse:', 'Likely cause according to the flow analysis:'))); for (const x of ca.slice(0, 4)) { const z = el('p', 'fs-hinweis'); z.textContent = '⚠ ' + x.text; if (x.ort) { z.style.cursor = 'pointer'; z.onclick = () => S().gehZuQuelle(x.ort.q); } k.appendChild(z); } } }
@@ -52892,12 +53332,35 @@ async function zeichnen() {
       const st = EM.E.stapel, leck = st.length >= 4 && st.slice(-4).every((v, i, a) => i === 0 || v < a[i - 1]);
       const ks = karte(T('Stapel: tiefster Stand alle 2,5 s', 'Stack: lowest level every 2.5 s'), leck ? 'fs-fehler' : '');
       ks.appendChild(el('p', null, st.map(v => h2(v)).join(' → ') + (leck ? T('  – sinkt ständig: ein Unterprogramm kehrt nicht zurück oder PHA ohne PLA!', '  – keeps sinking: a subroutine does not return or PHA without PLA!') : T('  – stabil', '  – stable'))));
+      if (leck) {
+        // Wer hinterlässt die Rücksprungadressen? Stapelseite nach Adressen durchsuchen, die hinter einem eigenen JSR liegen
+        const ram = EM.emu.ram, zahl = new Map();
+        for (let i = 0x100; i < 0x1FF; i++) {
+          const ret = ((ram[i] | (ram[i + 1] << 8)) + 1) & 0xFFFF, jsr = (ret - 3) & 0xFFFF;
+          if (ram[jsr] !== 0x20) continue;
+          const q = EM.E.quelleVon && EM.E.quelleVon(jsr); if (!q) continue;
+          zahl.set(jsr, (zahl.get(jsr) || 0) + 1);
+        }
+        const best = [...zahl].sort((a, b) => b[1] - a[1])[0];
+        if (best && best[1] >= 3) {
+          const jsr = best[0], q = EM.E.quelleVon(jsr), ziel = ram[jsr + 1] | (ram[jsr + 2] << 8);
+          let zn = null; if (r && r.symbole) for (const k in r.symbole) { if (!k.includes('.') && !k.startsWith('?') && !k.startsWith('__') && (r.symbole[k] & 0xFFFF) === ziel) { zn = k; break; } }
+          zn = zn || h4(ziel);
+          ks.appendChild(el('p', 'fs-hinweis', T('→ Auf dem Stapel liegen ' + best[1] + ' übrig gebliebene Rücksprünge zu Zeile ' + q.n + ' (jsr ' + zn + '). Das Unterprogramm „' + zn + '“ endet also vermutlich nicht mit RTS – zum Beispiel, weil es mit bne/jmp aus sich herausspringt. Rufe es so auf, dass es immer mit rts zurückkehrt, und zähle die Schleife im Hauptprogramm.',
+            '→ The stack holds ' + best[1] + ' leftover returns to line ' + q.n + ' (jsr ' + zn + '). So the subroutine “' + zn + '” probably does not end with RTS – e.g. because it jumps out of itself with bne/jmp. Make it always return with rts and count the loop in the main program.')));
+          const l = el('div', 'fs-loesungen');
+          const b1 = el('button', 'knopf fs-loesung', T('Zum Aufruf (Zeile ', 'To the call (line ') + q.n + ')'); b1.onclick = () => S().gehZuQuelle(q); l.appendChild(b1);
+          const qz = EM.E.quelleVon(ziel); if (qz) { const b2 = el('button', 'knopf fs-loesung', T('Zum Unterprogramm „', 'To the subroutine “') + zn + (T('“', '”'))); b2.onclick = () => S().gehZuQuelle(qz); l.appendChild(b2); }
+          ks.appendChild(l);
+        } else ks.appendChild(el('p', 'fs-hinweis', T('→ Prüfe, ob jedes Unterprogramm mit rts endet (nicht mit bne/jmp herausspringt) und jedes pha ein pla hat.', '→ Check that every subroutine ends with rts (does not jump out with bne/jmp) and every pha has a pla.')));
+      }
       box.appendChild(ks);
     }
     // Wer verändert eine Variable?
     const kw = karte(T('Wer verändert …?', 'Who changes …?'));
     kw.appendChild(el('p', 'fs-klein', T('Name oder Adresse eingeben: Eris Studio lässt das Programm 3 Sekunden laufen und schreibt mit, welche Zeilen dorthin schreiben – und wie oft. Ideal, wenn sich ein Wert „von selbst“ ändert.', 'Enter a name or address: Eris Studio runs the program for 3 seconds and records which lines write there – and how often. Ideal when a value changes “by itself”.')));
     const zeileW = el('div', 'fs-loesungen'); const inp = el('input', 'fs-eingabe'); inp.placeholder = T('z. B. leben oder $0600', 'e.g. lives or $0600'); inp.spellcheck = false;
+    if (werVorschlag) { inp.value = werVorschlag; werVorschlag = null; setTimeout(() => { inp.scrollIntoView({ block: 'center' }); inp.focus(); }, 50); }
     const los = el('button', 'knopf fs-loesung', T('▶ 3 Sekunden mitschreiben', '▶ Record for 3 seconds'));
     const erg = el('div');
     inp.onkeydown = ev => { ev.stopPropagation(); if (ev.key === 'Enter') los.click(); };
@@ -52922,7 +53385,130 @@ async function zeichnen() {
       }
     };
     zeileW.append(inp, los); kw.append(zeileW, erg); box.appendChild(kw);
+    box.appendChild(zeitKarte(EM));
+    box.appendChild(schreibKarte(EM, r));
   }
+}
+// 🧱 Speicher-Überschreiber: 5 Sekunden lang jeden Schreibzugriff deines Programms prüfen
+function schreibKarte(EM, r) {
+  const k = karte(T('🧱 Speicher-Überschreiber', '🧱 Memory overwrites'));
+  k.appendChild(el('p', 'fs-klein', T('Eris Studio prüft 5 Sekunden lang jeden Schreibzugriff deines Programms: Schreibt es in seinen eigenen Code, in die Displayliste, über das Ende einer Tabelle hinaus oder in die Zeropage des Betriebssystems? Spiel dabei ruhig weiter.', 'For 5 seconds Eris Studio checks every write of your program: does it write into its own code, into the display list, past the end of a table or into the operating system zero page? Feel free to keep playing meanwhile.')));
+  const l = el('div', 'fs-loesungen'), los = el('button', 'knopf fs-loesung', T('▶ 5 Sekunden prüfen', '▶ Check for 5 seconds')), erg = schreibKarte.erg || (schreibKarte.erg = el('div'));   // Ergebnis bleibt beim Neuzeichnen erhalten
+  los.onclick = async () => {
+    const emu = EM.emu, E = EM.E, D = window.ErisHelferDaten;
+    r = (S().P && S().P.ergebnis) || r;
+    if (!r || !r.befehle || !D) { erg.textContent = T('Erst bauen.', 'Build first.'); return; }
+    // Code-Bytes des Programms (Befehl = Opcode, danach Operand)
+    const opc = new Uint8Array(65536);                 // 1 = Opcode, 2 = Operand
+    // Liegen mehrere Blöcke im Bankfenster $4000–$7FFF übereinander (130XE-Zusatzbänke), ist dort nicht
+    // eindeutig, welcher Code gerade eingeblendet ist – das Fenster dann bei der Code-Prüfung auslassen
+    const fenster = (r.segmente || []).filter(x => x.start < 0x8000 && x.start + x.laenge > 0x4000).sort((a, b) => a.start - b.start);
+    let gebankt = false; for (let i = 1; i < fenster.length; i++) if (fenster[i].start < fenster[i - 1].start + fenster[i - 1].laenge) gebankt = true;
+    // Adressen, an die mehrere Blöcke geladen werden (Nachlade-Bereiche, Bänke): nicht eindeutig – auslassen
+    const deckung = new Uint8Array(65536); for (const sg of r.segmente || []) for (let i = 0; i < sg.laenge; i++) { const x = (sg.start + i) & 0xFFFF; if (deckung[x] < 2) deckung[x]++; }
+    for (const a of r.befehle) { const o = D.OPCODES[emu.spähen(a)]; if (!o) continue; opc[a] = 1; const n = D.ARTEN[o.art][0]; for (let i = 1; i < n; i++) opc[(a + i) & 0xFFFF] = opc[(a + i) & 0xFFFF] || 2; }
+    // Displayliste: Befehlsbytes (die LMS-Adressen dürfen sich ändern – z. B. beim Scrollen)
+    const dl = new Uint8Array(65536);
+    const dlAnlegen = () => { let a = emu.dlist || (emu.spähen(0x230) | (emu.spähen(0x231) << 8));
+      for (let n = 0; n < 300; n++) { const b = emu.spähen(a); dl[a] = 1; const m = b & 15;
+        if (m === 1) { if (b & 0x40) break; a = emu.spähen(a + 1) | (emu.spähen(a + 2) << 8); continue; }
+        a = (a + ((b & 0x40) && m >= 2 ? 3 : 1)) & 0xFFFF; } };
+    try { dlAnlegen(); } catch (e) { }
+    // Labels mit Adressen (für Tabellenenden)
+    const sy = r.symbole || {}, kon = r.konstanten || new Set(), labs = [];
+    for (const k2 in sy) { if (k2.includes('.') || k2.startsWith('?') || k2.startsWith('__') || kon.has(k2)) continue; const v = sy[k2] & 0xFFFF; if (v >= 0x80 && v < 0xC000) labs.push([v, k2]); }
+    labs.sort((a, b) => a[0] - b[0]);
+    const labelUm = a => { let lo = 0, hi = labs.length - 1, i = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (labs[m][0] <= a) { i = m; lo = m + 1; } else hi = m - 1; } return i; };
+    const funde = new Map(), eigen = pc => !!E.quelleVon(pc);
+    const merke = (art, pc, a, extra) => { const key = art + ':' + pc; const f = funde.get(key); if (f) { f.n++; f.letzt = a; if (extra && extra.index > f.index) f.index = extra.index; } else funde.set(key, { art, pc, a, letzt: a, n: 1, ...extra }); };
+    emu.schreibPruef = (a, v) => {
+      const pc = emu.befehlPC; if (pc === undefined || !opc[pc]) return;      // nur Schreibzugriffe deines eigenen Codes
+      const imFenster = a >= 0x4000 && a < 0x8000;
+      if (imFenster && emu.cpuExt && emu.cpuExt()) return;    // Zusatzbank eingeblendet: andere Adressen
+      if (!(imFenster && gebankt) && deckung[a] < 2) { if (opc[a] === 1) merke('code', pc, a); else if (opc[a] === 2) merke('smc', pc, a); }
+      if (dl[a]) merke('dl', pc, a);
+      if (a < 0x80 && emu.osAn()) merke('zp', pc, a);
+      const o = D.OPCODES[emu.spähen(pc)];
+      if (o && (o.art === 'abx' || o.art === 'aby')) {
+        const basis = emu.spähen(pc + 1) | (emu.spähen(pc + 2) << 8), i = labelUm(basis);
+        if (i >= 0 && i + 1 < labs.length && a >= labs[i + 1][0] && a > basis && basis < 0xD000) merke('tab', pc, a, { tab: labs[i][1], naechst: labs[i + 1][1], index: (a - basis) & 0xFFFF, groesse: labs[i + 1][0] - labs[i][0] });
+      }
+    };
+    emu.ausgefuehrt = new Uint8Array(65536);
+    if (!E.laeuft) EM.weiter();
+    erg.textContent = T('prüfe …', 'checking …'); los.disabled = true;
+    await new Promise(r2 => setTimeout(r2, 5000));
+    emu.schreibPruef = null; los.disabled = false; erg.innerHTML = '';
+    // Überschriebener Code zählt nur, wenn er in diesen 5 Sekunden auch ausgeführt wurde – sonst war es
+    // z. B. Start-Code, dessen Platz das Programm danach bewusst als Puffer weiterverwendet
+    const lief = emu.ausgefuehrt; emu.ausgefuehrt = null;
+    for (const [key, f] of [...funde]) if (f.art === 'code' && !lief[f.a]) funde.delete(key);
+    const zeile = (f, cls, text) => { const q = E.quelleVon(f.pc), p2 = el('p', cls, text + (q ? T(' – Zeile ', ' – line ') + q.n : '')); if (q) { p2.style.cursor = 'pointer'; p2.onclick = () => S().gehZuQuelle(q); } erg.appendChild(p2); };
+    const nm = a => { for (const [v, n] of labs) if (v === a) return n; const hw = window.ErisAsm && ErisAsm.ATARI_HW; if (hw) for (const n in hw) if (hw[n] === a) return n; return null; };
+    const alle = [...funde.values()].sort((a, b) => ({ code: 0, tab: 1, dl: 2, smc: 3, zp: 4 }[a.art] - { code: 0, tab: 1, dl: 2, smc: 3, zp: 4 }[b.art]) || b.n - a.n);
+    let ernst = 0;
+    for (const f of alle.filter(x => x.art === 'code').slice(0, 6)) { ernst++; zeile(f, 'fs-hinweis fs-rot', '⚠ ' + T('Überschreibt einen eigenen Befehl bei ' + h4(f.a) + (nm(f.a) ? ' (' + nm(f.a) + ')' : '') + ' (' + f.n + '×). Meist ein Zeiger oder Index, der zu weit läuft – oder Absicht (selbstverändernder Code).', 'Overwrites one of your own instructions at ' + h4(f.a) + (nm(f.a) ? ' (' + nm(f.a) + ')' : '') + ' (' + f.n + '×). Usually a pointer or index running too far – or intended (self-modifying code).')); }
+    for (const f of alle.filter(x => x.art === 'tab').slice(0, 6)) { ernst++; zeile(f, 'fs-hinweis fs-rot', '⚠ ' + T('Schreibt über das Ende von „' + f.tab + '“ (' + f.groesse + ' Bytes) hinaus in „' + f.naechst + '“ – Index bis ' + f.index + ' (' + f.n + '×).', 'Writes past the end of “' + f.tab + '” (' + f.groesse + ' bytes) into “' + f.naechst + '” – index up to ' + f.index + ' (' + f.n + '×).')); }
+    for (const f of alle.filter(x => x.art === 'dl').slice(0, 4)) { ernst++; zeile(f, 'fs-hinweis fs-rot', '⚠ ' + T('Schreibt in die Displayliste bei ' + h4(f.a) + ' (' + f.n + '×) – nicht nur in eine LMS-Adresse. Absicht? Sonst zerfällt das Bild.', 'Writes into the display list at ' + h4(f.a) + ' (' + f.n + '×) – not just into an LMS address. Intended? Otherwise the picture falls apart.')); }
+    const smc = alle.filter(x => x.art === 'smc');
+    if (smc.length) { const p2 = el('p', 'fs-klein', 'ℹ ' + T(smc.length + ' Stelle(n) ändern den Operanden eines eigenen Befehls (selbstverändernder Code, z. B. „sta ziel+1“). Das ist ein üblicher Trick – nur zur Info.', smc.length + ' place(s) change the operand of one of your own instructions (self-modifying code, e.g. “sta target+1”). A common trick – just for information.')); erg.appendChild(p2); }
+    const zp = alle.filter(x => x.art === 'zp');
+    if (zp.length) { const adr = [...new Set(zp.map(f => f.a))].sort((a, b) => a - b); erg.appendChild(el('p', 'fs-klein', 'ℹ ' + T('Schreibt bei eingeschaltetem OS in dessen Zeropage: ', 'Writes into the OS zero page while the OS is on: ') + adr.slice(0, 12).map(a => h2(a) + (nm(a) ? ' ' + nm(a) : '')).join(', ') + (adr.length > 12 ? ' …' : '') + T(' – nur ein Problem, wenn du OS-Routinen (CIO, Bildschirm-Editor, Fließkomma) benutzt.', ' – only a problem if you use OS routines (CIO, screen editor, floating point).'))); }
+    if (!ernst) erg.appendChild(el('p', 'fs-hinweis', T('→ Kein gefährlicher Schreibzugriff in 5 Sekunden: kein überschriebener Code, keine Tabelle überlaufen, Displayliste unverändert.', '→ No dangerous write in 5 seconds: no overwritten code, no table overrun, display list unchanged.')));
+  };
+  l.appendChild(los); k.append(l, erg); return k;
+}
+// ⏱ Interrupt-Zeiten: 3 Sekunden messen, wie lange jeder DLI und der VBI laufen
+function zeitKarte(EM) {
+  const k = karte(T('⏱ Takte von DLI und VBI', '⏱ DLI and VBI timing'));
+  k.appendChild(el('p', 'fs-klein', T('Eris Studio lässt das Programm 3 Sekunden laufen und misst, von welcher bis zu welcher Rasterzeile jeder DLI und der VBI laufen. So siehst du, ob ein DLI noch läuft, wenn schon der nächste kommt, oder ob der VBI bis ins Bild hinein rechnet.', 'Eris Studio runs the program for 3 seconds and measures from which to which scanline every DLI and the VBI run. This shows whether a DLI is still running when the next one arrives, or whether the VBI keeps calculating into the visible picture.')));
+  const l = el('div', 'fs-loesungen'), los = el('button', 'knopf fs-loesung', T('▶ 3 Sekunden messen', '▶ Measure for 3 seconds')), erg = zeitKarte.erg || (zeitKarte.erg = el('div'));
+  los.onclick = async () => {
+    const emu = EM.emu; if (!emu.intMessStart) return;
+    emu.intMessStart(); if (!EM.E.laeuft) EM.weiter();
+    erg.textContent = T('messe …', 'measuring …'); los.disabled = true;
+    await new Promise(r2 => setTimeout(r2, 3000));
+    const M = emu.intMess; emu.intMess = null; los.disabled = false; erg.innerHTML = '';
+    if (!M) return;
+    const proBild = emu.ntsc ? 262 : 312, erste = 8, sy = S().P && S().P.ergebnis && S().P.ergebnis.symbole;
+    const nm = a => { if (sy) for (const k2 in sy) if (!k2.includes('.') && !k2.startsWith('?') && (sy[k2] & 0xFFFF) === a) return k2; return h4(a); };
+    const zeile = (cls, text) => { const p2 = el('p', cls, text); erg.appendChild(p2); return p2; };
+    let probleme = 0;
+    // DLIs, nach Rasterzeile
+    const dlis = [...M.dli.values()].sort((a, b) => a.zeile - b.zeile);
+    if (!dlis.length) zeile('fs-klein', T('Keine DLIs gemessen.', 'No DLIs measured.'));
+    else {
+      zeile('fs-titel', T('DLIs (Rasterzeile → Dauer):', 'DLIs (scanline → duration):'));
+      for (let i = 0; i < dlis.length; i++) {
+        const d = dlis[i], naechste = dlis[i + 1] ? dlis[i + 1].zeile : null, ende = d.zeile + d.max;
+        const zu = naechste !== null && ende > naechste, vbi = ende >= 248;
+        const t2 = T('Zeile ', 'line ') + d.zeile + ' (VCOUNT ' + (d.zeile >> 1) + '), ' + nm(d.vek) + ': ' + (d.max >= proBild ? T('länger als ein Bild', 'longer than a frame') : d.max.toFixed(1).replace('.', T(',', '.')) + T(' Zeilen', ' lines') + ' (' + Math.round(d.max * 114) + T(' Takte)', ' cycles)'));
+        const p2 = zeile(zu || vbi ? 'fs-hinweis fs-rot' : 'fs-klein', (zu || vbi ? '⚠ ' : '✓ ') + t2);
+        if (zu) { probleme++; p2.textContent += T(' – läuft noch, wenn der nächste DLI (Zeile ' + naechste + ') kommt!', ' – still running when the next DLI (line ' + naechste + ') arrives!'); }
+        else if (vbi) { probleme++; p2.textContent += T(' – läuft bis in den VBI hinein!', ' – runs into the VBI!'); }
+      }
+    }
+    // VBI
+    const V = M.vbi;
+    if (V.n) {
+      const ins = V.maxEnde > erste || V.insBild > 0, ganz = V.ueberBild > 0 || V.maxZeilen >= proBild;
+      if (V.insBild && V.insBildZeile >= 0 && V.maxEnde < V.insBildZeile) V.maxEnde = V.insBildZeile;
+      const t2 = T('VBI: längster Durchlauf ', 'VBI: longest run ') + (ganz && V.maxZeilen < proBild ? T('über ein ganzes Bild', 'more than a whole frame') : V.maxZeilen.toFixed(1).replace('.', T(',', '.')) + T(' Zeilen', ' lines')) + T(' (ab Zeile 248', ' (from line 248') + (V.maxEnde >= 0 ? T(' bis Zeile ' + V.maxEnde + ' des nächsten Bildes)', ' to line ' + V.maxEnde + ' of the next frame)') : ')');
+      const p2 = zeile(ganz || ins ? 'fs-hinweis fs-rot' : 'fs-klein', (ganz || ins ? '⚠ ' : '✓ ') + t2);
+      if (ganz) { probleme++; p2.textContent += T(' – länger als ein ganzes Bild: es fallen Bilder aus, die Musik leiert, DLIs kommen durcheinander.', ' – longer than a whole frame: frames are dropped, music drags, DLIs get mixed up.'); }
+      else if (ins) { probleme++; p2.textContent += T(' – rechnet bis ins sichtbare Bild hinein: Farben/Scrollwerte wechseln dann mitten im Bild (Flackern, Zittern). Lange Arbeit lieber ins Hauptprogramm verlegen.', ' – keeps calculating into the visible picture: colours/scroll values then change mid-picture (flicker, jitter). Better move long work into the main program.'); }
+    } else zeile('fs-klein', T('Kein VBI gemessen (NMIEN Bit 6 aus?).', 'No VBI measured (NMIEN bit 6 off?).'));
+    // verschachtelte NMIs
+    if (M.nest.length) {
+      probleme++;
+      const n0 = M.nest[0];
+      zeile('fs-hinweis fs-rot', '⚠ ' + T(M.nest.length + '× kam ein neuer ' + n0.neu.toUpperCase() + ', während noch der ' + n0.laeuft.toUpperCase() + ' (ab Zeile ' + n0.ab + ') lief – z. B. in Zeile ' + n0.zeile + '. Der neue Interrupt unterbricht den alten mitten drin: Register und Farben werden dann durcheinandergebracht.',
+        M.nest.length + '× a new ' + n0.neu.toUpperCase() + ' arrived while the ' + n0.laeuft.toUpperCase() + ' (from line ' + n0.ab + ') was still running – e.g. at line ' + n0.zeile + '. The new interrupt cuts into the old one: registers and colours get mixed up.'));
+    }
+    if (!probleme) zeile('fs-hinweis', T('→ Alles im Takt: kein DLI überholt den nächsten, der VBI ist vor dem Bildaufbau fertig.', '→ All in time: no DLI overruns the next one, the VBI finishes before the picture starts.'));
+    else zeile('fs-klein', T('Tipp: Im Emulator zeigt „Rasterzeit“ jede Zeile farbig nach Hauptprogramm, DLI und VBI.', 'Tip: “Raster time” in the emulator colours every line by main program, DLI and VBI.'));
+  };
+  l.appendChild(los); k.append(l, erg); return k;
 }
 function bauen() {
   const f = fenster = el('div', 'fs-fenster');
@@ -52944,7 +53530,7 @@ function bauen() {
   const st = el('style'); st.textContent = `.fs-fenster{position:fixed;top:64px;right:30px;width:min(620px,92vw);max-height:82vh;display:flex;flex-direction:column;z-index:9100;background:var(--panel,#1e2129);color:var(--text,#ddd);border:1px solid rgba(128,128,128,.35);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.45);font-size:13px}
 .fs-kopf{display:flex;align-items:center;gap:10px;padding:8px 10px 8px 14px;cursor:move;user-select:none;border-bottom:1px solid rgba(128,128,128,.2)}.fs-kopf b{flex:1}
 .fs-zu{background:none;border:0;color:inherit;font-size:16px;cursor:pointer;opacity:.7}.fs-inhalt{overflow:auto;padding:8px 12px 12px}
-.fs-abschnitt{font-weight:700;margin:10px 0 6px}.fs-ok{color:#57ab5a}.fs-rot{color:#e5534b}.fs-klein,.fs-leer{opacity:.7;font-size:12px;margin:4px 0}
+.fs-abschnitt{font-weight:700;margin:10px 0 6px}.fs-ok{color:#57ab5a}.fs-rot{color:#e5534b}.fs-ursache{margin:8px 0;padding:8px 10px;border-left:3px solid #e5534b;background:rgba(229,83,75,.08);border-radius:6px}.fs-klein,.fs-leer{opacity:.7;font-size:12px;margin:4px 0}
 .fs-karte{border:1px solid rgba(128,128,128,.25);border-left:3px solid #888;border-radius:8px;padding:8px 10px;margin:6px 0;line-height:1.45}.fs-karte p{margin:5px 0}
 .fs-fehler{border-left-color:#e5534b}.fs-warn{border-left-color:#d4a72c}.fs-titel{font-weight:600}.fs-ort{font:12px var(--mono,monospace);color:#7fb4ff;cursor:pointer;text-decoration:underline dotted}
 .fs-code{font:12px var(--mono,monospace);background:rgba(0,0,0,.22);padding:4px 8px;border-radius:5px;margin:4px 0;white-space:pre;overflow:auto}
