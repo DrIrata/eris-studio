@@ -259,6 +259,9 @@ kbd { font: 11px var(--mono); background: var(--bg2); border: 1px solid var(--li
 .taktzahl.plus { color: #d4a72c; }
 .sttaktrand { cursor: pointer; padding: 0 6px; opacity: .55; }
 .sttaktrand.an { opacity: 1; color: #7fb4ff; }
+.stbasicart { cursor: pointer; padding: 0 6px; border-radius: 4px; }
+.stbasicart:hover { background: rgba(127,180,255,.15); }
+.stbasicart.an { color: #f0b85a; }
 .haltpunkt { color: var(--rot); font-size: 12px; line-height: 1; padding-left: 2px; }
 .emubild.ziel { box-shadow: inset 0 0 0 3px var(--akzent); }
 .emuladen { margin-top: 6px; border: 1px solid var(--linie) !important; background: var(--bg2) !important; color: var(--text) !important; }
@@ -1273,6 +1276,7 @@ html.ohneGl #griffGl { visibility: hidden !important; width: 0 !important; }
     <span id="stNetz" class="stnetz"></span>
     <span id="stTakte" class="sttakte"></span>
     <span id="stPos"></span>
+    <span id="stBasicArt" class="stbasicart" style="display:none"></span>
     <span id="stDatei"></span>
     <span title="Eigener Editor – ohne fremde Bibliotheken">Editor: ErisEdit 1.0</span>
     <span>MADS-kompatibel</span>
@@ -8638,6 +8642,49 @@ function basicLaden(fertig) {
   };
   i.click();
 }
+// ---------------------------------------------------------------- Atari BASIC: .bas mit dem echten BASIC-ROM ausführen
+// Für .bas-Dateien im Modus „Atari BASIC“: statt zu übersetzen wird der Atari mit deinem BASIC-ROM eingeschaltet,
+// das Listing im Turbo eingetippt (NEW … RUN) – genau wie auf dem echten Gerät. Meldet BASIC beim Eintippen
+// ERROR-, steht das in der Konsole.
+function atariBasicStarten(text, name) {
+  const S = window.ErisStudio;
+  if (!merk.get('basicrom', null)) {
+    if (S) S.konsole(TL('Für „Atari BASIC“ braucht Eris Studio ein 8-KB-BASIC-ROM (z. B. Atari BASIC Rev. C oder Altirra BASIC). Wähle die ROM-Datei aus – sie wird gemerkt.', 'For “Atari BASIC” Eris Studio needs an 8 KB BASIC ROM (e.g. Atari BASIC Rev. C or Altirra BASIC). Pick the ROM file – it will be remembered.'), 'info');
+    basicLaden(() => atariBasicStarten(text, name));
+    return;
+  }
+  // Zeilen vorbereiten: ohne Nummer → weiterzählen; Befehle außerhalb von "…" groß schreiben (Atari BASIC kennt nur Großbuchstaben)
+  let n = 0;
+  const gross = z => z.replace(/("[^"]*"?)|([^"]+)/g, (m, str, rest) => str ? str : rest.toUpperCase());
+  const zeilen = String(text).split(/\r?\n/).map(z => z.replace(/\s+$/, '')).filter(z => z.trim()).map(z => {
+    const m = z.match(/^\s*(\d+)\s*(.*)$/); if (m) { n = +m[1]; return n + ' ' + gross(m[2]); }
+    n += 10; return n + ' ' + gross(z.trim());
+  });
+  merk.set('basicart', 'rom'); merk.set('basic', true); basicSetzen(); knopfStand();
+  einschalten();
+  const turboVorher = E.turbo;
+  E.turbo = true; const tk = document.getElementById('eTurbo'); if (tk) tk.classList.add('an');
+  let warte = 0;
+  const bereit = setInterval(() => {
+    warte++;
+    if (!/READY/.test(bildschirmText()) && warte < 60) return;
+    clearInterval(bereit);
+    tippen('NEW\n' + zeilen.join('\n') + '\n');
+    if (S) S.konsole(TL('⌨ ' + zeilen.length + ' Zeilen aus ' + name + ' werden ins Atari BASIC getippt …', '⌨ Typing ' + zeilen.length + ' lines from ' + name + ' into Atari BASIC …'), 'info');
+    const fertig = setInterval(() => {
+      if (E.tippPuffer && E.tippPuffer.length) return;
+      clearInterval(fertig);
+      setTimeout(() => {
+        const fehler = bildschirmText().split('\n').filter(z => /ERROR-/.test(z));
+        E.turbo = turboVorher; if (tk) tk.classList.toggle('an', !!turboVorher);
+        if (fehler.length && S) S.konsole(TL('⚠ Atari BASIC meldet beim Eintippen: ', '⚠ Atari BASIC reports while typing: ') + fehler.map(z => z.trim()).join(' · '), 'err');
+        tippen('RUN\n');
+        if (S) S.konsole(TL('▶ RUN – ' + name + ' läuft im Atari BASIC (BREAK: F7/ESC, LIST zeigt das Programm)', '▶ RUN – ' + name + ' is running in Atari BASIC (BREAK: F7/ESC, LIST shows the program)'), 'ok');
+        if (canvas) canvas.focus();
+      }, 300);
+    }, 100);
+  }, 100);
+}
 // ---------------------------------------------------------------- BASIC ↔ Editor
 // Holen: das Programm aus dem Eris BASIC als ERISBASIC.BAS (bzw. in die offene .bas) in den Editor.
 // Bringen: die offene .bas aus dem Editor ins Eris BASIC (Zeilen ohne Nummer werden nummeriert).
@@ -10372,7 +10419,7 @@ function romDatei(b, name) {
 window.ErisEmu = {
   ruecklaufZuTest: ruecklaufZu, befehlZurueck, zeileZurueck, bildZurueck, waermeUmschalten,
   speicherZeigen(a) { E.speicherAdr = a & 0xFFF0; E.ansicht = 'speicher'; const t = wurzel && wurzel.querySelectorAll('.utab'); if (t) t.forEach(x => x.classList.toggle('aktiv', x.dataset.a === 'speicher')); dbgZeichnen(); },
-  pruefpunkteSetzen,
+  pruefpunkteSetzen, atariBasicStarten,
   get canvas() { return canvas; },
   ladeHinweis, modulEinstecken, emu, E, anzeigen, starten, bildMalen, einschalten, tippen, aufnahmeStart, aufnahmeStopp, registerSpielen, registerStopp, sapStarten, zeilenSchritt, debugTaste, beobDazu, beobWert, raus, spulenUmschalten, profilStart, profilStop, profilAuswerten, gross: an => grossUmschalten(an), zustandSpeichern, zustandLaden, groesse, pause, weiter, schritt, ueber, haltepunktUmschalten, dbgZeichnen,
   setzeSymbole(sym) { E.symbole = new Map(); const kurz = {}; for (const k in sym) { const v = sym[k]; if (v === undefined || k.startsWith('__') || k.includes('.__')) continue; const n = k.split('.').pop(); const alt = E.symbole.get(v & 0xFFFF); if (!alt || alt.length > n.length || alt.includes('.')) E.symbole.set(v & 0xFFFF, n); } },
@@ -38615,6 +38662,7 @@ function oeffne(pfad, zeile) {
   editor.setOption('readOnly', false);
   tabsZeichnen(); baumZeichnen(); gliederungZeichnen(); markierungenSetzen(); haltmarkenZeichnen(); faltGutterZeichnen();
   $('#stDatei').textContent = d.enc === 'utf-8' ? 'UTF-8' : 'Windows-1252';
+  basicArtZeigen();
   if (zeile) gehZu(pfad, zeile);
   editor.focus();
   speicher.set('offen.' + P.name, P.offen);
@@ -38848,6 +38896,14 @@ async function bauen(danachStarten) {
   await new Promise(r => setTimeout(r, 10));
   // Pascal-Hauptdatei: erst Eris-Pascal → .asm, dann wie gewohnt assemblieren
   let hauptName = P.haupt;
+  if (BASENDUNG.test(P.haupt) && basicArt(P.haupt) === 'atari' && window.ErisEmu && ErisEmu.atariBasicStarten) {
+    const pd = datei(P.haupt); if (pd && pd.text === null && !pd.doc) await textLaden(pd);
+    laeuft = false; problemeZeigen({ fehler: [], warnungen: [] }); konsoleLeeren();
+    status(T('Atari BASIC: ', 'Atari BASIC: ') + P.haupt.split('/').pop(), 'ok');
+    emulatorZeigen(true);
+    ErisEmu.atariBasicStarten(pd ? textVon(pd) : '', P.haupt.split('/').pop());
+    return null;
+  }
   if (HOCHSPRACHE.test(P.haupt)) {
     const pd = datei(P.haupt), istC = CENDUNG.test(P.haupt), istB = BASENDUNG.test(P.haupt), istA = ACTENDUNG.test(P.haupt), sprache = istC ? 'C' : istB ? 'BASIC' : istA ? 'Action!' : 'Pascal';
     if (pd && pd.text === null && !pd.doc) await textLaden(pd);
@@ -38861,6 +38917,7 @@ async function bauen(danachStarten) {
       const r = { fehler: pr.fehler.map(f => ({ datei: P.haupt, zeile: f.zeile, text: sprache + ': ' + f.text, quelltext: zeilen[f.zeile - 1] || '' })), warnungen: [] };
       problemeZeigen(r); konsoleLeeren();
       konsole('✗ ' + sprache + '-Fehler in Zeile ' + pr.fehler[0].zeile + ': ' + pr.fehler[0].text, 'err');
+      if (istB) konsole(T('💡 Ist das ein Programm für Atari BASIC? Unten in der Statusleiste auf „BASIC: Eris BASIC (Compiler)“ klicken – dann tippt F5 es ins echte Atari BASIC und startet es mit RUN.', '💡 Is this an Atari BASIC program? Click “BASIC: Eris BASIC (compiler)” in the status bar – then F5 types it into real Atari BASIC and runs it.'), 'info');
       status('✗ ' + sprache + '-Fehler', 'err'); untenTab('probleme'); gehZu(P.haupt, pr.fehler[0].zeile);
       return null;
     }
@@ -39183,6 +39240,20 @@ function takteSetzen() {
     try { editor.setGutterMarker(n - 1, 'taktgutter', sp); } catch (err) { }
   }
 }
+// ---------------------------------------------------------------- BASIC-Art je .bas-Datei: Eris BASIC (Compiler) oder Atari BASIC (ROM)
+function basicArt(pfad) { return speicher.get('basicart:' + pfad, speicher.get('basicartStandard', 'eris')); }
+function basicArtSetzen(pfad, art) { speicher.set('basicart:' + pfad, art); speicher.set('basicartStandard', art); basicArtZeigen(); }
+function basicArtZeigen() {
+  const b = $('#stBasicArt'); if (!b) return;
+  const p = P.aktiv; if (!p || !BASENDUNG.test(p)) { b.style.display = 'none'; return; }
+  const atari = basicArt(p) === 'atari';
+  b.style.display = ''; b.classList.toggle('an', atari);
+  b.textContent = atari ? T('BASIC: Atari BASIC (ROM)', 'BASIC: Atari BASIC (ROM)') : T('BASIC: Eris BASIC (Compiler)', 'BASIC: Eris BASIC (compiler)');
+  b.title = atari ? T('F5 tippt das Listing ins echte Atari BASIC (dein BASIC-ROM) und startet es mit RUN. Klick: auf Eris BASIC umschalten (übersetzt in schnellen Maschinencode).', 'F5 types the listing into real Atari BASIC (your BASIC ROM) and starts it with RUN. Click: switch to Eris BASIC (compiled to fast machine code).')
+    : T('F5 übersetzt das Programm mit Eris BASIC in schnellen Maschinencode. Klick: auf Atari BASIC umschalten (läuft im echten BASIC-ROM, wie auf dem Atari).', 'F5 compiles the program with Eris BASIC into fast machine code. Click: switch to Atari BASIC (runs in the real BASIC ROM, like on the Atari).');
+}
+setTimeout(() => { const b = $('#stBasicArt'); if (b) b.onclick = () => { const p = P.aktiv; if (!p || !BASENDUNG.test(p)) return; const neu = basicArt(p) === 'atari' ? 'eris' : 'atari'; basicArtSetzen(p, neu);
+  konsole(neu === 'atari' ? T('BASIC-Art für ' + p.split('/').pop() + ': Atari BASIC – F5 tippt das Programm ins BASIC-ROM und startet es.', 'BASIC type for ' + p.split('/').pop() + ': Atari BASIC – F5 types the program into the BASIC ROM and runs it.') : T('BASIC-Art für ' + p.split('/').pop() + ': Eris BASIC – F5 übersetzt in Maschinencode.', 'BASIC type for ' + p.split('/').pop() + ': Eris BASIC – F5 compiles to machine code.'), 'info'); }; basicArtZeigen(); }, 0);
 setTimeout(() => { const b = $('#stTaktRand'); if (b) { b.title = T('Takte pro Zeile im Editor ein/aus (die Summe einer Markierung steht daneben)', 'Cycles per line in the editor on/off (the sum of a selection is shown next to it)'); b.onclick = () => { takteAn = !takteAn; speicher.set('takte', takteAn); takteSetzen(); }; } takteSetzen(); }, 0);
 function markierungenSetzen() {
   try { takteSetzen(); } catch (e) { }
