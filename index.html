@@ -3835,7 +3835,9 @@ class Assembler {
 
     if ((a === '' || a === '@' || (a.toLowerCase() === 'a' && !this.labelDa('a'))) && o.acc !== undefined) { this.emit([o.acc]); return; }
     if (a === '' ) throw new AsmFehler(mn + ' braucht einen Operanden');
-    if ((a[0] === '<' || a[0] === '>') && o.imm !== undefined) a = '#' + a;   // MADS: lda <adr = lda #<adr
+    // MADS: „lda >adr“ = „lda #>…“ – ohne # gilt < bzw. > für den ganzen Ausdruck: lda >fnt+$400 ist das High-Byte von fnt+$400,
+    // lda #>fnt+$400 dagegen (High-Byte von fnt)+$400 (gemeldet von pps, AtariAge)
+    if ((a[0] === '<' || a[0] === '>' || a[0] === '^') && o.imm !== undefined) a = '#' + a[0] + '(' + a.slice(1).trim() + ')';
     if (a[0] === '#') {
       if (o.imm === undefined) throw new AsmFehler(mn + ' kann keinen #-Wert');
       const v = this.wertMuss(z, a.slice(1));
@@ -38746,6 +38748,26 @@ function finde(name, vonPfad) {
   if (bd) { bibGemeldet.add(bd.name); return bd; }
   return null;
 }
+// Liegt die gesuchte Datei in einem Ordner, der noch nicht gelesen wurde? Dann die Ordner entlang des Pfads lesen.
+// Liefert true, wenn dabei etwas Neues dazukam.
+async function ordnerFuer(name, vonPfad) {
+  if (!P.ordner.size) return false;
+  const teile = name.replace(/\\/g, '/').split('/'), von = (vonPfad || '').replace(/\\/g, '/').split('/').slice(0, -1), hb = (P.haupt || '').split('/').slice(0, -1);
+  const norm = arr => { const o = []; for (const t of arr) { if (t === '..') o.pop(); else if (t && t !== '.') o.push(t); } return o; };
+  let neu = false;
+  for (const weg of [norm(von.concat(teile)), norm(hb.concat(von, teile)), norm(hb.concat(teile))]) {
+    let q = '';
+    for (const t of weg.slice(0, -1)) {
+      const ziel = q ? q + '/' + t : t;
+      const k = P.ordner.has(ziel) ? ziel : [...P.ordner.keys()].find(x => x.toLowerCase() === ziel.toLowerCase());   // Groß/klein wie unter Windows egal
+      if (!k) break;
+      const o = P.ordner.get(k);
+      if (o && !o.geladen && o.handle) { const vorher = P.dateien.size + P.ordner.size; await ordnerAufklappen(k); if (P.dateien.size + P.ordner.size > vorher) neu = true; }
+      q = k;
+    }
+  }
+  return neu;
+}
 const bibGemeldet = new Set();
 // ---------------------------------------------------------------- Bibliothek (immer verfügbare Dateien)
 const BIB = new Map();
@@ -39595,19 +39617,24 @@ async function bauen(danachStarten) {
     hauptName = P.haupt.replace(HOCHSPRACHE, '.asm');
     await generiertSchreiben(hauptName, pr.asm);
   }
-  const fehlend = new Set();
+  const fehlend = new Set(), nichtDa = new Map(), gesucht = new Set();   // nichtDa: gesuchter Name → einbindende Datei
   bibGemeldet.clear();
   const leser = (name, von, art) => {
     const d = finde(name, von === hauptName ? hauptName : von);
+    if (!d || (d.bib && P.ordner.size)) nichtDa.set((von || '') + '\u0000' + name, [name, von === hauptName ? hauptName : von]);
     if (!d) { fehlend.add(name); return null; }
     if (art === 'bin') { if (!d.bin) { fehlend.add('\u0000' + d.pfad); return null; } return d.bin; }
     if (d.text === null && !d.doc) { fehlend.add('\u0000' + d.pfad); return null; }
     return alsBytesText(textVon(d), d.enc);
   };
   let r, t0 = performance.now();
-  for (let runde = 0; runde < 14; runde++) {
-    fehlend.clear();
+  for (let runde = 0; runde < 40; runde++) {
+    fehlend.clear(); nichtDa.clear();
     r = ErisAsm.assemble(leser, hauptName);
+    // Datei in einem Ordner, der noch nicht gelesen ist (Workspace: Nachbarordner wie '../../uDOS/cio.hea')? Ordner lesen und nochmal
+    let neuGelesen = false;
+    for (const [k, [n, von]] of [...nichtDa]) if (!gesucht.has(k)) { gesucht.add(k); if (await ordnerFuer(n, von)) neuGelesen = true; }
+    if (neuGelesen) continue;
     // binäre / ungelesene Dateien nachladen und erneut bauen
     const nach = [...fehlend].filter(n => n[0] === '\u0000');
     if (!nach.length) break;
