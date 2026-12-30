@@ -2422,7 +2422,7 @@ class Assembler {
   }
 
   durchlauf(zeilen) {
-    this.segs = []; this.inis = []; this.run = null; this.kopf = true; this.stumm = false; this.cpu816 = false; this.optT = false; this.breiteA = this.breiteXY = 1; this.optR = false; this.rl = null; this.rlAlt = this.pas > 1 ? this.rlSym : null; this.rlSym = new Set(); this.externe = {}; this.oeffentlich = []; this.bezuege = []; this.blkDa = {}; this.procNamen = new Set(); this.stapelGelinkt = false; this.bz = null; this.bzAb = 0; this.regWert = {};
+    this.segs = []; this.inis = []; this.run = null; this.kopf = true; this.stumm = false; this.cpu816 = false; this.optT = false; this.breiteA = this.breiteXY = 1; this.optR = false; this.rl = null; this.smb = {}; this.smbListe = []; this.sxAlt = this.pas > 1 ? this.sxBlk : null; this.sxBlk = {}; this.sdx = null; this.rlAlt = this.pas > 1 ? this.rlSym : null; this.rlSym = new Set(); this.externe = {}; this.oeffentlich = []; this.bezuege = []; this.blkDa = {}; this.procNamen = new Set(); this.stapelGelinkt = false; this.bz = null; this.bzAb = 0; this.regWert = {};
     this.pc = 0; this.ladepc = null; this.scope = []; this.makroIdx = []; this.using = {}; this.bankNr = 0; this.segmentDef = {}; this.segmentAus = null; this.makroAus = false; this.ohneOrg = null; this.felder = this.felder || {}; this.feld = null; this.wiederTiefe = 0;
     if (this.pas === 1) { this.bankSym = {}; this.bankVon = {}; }
     this.bankJetzt = {}; this.seiten = [];
@@ -2448,6 +2448,7 @@ class Assembler {
     this.block(zeilen, null);
     // .var-Variablen hinter dem Programm anlegen
     this.varAblegen(-1);
+    if (this.sdx) this.sdxEnde();
     if (this.rl) for (const q of ['a', 'e', 'p']) if (!this.blkDa[q]) this.blkUpdate(q);      // ohne eigenes blk update: am Ende anhängen
   }
   // .var-Variablen ablegen, die zum Block „besitzer“ gehören (-1 = außerhalb aller Blöcke): am Ende von .proc/.local bzw. vor org/run
@@ -2455,7 +2456,7 @@ class Assembler {
     const jetzt = this.varOffen.filter(v => v.besitzer === besitzer); if (!jetzt.length) return;
     this.varOffen = this.varOffen.filter(v => v.besitzer !== besitzer);
     for (const v of jetzt) {
-      this.definiert.add(v.k); this.sym[v.k] = this.pc; if (this.rl) this.rlSym.add(v.k); this.ortMerken(v.z, v.k); this.felderSetzen(v.k, v.st, this.pc);
+      this.definiert.add(v.k); this.sym[v.k] = this.pc; if (this.rl) this.rlSym.add(v.k); this.sxMerken(v.k); this.ortMerken(v.z, v.k); this.felderSetzen(v.k, v.st, this.pc);
       if (v.st) { this.pc += v.gr * v.mal; if (this.ladepc !== null) { this.ladepc += v.gr * v.mal; this.neuesSegment(); } continue; }
       const w = v.init === null ? 0 : (this.wert(v.init) || 0), bytes = [];
       for (let c = 0; c < v.mal; c++) for (let b = 0; b < v.gr; b++) bytes.push(b < 4 ? (w >>> (8 * b)) & 255 : 0);
@@ -2794,7 +2795,7 @@ class Assembler {
     if (this.definiert.has(k)) {
       if ((this.bankJetzt[k] || 0) === this.bankNr) this.meldeFehler(z, 'Label doppelt definiert: ' + n);
     }
-    this.definiert.add(k); if (this.rl && v === this.pc) this.rlSym.add(k);
+    this.definiert.add(k); if (this.rl && v === this.pc) this.rlSym.add(k); this.sxMerken(k);
     if (this.bankNr || this.bankVon[k]) { this.bankVon[k] = this.bankNr; this.bankJetzt[k] = this.bankNr; }
     this.sym[k] = v;
     if (this.ladepc === null && !this.kopf && v === this.pc) (this.ohneOrg = this.ohneOrg || new Set()).add(k);   // Label in rohen Bytes ohne org
@@ -2819,6 +2820,8 @@ class Assembler {
   }
   hole(n) {
     const v = this.holeInnen(n);
+    if (this.smbListe.length && this.gefunden && this.smb[this.gefunden]) { this.bz.smb = this.smb[this.gefunden]; return 0; }
+    if (this.sdx && this.gefunden) { const k = this.gefunden, b = k in this.sxBlk ? this.sxBlk[k] : this.sxAlt && this.sxAlt[k]; if (b) { this.bz.rel++; this.bz.blk = b; } return v; }
     if ((this.rl || this.hatExtern) && this.gefunden) { const k = this.gefunden; if (this.externe[k]) { if (this.bz.ext) this.bz.rel++; this.bz.ext = k; this.bz.gr = this.externe[k].gr; } else if (this.rlSym.has(k) || this.rlAlt && this.rlAlt.has(k)) this.bz.rel++; }
     return v;
   }
@@ -2856,7 +2859,7 @@ class Assembler {
 
   // anonyme Labels: @ definiert, @+ / @- (mit Zahl 0..9) verweisen
   anonym(t) {
-    if (this.rl && this.bz) this.bz.rel++;
+    if ((this.rl || this.sdx && this.sdx.blok) && this.bz) { this.bz.rel++; if (this.sdx) this.bz.blk = this.sdx.blok; }
     const r = t[1], k = t.length > 2 ? parseInt(t.slice(2), 10) : 0;
     const c = this.anonJetzt.length;
     let v;
@@ -3044,7 +3047,7 @@ class Assembler {
       if (zu !== ')' && zu !== ']') throw new AsmFehler('Klammer fehlt');
       this.i++; return v;
     }
-    if (t === '*') { if (this.rl) this.bz.rel++; return this.pc; }
+    if (t === '*') { if (this.rl || this.sdx) { this.bz.rel++; this.bz.blk = this.sdx ? this.sdx.blok : 0; } return this.pc; }
     if (t[0] === '{') return this.opcodeVon(t.slice(1, -1));
     if (/^\.filesize/i.test(t)) return this.bindatei(t.match(/['"](.*)['"]/)[1]).length;
     if (/^\.zpvar$/i.test(t)) return this.zpvarAdr === undefined ? 0x80 : this.zpvarAdr;
@@ -3106,6 +3109,7 @@ class Assembler {
   emit(bs) {
     let s = this.segs[this.segs.length - 1];
     if (this.rl && this.rl.leer && bs.length) throw new AsmFehler('.reloc: .ds darf nur am Ende des verschiebbaren Blocks stehen');
+    if (this.sdx && this.sdx.leer && bs.length) throw new AsmFehler('blk reloc: .ds darf nur am Ende des Blocks stehen');
     if (this.ladepc === null) {
       if (this.kopf) throw new AsmFehler('org fehlt vor dem ersten Byte');
       // opt h- ohne org (z. B. fertige .xex mit ins davorsetzen): Bytes unverändert in die Datei, ohne Adresse (gemeldet von pps, AtariAge)
@@ -3176,12 +3180,18 @@ class Assembler {
       return;
     }
     this.zeilenstart = this.pc;
+    if (mn === 'smb') {      // name smb 'SYMBOL' – Symbol von SpartaDOS X, ^ dahinter = darf fehlen
+      if (!label) throw new AsmFehler('smb ohne Label');
+      const k = this.voll(label); if (this.definiert.has(k)) this.meldeFehler(z, 'Label doppelt definiert: ' + label);
+      const q = arg.match(/^(['"])(.+?)\1\s*(\^)?/); if (!q) throw new AsmFehler("smb: name smb 'SYMBOL' erwartet");
+      const e = this.smb[k] = { text: this.smbName(q[2]), schwach: !!q[3] }; this.smbListe.push(e); this.definiert.add(k); this.sym[k] = 0; this.ortMerken(z, k); return;
+    }
     if (mn === '=' || mn === ':=') {
       if (!label) throw new AsmFehler('= ohne Label');
       const v = this.wert(arg);
       const k = this.voll(label);
       if (mn === '=' && this.definiert.has(k) && this.sym[k] !== v && label[0] !== '?') this.meldeFehler(z, 'Label doppelt definiert: ' + label);
-      this.definiert.add(k);
+      this.definiert.add(k); this.sxMerken(k);
       this.sym[k] = v;
       this.ortMerken(z, k);
       if (!this.adressBezug) this.konstanten.add(k); else this.konstanten.delete(k);
@@ -3327,7 +3337,7 @@ class Assembler {
     }
     switch (mn) {
       case 'org': case '*=': {
-        let ar = arg; if (this.rl) throw new AsmFehler('org geht nicht in einem verschiebbaren Block (.reloc)');
+        let ar = arg; if (this.sdx) throw new AsmFehler('org geht nach blk sparta/reloc nicht – ein neuer Block beginnt mit blk'); if (this.rl) throw new AsmFehler('org geht nicht in einem verschiebbaren Block (.reloc)');
         if (!this.scope.length) this.varAblegen(-1);
         // org [a($FFFA),…],adresse: eigene Bytes vor dem Blockkopf
         { const km = ar.match(/^\[(.*)\]\s*,(.*)$/); if (km && /[(\s'",]|^\w+$/.test(km[1])) { const alt = this.segs.length; this.segs.push({ start: 0, ende: 0, daten: [], roh: true, ohneAdr: true }); const lp = this.ladepc, pc = this.pc, kf = this.kopf; this.ladepc = null; this.kopf = false; this.dta(z, km[1]); this.ladepc = lp; this.pc = pc; this.kopf = kf; void alt; ar = km[2].trim(); this.vorKopf = true; } }
@@ -3444,10 +3454,8 @@ class Assembler {
         return;
       }
       case '.link': this.einbinden(z, this.bindatei(arg.replace(/^['"]|['"]$/g, ''))); return;
-      case 'blk': {
-        const m = arg.match(/^u\w*\s+(\w)/i); if (!m) throw new AsmFehler('blk: hier geht nur blk update address, external oder public (SpartaDOS-X-Blöcke kann Eris nicht)');
-        this.varAblegen(-1); this.blkUpdate(m[1].toLowerCase()); return;
-      }
+      case '.symbol': { const n = label || arg.trim(); if (!this.sdx) throw new AsmFehler('.symbol geht nur nach blk reloc (SpartaDOS X)'); if (!n) throw new AsmFehler('.symbol: Name erwartet'); if (!label) this.setze(z, n, this.pc); this.sdx.neu.push(n); return; }
+      case 'blk': this.blk(z, arg); return;
       case '.pages': this.seiten.push({ von: this.pc >> 8, n: arg ? this.wertMuss(z, arg) : 1, z }); return;
       case '.endpg': case '.pgend': {
         const p0 = this.seiten.pop(); if (!p0) throw new AsmFehler('.endpg ohne .pages');
@@ -3491,6 +3499,8 @@ class Assembler {
       case '.ds': {
         if (this.rl) { const n = this.wertMuss(z, arg); this.pc += n; this.ladepc += n; this.rl.leer = (this.rl.leer || 0) + n; return; }      // verschiebbar: nur am Ende des Blocks
         const n = this.wertMuss(z, arg);
+        if (this.sdx && !this.sdx.blok) { this.emit(new Array(n).fill(0)); return; }      // SpartaDOS X: im Block mit fester Adresse stehen Nullen in der Datei
+        if (this.sdx) { this.sdx.leer += n; this.pc += n; this.ladepc += n; return; }      // im verschiebbaren Block: wird zu blk empty
         this.pc += n; if (this.ladepc !== null) this.ladepc += n;
         this.neuesSegment(); return;
       }
@@ -3556,7 +3566,7 @@ class Assembler {
       case 'icl': {
         const name = arg.replace(/^['"]|['"]$/g, '');
         let q; if (!/\.[^./\\]*$/.test(name)) try { q = this.zeilenVon(name + '.asm'); } catch (e) { }     // MADS: ohne Endung ist .asm gemeint
-        this.block(q || this.zeilenVon(name), null); return;
+        this.block(q || this.zeilenVon(name), null); this.varAblegen(this.blockstart.length - 1); return;      // .var-Variablen kommen ans Ende der eingebundenen Datei (wie MADS)
       }
       case '.get': case '.sav': {
         // .get [index] 'datei' [,versatz [,länge]]  – Datei in den MADS-Puffer laden
@@ -4028,12 +4038,93 @@ class Assembler {
   // Verschiebbarer Code: merken, wo im Block eine Adresse steht (typ B W L D, bei <label und >label < bzw. >).
   // off = Abstand zum nächsten ausgegebenen Byte; danach steht in bzAb, was vom Wert abzuziehen ist (Blöcke zählen ab 0)
   bezug(off, typ) {
-    const b = this.bz; this.bzAb = 0; if (!b || !b.rel && !b.ext) return;
+    const b = this.bz; this.bzAb = 0;
+    if (this.sdx) {
+      if (!b || !b.rel && !b.smb || typ === 'B' && off) return;      // #, < und > passt SpartaDOS X nicht an
+      if (b.rel + (b.smb ? 1 : 0) > 1) { if (this.letzter) throw new AsmFehler('verschiebbarer Code: nur eine Adresse je Ausdruck erlaubt'); return; }
+      if (typ !== 'W' || b.art) { if (this.letzter) this.meldeWarnung(this.z, 'SpartaDOS X passt nur ganze Adressen an (2 Bytes) – dieser Wert bleibt, wie er ist'); return; }
+      if (this.letzter) this.sdx.bezuege.push({ adr: this.pc + off - this.sdx.ab, in: this.sdx.blok, ziel: b.smb ? 0 : b.blk || 0, smb: b.smb || null });
+      return;
+    }
+    if (!b || !b.rel && !b.ext) return;
     if (b.rel + (b.ext ? 1 : 0) > 1) { if (this.letzter) throw new AsmFehler('verschiebbarer Code: nur eine Adresse je Ausdruck erlaubt'); return; }
     const basis = b.ext ? 0 : this.rl ? this.rl.basis : 0;
     if (b.art) typ = b.art;
     this.bzAb = typ === '>' ? basis >> 8 : basis;
     if (this.letzter) this.bezuege.push({ adr: this.pc + off - (this.rl ? this.rl.basis : 0), typ, lsb: b.voll === undefined ? 0 : (b.voll - basis) & 255, ext: b.ext });
+  }
+  // ---------- SpartaDOS X: blk sparta | reloc | empty | update … (Aufbau der Datei wie bei MADS)
+  sxMerken(k) { if (this.sdx) this.sxBlk[k] = this.sdx.blok; }
+  smbName(t) { if (t.length > 8) throw new AsmFehler('SpartaDOS X: ein Symbol hat höchstens 8 Zeichen: ' + t); return Array.from(t.toUpperCase().padEnd(8)).map(c => c.charCodeAt(0) & 255); }
+  sdxAn() { if (!this.sdx) this.sdx = { blok: 0, ab: 0, leer: 0, art: 0, bezuege: [], neu: [], da: {} }; return this.sdx; }
+  sdxRoh(b) { this.segs.push({ start: 0, ende: 0, daten: b, roh: true, ohneAdr: true, anhang: true }); }
+  sdxTeil(laenge) { this.segs.push({ start: this.ladepc, ende: this.ladepc, daten: [], pcEnde: this.pc, sdx: true, laenge }); }
+  speicherArt(z, t) {      // m[ain], e[xtended] oder 0-127
+    t = t.trim(); let v = 0; if (/^e\w*$/i.test(t)) v = 2; else if (t && !/^m\w*$/i.test(t)) { v = /^[a-z]/i.test(t) ? -1 : this.wertMuss(z, t); if (v < 0 || v > 127) throw new AsmFehler('blk: main, extended oder 0 bis 127 erwartet'); }
+    return this.sdx.art = v;
+  }
+  sdxBlock() { if (++this.sdx.blok > 255) throw new AsmFehler('zu viele Blöcke für SpartaDOS X'); return this.sdx.blok; }
+  sdxLeer(ab, n) {
+    const w = v => [v & 255, (v >> 8) & 255], b = this.sdxBlock(); this.sdxRoh([0xFE, 0xFF, b, this.sdx.art | 0x80, ...w(ab), ...w(n)]);
+    for (const k in this.sxBlk) if (this.sym[k] >= ab && this.sym[k] <= ab + n) this.sxBlk[k] = b;      // Labels darin gehören zum leeren Block
+  }
+  sdxDs() { const s = this.sdx; if (s && s.leer) { const n = s.leer; s.leer = 0; this.sdxLeer(this.pc - n, n); } }
+  // Liste der Stellen, an denen SpartaDOS X beim Laden eine Adresse einsetzt; Abstände bis $F9 in einem Byte
+  sdxStellen(liste, kopf) {
+    const w = v => [v & 255, (v >> 8) & 255];
+    for (let k = this.sdx.blok; k >= 0; k--) {
+      const out = [], q = liste.filter(x => x.ziel === k); if (!q.length) continue;
+      if (kopf) out.push(0xFD, 0xFF, k, 0, 0);
+      for (const x of q) if (!x.in) out.push(0xFD, ...w(x.adr));
+      for (let b = 1; b <= this.sdx.blok; b++) {
+        const t = q.filter(x => x.in === b); if (!t.length) continue; out.push(0xFE, b); let vor = 0;
+        for (const x of t) { let d = x.adr - vor; while (d >= 0xFA) { out.push(0xFF); d -= 0xFA; } out.push(d); vor = x.adr; }
+      }
+      out.push(0xFC); this.sdxRoh(out);
+    }
+  }
+  sdxUpdate(z, art, rest) {
+    const s = this.sdx, w = v => [v & 255, (v >> 8) & 255]; this.sdxDs();
+    if (art === 'n') {
+      const q = rest.match(/^([A-Za-z_@?][\w@?.]*)\s+(['"])(.+?)\2/); if (!q) throw new AsmFehler("blk update new: label 'SYMBOL' erwartet"); this.sdxNeu(q[1], q[3]); return;
+    }
+    if (!this.letzter || s.da[art]) return;
+    if (art === 'a') { s.da.a = true; this.sdxStellen(s.bezuege.filter(x => !x.smb), true); }
+    else if (art === 's') {
+      s.da.s = true;
+      for (const e of this.smbListe) { const q = s.bezuege.filter(x => x.smb === e); if (!q.length) continue; const t = e.text.slice(); if (e.schwach) t[7] |= 0x80; this.sdxRoh([0xFB, 0xFF, ...t, ...w(0)]); this.sdxStellen(q, false); }
+    }
+  }
+  sdxNeu(n, name) {
+    const v = this.wert(n), b = this.bz.blk; if (v === undefined) return; if (!b) throw new AsmFehler('blk update new: ' + n + ' liegt nicht in einem verschiebbaren Block (blk reloc)');
+    this.sdxRoh([0xFC, 0xFF, b, v & 255, (v >> 8) & 255, ...this.smbName(name)]);
+  }
+  sdxEnde() { this.sdxDs(); for (const q of ['a', 's']) this.sdxUpdate(this.z, q, ''); for (const n of [...this.sdx.neu].reverse()) this.sdxNeu(n, n); }
+  blk(z, arg) {
+    const m = arg.match(/^([a-z])\w*\s*(.*)$/i), art = m && m[1].toLowerCase(), rest = m ? m[2] : ''; const w = v => [v & 255, (v >> 8) & 255];
+    if (art === 'u') {
+      const q = rest.match(/^([a-z])\w*\s*(.*)$/i), u = q && q[1].toLowerCase(); if (!u || !'aepsn'.includes(u)) throw new AsmFehler('blk update: address, external, public, symbol oder new erwartet');
+      this.varAblegen(-1);
+      if (this.sdx) { this.sdxUpdate(z, u, q[2]); return; }
+      if (u === 'n') throw new AsmFehler('blk update new geht nur nach blk reloc (SpartaDOS X)'); if (u === 's') return;
+      this.blkUpdate(u); return;
+    }
+    if (this.rl) throw new AsmFehler('org geht nicht in einem verschiebbaren Block (.reloc)');
+    if (art === 'd' || art === 'n') { if (art === 'n') { this.zeileRest(z, { label: null, mn: 'opt', arg: 'h-', rep: null }); } this.zeileRest(z, { label: null, mn: 'org', arg: rest, rep: null }); return; }
+    if (art === 's') {
+      const ziel = this.wertMuss(z, rest), s = this.sdxAn(); s.blok = 0; s.ab = 0; this.sdxRoh([0xFA, 0xFF]); this.pc = this.ladepc = ziel; this.sdxTeil(false); return;
+    }
+    if (art === 'r') {
+      const s = this.sdxAn(); this.sdxDs(); const a = this.speicherArt(z, rest), b = this.sdxBlock(); this.sdxRoh([0xFE, 0xFF, b, a]);
+      if (b === 1) { this.pc = 0; s.ab = 0; } else s.ab = this.pc; this.ladepc = this.pc; this.sdxTeil(true); return;
+    }
+    if (art === 'e') {
+      if (!this.sdx) throw new AsmFehler('blk empty geht nur nach blk reloc (SpartaDOS X)');
+      const q = rest.match(/^(.*?)(?:\s+([a-z]\w*|\d+))?$/i), n = this.wertMuss(z, q[1]); this.speicherArt(z, q[2] || '');
+      if (n > 0) { if (this.sdx.leer) throw new AsmFehler('blk empty: .ds oder blk empty, beides zusammen geht nicht'); this.sdxLeer(this.pc, n); }
+      this.pc += n; this.ladepc = this.pc; return;
+    }
+    throw new AsmFehler('blk: sparta, reloc, empty, dos, none oder update erwartet');
   }
   // Größe des Werts für .public: B, W, L, D
   static typZu(v) { return v >= 0 && v < 256 ? 'B' : v >= 0 && v < 65536 ? 'W' : v >= 0 && v < 16777216 ? 'L' : 'D'; }
@@ -4066,7 +4157,7 @@ class Assembler {
         else { const t = Assembler.typZu(v); out.push(t.charCodeAt(0), 0x43, ...text(n), ...[v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255].slice(0, 'BWLD'.indexOf(t) + 1)); }
       }
       this.blockDahinter(out);
-    } else throw new AsmFehler('blk update: address, external oder public erwartet');
+    }
   }
   // .link 'datei': verschiebbaren Block hier einsetzen, Adressen anpassen, seine .public-Namen übernehmen und .extrn-Namen einsetzen
   einbinden(z, d) {
@@ -4372,6 +4463,7 @@ class Assembler {
     }
     const v = this.wert(a);
     let zp = v === undefined || (v >= 0 && v < 256);     // MADS: unbekannt zählt als 0, also Zeropage
+    if (this.sdx && (this.bz.rel || this.bz.smb)) zp = false;      // SpartaDOS X: anzupassende Adressen haben immer 2 Bytes
     if (this.bz.ext) zp = this.bz.gr === 1;              // .extrn: der Typ bestimmt die Länge
     if (zwang) zp = zwang === 'zp';
     if (zwang === 'zp' && this.letzter && v !== undefined && (v < 0 || v > 255)) throw new AsmFehler('Wert passt nicht in die Zeropage: ' + a);
@@ -4384,7 +4476,7 @@ class Assembler {
     this.bezug(1, k.startsWith('zp') ? 'B' : 'W');
     if (k.startsWith('zp')) this.emit([o[k], w - this.bzAb]);
     else {
-      if (this.letzter && (w < 0 || w > 0xFFFF)) this.meldeFehler(z, 'Adresse außerhalb $0000-$FFFF: ' + a);
+      if (this.letzter && (w < 0 || w > 0xFFFF) && !(this.sdx && (this.bz.rel || this.bz.smb))) this.meldeFehler(z, 'Adresse außerhalb $0000-$FFFF: ' + a);
       const e = w - this.bzAb; this.emit([o[k], e & 255, (e >> 8) & 255]);
     }
   }
@@ -4491,10 +4583,10 @@ class Assembler {
         if (s.hatteOrg) ffff = true;
         if (!s.ohneAdr) { if (s.fuell && ende !== null && s.start > ende) for (let a = ende; a < s.start; a++) out.push(0xFF); ffff = true; ende = s.ende; }
       } else {
-        if (!ffff) out.push(0xFF, 0xFF);
+        if (!ffff && !s.sdx) out.push(0xFF, 0xFF);
         ffff = true; ende = null;
         if (s.reloc) { const w = v => [v & 255, (v >> 8) & 255], n = s.daten.length - 1, st = x => this.sym[x] !== undefined ? this.sym[x] : 0; out.push(0, 0, ...w(n), 0x4D, 0x52, s.reloc.kennung, s.reloc.basis >> 8, ...w(st('@stack_pointer')), ...w(st('@stack_address')), ...w(st('@proc_vars_adr'))); for (const b of s.daten) out.push(b); continue; }
-        out.push(s.start & 255, s.start >> 8, (s.ende - 1) & 255, ((s.ende - 1) >> 8) & 255);
+        const bis = s.laenge ? s.ende - s.start : s.ende - 1; out.push(s.start & 255, s.start >> 8, bis & 255, (bis >> 8) & 255);
       }
       for (const b of s.daten) out.push(b);
     }
@@ -14363,10 +14455,6 @@ window.ErisWoerter = {
 ".extrn: name .type expected"
 ],
 [
-"blk: hier geht nur blk update address, external oder public \\(SpartaDOS-X-Blöcke kann Eris nicht\\)",
-"blk: only blk update address, external or public work here (Eris cannot do SpartaDOS X blocks)"
-],
-[
 "\\.he: zweistellige Hexzahl erwartet: (.+)",
 ".he: two-digit hex number expected: $1"
 ],
@@ -14399,10 +14487,6 @@ window.ErisWoerter = {
 "relocatable code: only one address per expression allowed"
 ],
 [
-"blk update: address, external oder public erwartet",
-"blk update: address, external or public expected"
-],
-[
 "\\.link: keine Datei im Atari-DOS-Format",
 ".link: not a file in Atari DOS format"
 ],
@@ -14433,6 +14517,74 @@ window.ErisWoerter = {
 [
 "Sprung zu weit(.*) – nimm brl",
 "Branch too far$1 – use brl"
+],
+[
+"org geht nach blk sparta/reloc nicht – ein neuer Block beginnt mit blk",
+"org is not possible after blk sparta/reloc – a new block starts with blk"
+],
+[
+"blk reloc: \\.ds darf nur am Ende des Blocks stehen",
+"blk reloc: .ds is only allowed at the end of the block"
+],
+[
+"smb ohne Label",
+"smb without a label"
+],
+[
+"smb: name smb 'SYMBOL' erwartet",
+"smb: name smb 'SYMBOL' expected"
+],
+[
+"\\.symbol geht nur nach blk reloc \\(SpartaDOS X\\)",
+".symbol only works after blk reloc (SpartaDOS X)"
+],
+[
+"\\.symbol: Name erwartet",
+".symbol: name expected"
+],
+[
+"SpartaDOS X passt nur ganze Adressen an \\(2 Bytes\\) – dieser Wert bleibt, wie er ist",
+"SpartaDOS X only adjusts whole addresses (2 bytes) – this value stays as it is"
+],
+[
+"SpartaDOS X: ein Symbol hat höchstens 8 Zeichen: (.+)",
+"SpartaDOS X: a symbol has at most 8 characters: $1"
+],
+[
+"blk: main, extended oder 0 bis 127 erwartet",
+"blk: main, extended or 0 to 127 expected"
+],
+[
+"zu viele Blöcke für SpartaDOS X",
+"too many blocks for SpartaDOS X"
+],
+[
+"blk update new: label 'SYMBOL' erwartet",
+"blk update new: label 'SYMBOL' expected"
+],
+[
+"blk update new: (.+) liegt nicht in einem verschiebbaren Block \\(blk reloc\\)",
+"blk update new: $1 is not inside a relocatable block (blk reloc)"
+],
+[
+"blk update: address, external, public, symbol oder new erwartet",
+"blk update: address, external, public, symbol or new expected"
+],
+[
+"blk update new geht nur nach blk reloc \\(SpartaDOS X\\)",
+"blk update new only works after blk reloc (SpartaDOS X)"
+],
+[
+"blk empty geht nur nach blk reloc \\(SpartaDOS X\\)",
+"blk empty only works after blk reloc (SpartaDOS X)"
+],
+[
+"blk empty: \\.ds oder blk empty, beides zusammen geht nicht",
+"blk empty: either .ds or blk empty, not both"
+],
+[
+"blk: sparta, reloc, empty, dos, none oder update erwartet",
+"blk: sparta, reloc, empty, dos, none or update expected"
 ]
 ],
 "teile": {
@@ -24845,7 +24997,7 @@ kap('bauen', 'Compilar, ejecutar, ATR', G.prog, `
 <p class="tipp">Los archivos de alto nivel (.pas, .c, .bas, .act) se traducen primero a un <i>.asm</i> legible al compilar y luego se ensamblan – ver <a data-kap="compiler">Compiladores</a>.</p>`);
 
 kap('asm', 'Ensamblador – fundamentos', G.asm, `
-<p>El ensamblador entiende la sintaxis de <b>MADS</b>. Los programas escritos para MADS suelen funcionar sin cambios – comparado con el MADS real, 523 de 534 programas de prueba salen idénticos byte a byte; el resto son sobre todo archivos de datos puros sin <code>org</code> y casos especiales.</p>
+<p>El ensamblador entiende la sintaxis de <b>MADS</b>. Los programas escritos para MADS suelen funcionar sin cambios – comparado con el MADS real, 531 de 541 programas de prueba salen idénticos byte a byte; el resto son sobre todo archivos de datos puros sin <code>org</code> y casos especiales.</p>
 <h4>Estructura de una línea</h4>
 <pre class="asm">marke   lda #$20        ; etiqueta en la columna 1, luego instrucción, luego comentario
         sta 712
@@ -25838,7 +25990,7 @@ kap('bauen', 'Compiler, lancer, ATR', G.prog, `
 <p class="tipp">Les fichiers de haut niveau (.pas, .c, .bas, .act) sont d'abord traduits en un <i>.asm</i> lisible à la compilation, puis assemblés – voir <a data-kap="compiler">Compilateurs</a>.</p>`);
 
 kap('asm', 'Assembleur – bases', G.asm, `
-<p>L'assembleur comprend la syntaxe <b>MADS</b>. Les programmes écrits pour MADS tournent généralement sans changement – comparé au vrai MADS, 523 programmes de test sur 534 sortent identiques octet par octet ; le reste, ce sont surtout des fichiers de données purs sans <code>org</code> et des cas particuliers.</p>
+<p>L'assembleur comprend la syntaxe <b>MADS</b>. Les programmes écrits pour MADS tournent généralement sans changement – comparé au vrai MADS, 531 programmes de test sur 541 sortent identiques octet par octet ; le reste, ce sont surtout des fichiers de données purs sans <code>org</code> et des cas particuliers.</p>
 <h4>Structure d'une ligne</h4>
 <pre class="asm">marke   lda #$20        ; étiquette en colonne 1, puis instruction, puis commentaire
         sta 712
@@ -26831,7 +26983,7 @@ kap('bauen', 'Budowanie, uruchamianie, ATR', G.prog, `
 <p class="tipp">Pliki wysokiego poziomu (.pas, .c, .bas, .act) są przy budowaniu najpierw tłumaczone na czytelny <i>.asm</i>, a potem asemblowane – zob. <a data-kap="compiler">Kompilatory</a>.</p>`);
 
 kap('asm', 'Asembler – podstawy', G.asm, `
-<p>Asembler rozumie składnię <b>MADS</b>. Programy napisane dla MADS zwykle działają bez zmian – w porównaniu z prawdziwym MADS 523 z 534 programów testowych daje identyczne bajty; reszta to głównie czyste pliki danych bez <code>org</code> i przypadki szczególne.</p>
+<p>Asembler rozumie składnię <b>MADS</b>. Programy napisane dla MADS zwykle działają bez zmian – w porównaniu z prawdziwym MADS 531 z 541 programów testowych daje identyczne bajty; reszta to głównie czyste pliki danych bez <code>org</code> i przypadki szczególne.</p>
 <h4>Budowa linii</h4>
 <pre class="asm">marke   lda #$20        ; etykieta w kolumnie 1, potem instrukcja, potem komentarz
         sta 712
@@ -27947,7 +28099,7 @@ kap('bauen', 'Build, run, ATR', G.prog, `
 <p class="tipp">High-level files (.pas, .c, .bas, .act) are first translated into a readable <i>.asm</i> when building and then assembled – see <a data-kap="compiler">Compilers</a>.</p>`);
 
 kap('asm', 'Assembler – basics', G.asm, `
-<p>The assembler understands <b>MADS</b> syntax. Programs written for MADS usually run unchanged – compared with the real MADS, 523 of 534 test programs come out byte-identical. The rest are mostly pure data files without <code>org</code> and special cases. More under <a data-kap="asmprofi">Advanced MADS</a>.</p>
+<p>The assembler understands <b>MADS</b> syntax. Programs written for MADS usually run unchanged – compared with the real MADS, 531 of 541 test programs come out byte-identical. The rest are mostly pure data files without <code>org</code> and special cases. More under <a data-kap="asmprofi">Advanced MADS</a>.</p>
 <h4>Structure of a line</h4>
 <pre class="asm">marke   lda #$20        ; label in column 1, then instruction, then comment
         sta 712
@@ -28161,6 +28313,19 @@ start   jsr setze
 ende    jmp ende
         .link 'modul.obx'
         run start</pre>
+<h4>Programs for SpartaDOS X (blk, smb)</h4>
+<p><code>blk sparta adr</code> starts a block with a fixed address, <code>blk reloc main</code> (or <code>extended</code>) a relocatable one, <code>blk empty n main</code> reserves space. <code>smb</code> fetches a SpartaDOS X symbol. The <code>blk update</code> lines write the tables.</p>
+<pre class="asm">printf  smb 'printf'            ; SpartaDOS X symbol
+
+        blk reloc main          ; block that SpartaDOS X puts into free memory
+hallo   jsr printf
+        dta c'Hallo!',$9b,0
+        rts
+
+        blk update address
+        blk update symbols
+        blk update new hallo '@HALLO'   ; register a new symbol</pre>
+<p class="tipp">Only whole addresses are adjusted. <code>lda #&lt;label</code> does not work inside a relocatable block. Use <code>dta v(label)</code> instead and read the two bytes from there. The program is started under SpartaDOS X, not with F5.</p>
 <h4>In short</h4>
 <table>
 <tr><td><code>opt h-</code> … <code>opt h+</code></td><td>works per block: e.g. put a finished .xex in between with <code>ins</code></td></tr>
@@ -28169,9 +28334,7 @@ ende    jmp ende
 <tr><td><code>dta sin(128,127,256)</code></td><td>calculate tables, also <code>cos</code> and <code>rnd</code></td></tr>
 <tr><td><code>.fl 3.14</code></td><td>Atari floating point number (6 bytes)</td></tr>
 <tr><td><code>@</code>, <code>@-</code>, <code>@+</code></td><td>nameless jump targets. Since MADS 2.1 <code>@ jmp @-</code> on one line means itself</td></tr>
-</table>
-<h4>What is missing</h4>
-<p>Eris Studio cannot do the special blocks for SpartaDOS X (<code>blk sparta</code>, <code>blk reloc</code>, <code>smb</code>).</p>`);
+</table>`);
 
 kap('atasm', 'Taking over Atasm source', G.asm, `
 <p>Eris Studio converts source code for <b>Atasm</b> (and MAC/65) to MADS automatically. The Atasm files stay unchanged – the result is a new MADS file.</p>
@@ -29537,7 +29700,7 @@ const HILFE = [
 <h3>Sprite- und Zeichen-Vorschau</h3>
 <p>Fährst du im Editor mit der Maus über eine <code>.by</code>-, <code>.byte</code>-, <code>dta</code>- oder <code>.he</code>-Zeile, zeigt Eris Studio die Bytes als Pixelbild – links mit 1 Bit je Punkt (Player, Zeichen, GR.8), rechts mit 2 Bit je Punkt (Mehrfarben-Zeichen, GR.7/15). Zusammenhängende Datenzeilen gehören zu einem Bild; die Zeile unter der Maus ist hervorgehoben. Stehen in jeder Zeile gleich viele Bytes (z. B. 8 = ein Zeichen), werden die Zeichen nebeneinander gezeigt.</p>` },
 { id: 'asm', titel: 'Assembler – Grundlagen', gruppe: 'Assembler', html: `
-<p>Der Assembler versteht die Schreibweise von <b>MADS</b>. Programme, die du für MADS geschrieben hast, laufen in der Regel unverändert – verglichen mit dem echten MADS kommen 523 von 534 Testprogrammen byte-genau gleich heraus. Der Rest sind vor allem reine Datendateien ohne <code>org</code> und Sonderfälle. Mehr dazu unter <a data-kap="asmprofi">MADS für Fortgeschrittene</a>.</p>
+<p>Der Assembler versteht die Schreibweise von <b>MADS</b>. Programme, die du für MADS geschrieben hast, laufen in der Regel unverändert – verglichen mit dem echten MADS kommen 531 von 541 Testprogrammen byte-genau gleich heraus. Der Rest sind vor allem reine Datendateien ohne <code>org</code> und Sonderfälle. Mehr dazu unter <a data-kap="asmprofi">MADS für Fortgeschrittene</a>.</p>
 <h4>Aufbau einer Zeile</h4>
 <pre class="asm">marke   lda #$20        ; Label in Spalte 1, dann Befehl, dann Kommentar
         sta 712
@@ -29740,6 +29903,19 @@ start   jsr setze
 ende    jmp ende
         .link 'modul.obx'
         run start</pre>
+<h4>Programme für SpartaDOS X (blk, smb)</h4>
+<p><code>blk sparta adr</code> beginnt einen Block mit fester Adresse, <code>blk reloc main</code> (oder <code>extended</code>) einen verschiebbaren, <code>blk empty n main</code> reserviert Platz. <code>smb</code> holt ein Symbol von SpartaDOS X. Die <code>blk update</code>-Zeilen schreiben die Tabellen dazu.</p>
+<pre class="asm">printf  smb 'printf'            ; Symbol von SpartaDOS X
+
+        blk reloc main          ; Block, den SpartaDOS X an eine freie Stelle legt
+hallo   jsr printf
+        dta c'Hallo!',$9b,0
+        rts
+
+        blk update address
+        blk update symbols
+        blk update new hallo '@HALLO'   ; neues Symbol anmelden</pre>
+<p class="tipp">Angepasst werden nur ganze Adressen. <code>lda #&lt;label</code> geht in einem verschiebbaren Block nicht. Nimm dafür <code>dta v(label)</code> und lies die beiden Bytes von dort. Gestartet wird das Programm unter SpartaDOS X, nicht mit F5.</p>
 <h4>Kurz notiert</h4>
 <table>
 <tr><td><code>opt h-</code> … <code>opt h+</code></td><td>gilt je Block: dazwischen z. B. mit <code>ins</code> eine fertige .xex einsetzen</td></tr>
@@ -29748,9 +29924,7 @@ ende    jmp ende
 <tr><td><code>dta sin(128,127,256)</code></td><td>Tabellen rechnen, auch <code>cos</code> und <code>rnd</code></td></tr>
 <tr><td><code>.fl 3.14</code></td><td>Atari-Kommazahl (6 Bytes)</td></tr>
 <tr><td><code>@</code>, <code>@-</code>, <code>@+</code></td><td>namenlose Sprungziele. Seit MADS 2.1 meint <code>@ jmp @-</code> in einer Zeile sich selbst</td></tr>
-</table>
-<h4>Was nicht geht</h4>
-<p>Die Spezialblöcke für SpartaDOS X (<code>blk sparta</code>, <code>blk reloc</code>, <code>smb</code>) kann Eris Studio nicht.</p>` },
+</table>` },
 
 { id: 'atasm', titel: 'Atasm-Quelltext übernehmen', gruppe: 'Assembler', html: `
 <p>Quelltexte für <b>Atasm</b> (und MAC/65) wandelt Eris Studio automatisch nach MADS um. Die Atasm-Dateien bleiben dabei unverändert – heraus kommt eine neue MADS-Datei.</p>
@@ -38948,7 +39122,7 @@ const DIREKTIVEN = new Set(['org','ini','run','icl','ins','dta','opt','ert','equ
   '.proc','.endp','.local','.endl','.macro','.endm','.mend','.rept','.endr','.if','.else','.elseif','.endif','.ifdef','.ifndef','ift','els','eli','eif',
   '.by','.byte','.wo','.word','.dw','.db','.he','.sb','.ds','.align','.print','.echo','.error','.def','.end','.set','.var','.zpvar','.struct','.ends',
   '.array','.enda','.enum','.ende','.reg','.adr','.len','.hi','.lo','.and','.or','.not','.long','.dword','.fl','.cb','.en','.segdef','.segment','.endseg',
-  '.reloc','.extrn','ext','.public','.global','.globl','.link','.nowarn','.pages','.endpg','.use','.using','.exit','.cbm','.filesize','.a8','.a16','.i8','.i16','.ia8','.ia16','.ai8','.ai16']);
+  '.reloc','.extrn','ext','.public','.global','.globl','.link','.symbol','.nowarn','.pages','.endpg','.use','.using','.exit','.cbm','.filesize','.a8','.a16','.i8','.i16','.ia8','.ia16','.ai8','.ai16']);
 const PSEUDO = new Set(['basicoff','basicon','vbion','vbioff','dlion','dlioff','pmon','pmoff','wait','waitsec','waitline','waitkey','waitfire','mva','mvx','mvy','mwa','mwx','mwy','inw','dew','add','sub','jeq','jne','jcc','jcs','jmi','jpl','jvc','jvs',
   'req','rne','rcc','rcs','rmi','rpl','rvc','rvs','seq','sne','scc','scs','smi','spl','svc','svs','adb','sbb','adw','sbw','phr','plr','cpb','cpw','inl','ind','del','ded','cpl','cpd',
   'stz','trb','tsb','jml','jsl','rtl','pei','pea','per','cop','rep','sep','mvn','mvp','bra','brl','phb','phd','phk','phx','phy','plb','pld','plx','ply','stp','tcd','tcs','tdc','tsc','txy','tyx','wai','wdm','xba','xce']);
@@ -40777,6 +40951,7 @@ async function bauen(danachStarten) {
   }
   if (rom && rom.baenke) konsole(T('ℹ Das sieht nach einem Modul mit Bänken aus (mehrere Blöcke an derselben Adresse), aber die Datei hat ' + rom.laenge + ' Bytes – keine passende Modulgröße (32, 64, 128 … KB). Jede Bank muss ganz voll sein, z. B. vor dem nächsten org: „:($A000-*) .byte $FF“.', 'ℹ This looks like a banked cartridge (several blocks at the same address), but the file has ' + rom.laenge + ' bytes – not a valid cartridge size (32, 64, 128 … KB). Every bank must be completely filled, e.g. before the next org: “:($A000-*) .byte $FF”.'), 'info');
   else if (rom && rom.unvollstaendig) konsole(T('ℹ Das sieht nach einem Steckmodul aus (Modulkopf bei $BFFA), aber die Datei hat ' + rom.laenge + ' statt ' + rom.soll + ' Bytes. Für ein vollständiges ROM: „opt f+h-“ an den Anfang (füllt die Lücken) und mit „org $' + rom.basis.toString(16).toUpperCase() + '“ beginnen.', 'ℹ This looks like a cartridge (cartridge header at $BFFA), but the file has ' + rom.laenge + ' instead of ' + rom.soll + ' bytes. For a complete ROM: put “opt f+h-” at the start (fills the gaps) and begin with “org $' + rom.basis.toString(16).toUpperCase() + '”.'), 'info');
+  if (r.asm && r.asm.sdx) { konsole(T('ℹ Das ist ein Programm für SpartaDOS X (blk sparta/reloc). Es läuft nur unter SpartaDOS X und wird hier nicht gestartet. Zum Ausprobieren ' + xexName.split('/').pop() + ' auf eine SpartaDOS-X-Diskette kopieren (Endung .COM oder .SYS).', 'ℹ This is a SpartaDOS X program (blk sparta/reloc). It only runs under SpartaDOS X, so it is not started here. To try it, copy ' + xexName.split('/').pop() + ' to a SpartaDOS X disk (extension .COM or .SYS).'), 'info'); return r; }
   if (r.asm && r.asm.rl) { konsole(T('ℹ Das ist ein verschiebbares Modul (.reloc). Es läuft nicht allein: im Hauptprogramm mit „.link \'' + xexName.split('/').pop() + '\'“ einbinden.', 'ℹ This is a relocatable module (.reloc). It does not run on its own: link it into the main program with “.link \'' + xexName.split('/').pop() + '\'”.'), 'info'); return r; }
   if (danachStarten && r.asm && r.asm.hat816) konsole(T('ℹ Das Programm nutzt 65816-Befehle (opt c+). Der Emulator hier rechnet mit einem 6502 und kann sie nicht ausführen.', 'ℹ The program uses 65816 instructions (opt c+). The emulator here has a 6502 and cannot run them.'), 'info');
   if (danachStarten) starten(r.xex, xexName);
@@ -49110,7 +49285,7 @@ function routinenZeilen(fund, bis) {
 let funde = [];
 function pruefen(r) {
   const out = [];
-  if (!r || r.asm && r.asm.rl) return out;      // verschiebbares Modul (.reloc): hat weder Start noch feste Adressen
+  if (!r || r.asm && (r.asm.rl || r.asm.sdx)) return out;      // verschiebbares Modul (.reloc): hat weder Start noch feste Adressen
   const dateien = quellDateien(r);
   const melde = (art, f, n, text, tipp, knopf) => out.push({ art, pfad: f ? f.pfad : null, name: f ? f.name : '', zeile: n || 1, text, tipp: tipp || '', knopf: knopf || null });
   const hauptF = dateien[0];
@@ -56010,7 +56185,7 @@ function deuteFehler(f, r) {
 // gesetzt wurde. So findet es Fehler, die erst beim Laufen krachen würden.
 const DATENZEILE = /^\s*(?:[A-Za-z_@?][^\s;=]*\s+)?(?::\s*\S+\s+)?(\.by|\.byte|\.db|\.wo|\.word|\.dw|\.he|\.ds|dta|ins|\.align|\.array)\b/i;
 function codeAnalyse(r) {
-  const D = window.ErisHelferDaten; if (!D || !r || !r.xex || r.asm && (r.asm.rl || r.asm.hat816)) return [];      // verschiebbare Module und 65816: hier wird nur 6502-Code verfolgt
+  const D = window.ErisHelferDaten; if (!D || !r || !r.xex || r.asm && (r.asm.rl || r.asm.sdx || r.asm.hat816)) return [];      // verschiebbare Module und 65816: hier wird nur 6502-Code verfolgt
   const P = S().P, funde = [], gemeldet = new Set();
   // „; ok“ im Kommentar der gemeldeten Zeile: Meldung ist geprüft und gewollt → nicht mehr zeigen
   const melde = (art, adr, text, tipp, schluessel, fix) => { { const o = zeileVonJetzt(adr); if (o && /;\s*ok\b/i.test(o.text)) return; } const k = schluessel && /^(tiefe|carry|dezrts)/.test(schluessel) ? schluessel : (schluessel || text) + '@' + adr; if (gemeldet.has(k)) return; if (/^(ungueltig|mitte|daten|jsrdaten|niezurueck|intewig)/.test(schluessel || '') && ueberlagert(adr)) return; gemeldet.add(k); const schicht = cur; if (fix) { const t0 = fix.tun; fix = { text: fix.text, tun: () => { const alt = cur; cur = schicht; try { return t0(); } finally { cur = alt; } } }; } funde.push({ art, adr, text, tipp: tipp || '', fix, ort: zeileVonJetzt(adr), regel: ((schluessel || '').match(/^(dl[14]k|[a-zäöü]+)/) || [])[1] || 'sonst' }); };
