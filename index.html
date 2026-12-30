@@ -47561,12 +47561,12 @@ function pruefen(r) {
     routinen.push({ f: fund.f, von: fund.i + 1, bis: z[z.length - 1].n });
     const bs = z.map(x => x.befehl);
     const nutzt = re => bs.some(b => re.test(b));
-    const rettet = b => bs.slice(0, 6).includes(b);
+    const rettet = b => bs.slice(0, 6).includes(b) || bs.slice(0, 6).includes('phr');   // phr = pha/txa/pha/tya/pha
     if (!bs.includes('rti')) melde('fehler', fund.f, fund.i + 1, TL('DLI „' + nm + '“ endet nicht mit rti.', 'DLI “' + nm + '” does not end with rti.'), TL('Ein DLI muss mit rti zurückkehren, sonst stürzt das Programm ab.', 'A DLI must return with rti, otherwise the program crashes.'));
     if (nutzt(/^(lda|adc|sbc|and|ora|eor|txa|tya|pla|asl|lsr|rol|ror|mva)$/) && !rettet('pha')) melde('fehler', fund.f, fund.i + 1, TL('DLI „' + nm + '“ verändert A, rettet es aber nicht.', 'DLI “' + nm + '” changes A but does not save it.'), TL('Am Anfang pha, vor rti pla – sonst ändert der DLI mitten im Hauptprogramm den Akku.', 'pha at the start, pla before rti – otherwise the DLI changes the accumulator in the middle of the main program.'));
-    if (nutzt(/^(ldx|inx|dex|tax|mvx|stx)$/) && !(bs.includes('txa') || bs.slice(0, 8).includes('stx'))) melde('warn', fund.f, fund.i + 1, TL('DLI „' + nm + '“ benutzt X, ohne es zu retten.', 'DLI “' + nm + '” uses X without saving it.'), TL('txa / pha am Anfang, pla / tax vor rti (oder stx merkX … ldx merkX).', 'txa / pha at the start, pla / tax before rti (or stx saveX … ldx saveX).'));
-    if (nutzt(/^(ldy|iny|dey|tay|mvy|sty)$/) && !(bs.includes('tya') || bs.slice(0, 8).includes('sty'))) melde('warn', fund.f, fund.i + 1, TL('DLI „' + nm + '“ benutzt Y, ohne es zu retten.', 'DLI “' + nm + '” uses Y without saving it.'), TL('tya / pha am Anfang, pla / tay vor rti.', 'tya / pha at the start, pla / tay before rti.'));
-    const pha = bs.filter(b => b === 'pha').length, pla = bs.filter(b => b === 'pla').length;
+    if (nutzt(/^(ldx|inx|dex|tax|mvx|stx)$/) && !(bs.includes('txa') || bs.includes('phr') || bs.slice(0, 8).includes('stx'))) melde('warn', fund.f, fund.i + 1, TL('DLI „' + nm + '“ benutzt X, ohne es zu retten.', 'DLI “' + nm + '” uses X without saving it.'), TL('txa / pha am Anfang, pla / tax vor rti (oder stx merkX … ldx merkX).', 'txa / pha at the start, pla / tax before rti (or stx saveX … ldx saveX).'));
+    if (nutzt(/^(ldy|iny|dey|tay|mvy|sty)$/) && !(bs.includes('tya') || bs.includes('phr') || bs.slice(0, 8).includes('sty'))) melde('warn', fund.f, fund.i + 1, TL('DLI „' + nm + '“ benutzt Y, ohne es zu retten.', 'DLI “' + nm + '” uses Y without saving it.'), TL('tya / pha am Anfang, pla / tay vor rti.', 'tya / pha at the start, pla / tay before rti.'));
+    const pha = bs.reduce((n, b) => n + (b === 'pha' ? 1 : b === 'phr' ? 3 : 0), 0), pla = bs.reduce((n, b) => n + (b === 'pla' ? 1 : b === 'plr' ? 3 : 0), 0);
     if (pha !== pla) melde('warn', fund.f, fund.i + 1, TL('DLI „' + nm + '“: ' + pha + '× pha, aber ' + pla + '× pla.', 'DLI “' + nm + '”: ' + pha + '× pha but ' + pla + '× pla.'), TL('Der Stapel muss vor rti wieder genau so sein wie am Anfang.', 'Before rti the stack must be exactly as it was at the start.'));
     const farbe = z.some(x => SCHREIBT.has(x.befehl) && (a => a >= 0xD012 && a <= 0xD01A)(wertVon(schreibZiel(x.befehl, x.operand))));
     const wsync = z.some(x => SCHREIBT.has(x.befehl) && wertVon(schreibZiel(x.befehl, x.operand)) === 0xD40A);
@@ -47647,6 +47647,17 @@ function pruefen(r) {
       if (tiefe > 0) { const x = zerlege(z); if (!x) return; if (/^(pha|php|phr)$/.test(x.befehl)) pha += x.befehl === 'phr' ? 3 : 1; if (/^(pla|plp|plr)$/.test(x.befehl)) pla += x.befehl === 'plr' ? 3 : 1; if (x.befehl === 'txs') txs = true; }
     });
   }
+  // ---- 7b. dlion / vbion mit einer Routine, die es nicht gibt
+  for (const x of alle) {
+    if (x.befehl !== 'dlion' && x.befehl !== 'vbion' || !x.operand) continue;
+    const [nm, art2] = x.operand.split(',').map(v => v.trim());
+    if (!/^[A-Za-z_@?][\w.@?]*$/.test(nm) || routineDa(nm)) continue;
+    const sofort = /^(sofort|immediate|6)$/i.test(art2 || '');
+    melde('fehler', x.f, x.n, TL('„' + x.befehl + ' ' + nm + '“: die Routine „' + nm + '“ gibt es noch nicht.', '“' + x.befehl + ' ' + nm + '”: the routine “' + nm + '” does not exist yet.'),
+      x.befehl === 'dlion' ? TL('Ein DLI rettet die Register, die er benutzt, und endet mit rti.', 'A DLI saves the registers it uses and ends with rti.') : TL('Ein VBI endet mit ' + (sofort ? 'jmp $E45F (SYSVBV)' : 'jmp $E462 (XITVBV)') + ' – A, X, Y rettet das OS selbst.', 'A VBI ends with ' + (sofort ? 'jmp $E45F (SYSVBV)' : 'jmp $E462 (XITVBV)') + ' – the OS saves A, X, Y itself.'),
+      { text: TL('➕ Gerüst „' + nm + '“ anlegen', '➕ Add skeleton “' + nm + '”'), aktion: async () => { if (x.f && x.f.pfad) await S.gehZu(x.f.pfad, x.n); geruestAnlegen(x.befehl, nm, sofort, false); } });
+  }
+
   // ---- 8. Segmente: OS-/Hardware-Bereiche und Überschneidungen
   const bereiche = segs.map(s => ({ von: s.start, bis: s.ende - 1 }));
   // Lädt das Programm nach $A000–$BFFF, ohne BASIC abzuschalten? Dort liegt beim Booten sonst das BASIC-ROM
@@ -48172,6 +48183,58 @@ async function basicAusEinfuegen(hauptF) {
   ed.setCursor({ line: n, ch: 0 }); ed.focus();
   S.status(TL('✓ basicoff eingefügt (vor dem ersten org)', '✓ basicoff inserted (before the first org)'), 'ok');
 }
+// ---------------------------------------------------- Gerüste für vbion / dlion
+// Schreibt man „dlion Name“ oder „vbion Name“ und gibt es die Routine noch nicht, legt Eris sie hinten bei den
+// Unterprogrammen an (nach dem letzten .endp, sonst vor dem run am Ende). DLI mit Registerrettung (er unterbricht
+// das Hauptprogramm mitten drin), VBI ohne – das OS rettet A, X, Y schon selbst und holt sie in XITVBV zurück.
+const ERIS_ROUTINE_RE = /^\s*(?:[A-Za-z_@?][\w.@?]*\s+)?(dlion|vbion)\s+([A-Za-z_@?][\w.@?]*)\s*(?:,\s*(\w+))?\s*(?:;.*)?$/i;
+function routineDa(name) {
+  const re = new RegExp('^(?:\\.proc\\s+)?' + name.replace(/[.?@]/g, '\\$&') + '(?![\\w.@?])', 'im');
+  if (re.test(ed.getValue())) return true;
+  for (const d of P.dateien.values()) if (d && typeof d.text === 'string' && re.test(d.text)) return true;
+  return false;
+}
+function geruestText(art, name, sofort) {
+  const de = !EN_();
+  const L = (a, b) => de ? a : b;
+  const kopf = ['; ------------------------------------------------------------------',
+    '; ' + name + ' – ' + (art === 'dlion' ? L('DLI (Display List Interrupt), eingeschaltet mit dlion', 'DLI (display list interrupt), switched on with dlion')
+      : L((sofort ? 'Sofort-VBI' : 'VBI') + ', eingehängt mit vbion – läuft einmal pro Bild', (sofort ? 'immediate VBI' : 'VBI') + ', installed with vbion – runs once per frame')),
+    '; ------------------------------------------------------------------'];
+  if (art === 'dlion') return [...kopf, '.proc ' + name,
+    '\tphr\t\t\t; ' + L('A, X, Y retten (MADS: pha / txa / pha / tya / pha)', 'save A, X, Y (MADS: pha / txa / pha / tya / pha)'),
+    '\t; ' + L('... hier dein DLI-Code, z. B.:', '... your DLI code here, e.g.:'),
+    '\t; lda #$34', '\t; sta $D40A\t\t; WSYNC: ' + L('auf den Zeilenanfang warten', 'wait for the start of the line'), '\t; sta $D01A\t\t; COLBK',
+    '\tplr\t\t\t; ' + L('Y, X, A zurück (MADS: pla / tay / pla / tax / pla)', 'restore Y, X, A (MADS: pla / tay / pla / tax / pla)'),
+    '\trti', '.endp', ''].join('\n');
+  return [...kopf, '.proc ' + name,
+    '\t; ' + L('... hier dein VBI-Code (A, X, Y rettet das OS schon selbst)', '... your VBI code here (the OS already saves A, X, Y)'),
+    sofort ? '\tjmp $E45F\t\t; SYSVBV: ' + L('Sofort-VBI endet hier', 'immediate VBI ends here') : '\tjmp $E462\t\t; XITVBV: ' + L('verzögerter VBI endet hier', 'deferred VBI ends here'),
+    '.endp', ''].join('\n');
+}
+function geruestStelle() {
+  const anz = ed.lineCount(); let letztesEndp = -1, letztesRun = -1;
+  for (let i = 0; i < anz; i++) { const t = ed.getLine(i) || ''; if (/^\s*\.endp\b/i.test(t)) letztesEndp = i; if (/^\s*run\b/i.test(t)) letztesRun = i; }
+  if (letztesEndp >= 0) return { line: letztesEndp + 1, vorne: '\n' };
+  if (letztesRun >= 0) return { line: letztesRun, vorne: /\S/.test(ed.getLine(letztesRun - 1) || '') ? '\n' : '', hinten: '\n' };
+  return { line: anz, vorne: '\n' };
+}
+function geruestAnlegen(art, name, sofort, still) {
+  if (routineDa(name)) return false;
+  const st = geruestStelle(), cur = ed.getCursor();
+  ed.replaceRange(st.vorne + geruestText(art, name, sofort) + (st.hinten || ''), { line: st.line, ch: 0 }, { line: st.line, ch: 0 }, '+helfer');
+  if (still) ed.setCursor(cur);
+  S.status(TL('✓ Gerüst für „' + name + '“ hinten bei den Unterprogrammen angelegt (Zeile ' + (st.line + 2) + ') – ⌘Z macht es rückgängig', '✓ Skeleton for “' + name + '” added at the back with the subroutines (line ' + (st.line + 2) + ') – ⌘Z undoes it'), 'ok');
+  return true;
+}
+// beim Zeilenumbruch hinter „dlion Name“ / „vbion Name“
+ed.on('change', (cm, ch) => {
+  if (!aktiv || ch.origin !== '+input' || ch.text.length !== 2 || ch.text[0] !== '') return;
+  if (!/\.(asm|a65|s|inc)$/i.test(P.aktiv || '')) return;
+  const m = ERIS_ROUTINE_RE.exec(cm.getLine(ch.from.line) || '');
+  if (!m) return;
+  setTimeout(() => cm.operation(() => geruestAnlegen(m[1].toLowerCase(), m[2], /^(sofort|immediate|6)$/i.test(m[3] || ''), true)), 0);
+});
 function zeichnePruefen() {
   const kopf = el('div', 'hbkopf');
   const jetzt = el('button', 'knopf klein', TH('⟳ Bauen und prüfen', '⟳ Build and check')); jetzt.onclick = () => S.bauen();
