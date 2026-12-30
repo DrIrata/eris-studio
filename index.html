@@ -2693,6 +2693,7 @@ class Assembler {
     }
     this.definiert.add(k);
     this.sym[k] = v;
+    if (this.ladepc === null && !this.kopf && v === this.pc) (this.ohneOrg = this.ohneOrg || new Set()).add(k);   // Label in rohen Bytes ohne org
     this.ortMerken(z, k);
     this.ladeMerken(k, v);
   }
@@ -2717,6 +2718,7 @@ class Assembler {
     const sc = this.scope.map(s => s.toLowerCase());
     for (let i = sc.length; i >= 0; i--) {
       const k = sc.slice(0, i).concat([n]).join('.');
+      if (this.letzter && this.ohneOrg && this.ohneOrg.has(k)) throw new AsmFehler('Label ohne Adresse (org fehlt davor): ' + n);
       if (k in this.sym && this.sym[k] !== undefined) { if (!this.konstanten.has(k)) this.adressBezug = true; if (this.letzter) this.genutzt.add(k); return this.sym[k]; }
     }
     // Namen von „pmon“: Player0…3, Missiles (und intern __pmSpeicher), wenn das Programm sie nicht selbst definiert hat
@@ -2938,12 +2940,23 @@ class Assembler {
   neuesSegment() {
     // lückenlos anschließender Block -> dasselbe Segment weiterführen (wie MADS)
     const l = this.segs[this.segs.length - 1];
-    if (l && l.ende === this.ladepc && !l.fest && l.pcEnde === this.pc) return;
+    if (l && l.ende === this.ladepc && !l.fest && !l.ohneAdr && l.pcEnde === this.pc) return;
     this.segs.push({ start: this.ladepc, ende: this.ladepc, daten: [], pcEnde: this.pc });
   }
   emit(bs) {
-    if (this.ladepc === null) throw new AsmFehler('org fehlt vor dem ersten Byte');
-    const s = this.segs[this.segs.length - 1];
+    let s = this.segs[this.segs.length - 1];
+    if (this.ladepc === null) {
+      if (this.kopf) throw new AsmFehler('org fehlt vor dem ersten Byte');
+      // opt h- ohne org (z. B. fertige .xex mit ins davorsetzen): Bytes unverändert in die Datei, ohne Adresse (gemeldet von pps, AtariAge)
+      if (!s || !s.ohneAdr) this.segs.push(s = { start: 0, ende: 0, daten: [], roh: true, ohneAdr: true });
+      if (this.letzter && this.z && !s.daten.length) s.ort = { f: this.z.f, n: this.z.n };
+      for (const b of bs) s.daten.push(b & 255);
+      return;
+    }
+    // opt h-/h+ gilt je Block: Der Blockkopf entsteht mit dem ersten Byte nach org. Nach h- mitten im Block geht es roh weiter,
+    // nach h+ kommt der nächste Kopf erst beim nächsten org (alles wie MADS)
+    if (!this.kopf && s.roh === false && s.daten.length || s.ohneAdr) this.segs.push(s = { start: this.ladepc, ende: this.ladepc, daten: [], pcEnde: this.pc });
+    if (s.roh === undefined && bs.length) s.roh = !this.kopf;
     if (s && !s.daten.length && s.fuell === undefined) s.fuell = !!this.fuellen;   // opt f+/f- gilt je Block (wie MADS)
     if (this.letzter && this.z) { this.quelle[this.pc] = { f: this.z.f, n: this.z.n }; (s.q = s.q || {})[s.daten.length] = { f: this.z.f, n: this.z.n, pc: this.pc }; }
     if (this.letzter && this.inBefehl) this.befehlsStart.add(this.pc);      // hier beginnt ein Prozessorbefehl (für die Code-Prüfung)
@@ -3243,7 +3256,8 @@ class Assembler {
         return;
       case 'ini': case 'run': {
         const v = this.wertMuss(z, arg), ziel = mn === 'ini' ? 0x2E2 : 0x2E0;
-        this.segs.push({ start: ziel, ende: ziel + 2, daten: [v & 255, (v >> 8) & 255], fest: true });
+        if (!this.kopf) throw new AsmFehler(mn + ' geht nicht mit opt h- (die Datei hat dort keine Blockköpfe)');
+        this.segs.push({ roh: false,  start: ziel, ende: ziel + 2, daten: [v & 255, (v >> 8) & 255], fest: true });
         if (this.ladepc !== null) this.neuesSegment();
         return;
       }
@@ -3960,18 +3974,54 @@ class Assembler {
   // ---------------------------------------------------------- Ergebnis
   // Datei genau wie MADS: bei opt h- nur die Daten (ohne Blockköpfe, ohne run/ini), mit f+ Lücken mit $FF gefüllt
   ausgabeDatei() {
-    if (this.kopf !== false) return this.xex();
+    const voll = this.segs.filter(s => s.daten.length);
+    if (!voll.length || voll.every(s => !s.roh)) return this.xex();
+    if (voll.some(s => !s.roh)) return this.strom();
     const out = []; let ende = null;
     for (const s of this.segs) {
-      if (s.ende <= s.start) continue;
-      if ((s.fuell !== undefined ? s.fuell : this.fuellen) && ende !== null && s.start > ende) for (let a = ende; a < s.start; a++) out.push(0xFF);
+      if (!s.daten.length) continue;
+      if (!s.ohneAdr && (s.fuell !== undefined ? s.fuell : this.fuellen) && ende !== null && s.start > ende) for (let a = ende; a < s.start; a++) out.push(0xFF);
       for (const b of s.daten) out.push(b);
-      ende = s.ende;
+      if (!s.ohneAdr) ende = s.ende;
     }
     return new Uint8Array(out);
   }
+  // h- und h+ gemischt: Blöcke mit Kopf und rohe Stücke in der Reihenfolge des Quelltexts, Byte für Byte wie MADS.
+  // $FF $FF steht vor dem ersten Kopf – außer der erste org-Block ist roh
+  strom() {
+    const out = []; let ffff = false, ende = null;
+    for (const s of this.segs) {
+      if (!s.daten.length) continue;
+      if (s.roh) {
+        if (!s.ohneAdr) { if (s.fuell && ende !== null && s.start > ende) for (let a = ende; a < s.start; a++) out.push(0xFF); ffff = true; ende = s.ende; }
+      } else {
+        if (!ffff) out.push(0xFF, 0xFF);
+        ffff = true; ende = null;
+        out.push(s.start & 255, s.start >> 8, (s.ende - 1) & 255, ((s.ende - 1) >> 8) & 255);
+      }
+      for (const b of s.daten) out.push(b);
+    }
+    return new Uint8Array(out);
+  }
+  // Sind die Bytes für sich eine vollständige .xex? Liefert ihre Blöcke, sonst null
+  static xexTeile(d) {
+    if (!d || d.length < 7 || d[0] !== 0xFF || d[1] !== 0xFF) return null;
+    const teile = []; let i = 0;
+    while (i < d.length) {
+      const von = d[i] | d[i + 1] << 8; if (von === 0xFFFF) { i += 2; continue; }
+      const bis = d[i + 2] | d[i + 3] << 8, n = bis - von + 1;
+      if (i + 4 > d.length || n < 1 || i + 4 + n > d.length) return null;
+      teile.push({ von, bis, laenge: n }); i += 4 + n;
+    }
+    return teile.length ? teile : null;
+  }
   // ladbare Datei (immer mit Blockköpfen) – für Emulator, ATR, Lader
   xex() {
+    const voll = this.segs.filter(s => s.daten.length);
+    if (voll.some(s => s.roh)) {                              // rohe Stücke: ist die Datei so ladbar, genau diese nehmen
+      const d = voll.some(s => !s.roh) ? this.strom() : new Uint8Array([].concat(...voll.map(s => s.daten)));
+      if (Assembler.xexTeile(d)) return d;
+    }
     const out = [0xFF, 0xFF];
     const iniNach = {};
     for (const { nach, adr } of this.inis) (iniNach[nach] = iniNach[nach] || []).push(adr);
@@ -4086,10 +4136,20 @@ function erisBefehlZeilen(befehl, arg, orgDa, k) {
 function assemble(dateien, haupt, binaer) {
   const a = new Assembler(dateien, haupt, binaer);
   a.assemble();
+  // roh eingebundene fertige .xex: ihre Bytes liegen nicht an der org-Adresse, sondern dort, wo ihre eigenen Köpfe sagen
+  const eingebunden = [];
+  if (!a.fehler.length) for (const s of a.segs) {
+    if (!s.roh) continue;
+    const t = s.daten[0] === 0xFF ? Assembler.xexTeile(s.daten) : null; if (!t) continue;
+    eingebunden.push(...t.map(x => ({ ...x, ort: s.q && s.q[0] || s.ort || null }))); s.start = s.ende = 0; s.ohneAdr = true;
+  }
+  const xexFertig = a.fehler.length ? null : a.xex(); let dateiFertig = a.fehler.length ? null : a.ausgabeDatei();
+  if (dateiFertig && dateiFertig.length === xexFertig.length && dateiFertig.every((b, i) => b === xexFertig[i])) dateiFertig = xexFertig;
   return {
+    eingebunden,
     ok: a.fehler.length === 0,
     fehler: a.fehler, warnungen: a.warnungen, ausgaben: a.ausgaben,
-    xex: a.fehler.length ? null : a.xex(), datei: a.fehler.length ? null : a.ausgabeDatei(),
+    xex: xexFertig, datei: dateiFertig,
     lab: a.lab(), symbole: a.sym, quelle: a.quelle, bereiche: a.bereiche(),
     orte: a.orte || {}, konstanten: a.konstanten, procs: Object.keys(a.laengen || {}),
     makros: Object.entries(a.makros || {}).map(([n, m]) => ({ name: n, ort: m.ort })),
@@ -12589,6 +12649,14 @@ window.ErisWoerter = {
 "Spielt den Song und nimmt die POKEY-Register auf – in der Werkstatt (Musik → RMT/SAP → LZSS) beendest du die Aufnahme und legst die .lzss ins Projekt": "Plays the song and records the POKEY registers – in the workshop (Music → RMT/SAP → LZSS) you stop the recording and put the .lzss into the project"
 },
 "muster": [
+[
+"Label ohne Adresse \\(org fehlt davor\\): (.+)",
+"Label without an address (no org before it): $1"
+],
+[
+"(ini|run) geht nicht mit opt h- \\(die Datei hat dort keine Blockköpfe\\)",
+"$1 does not work with opt h- (the file has no block headers there)"
+],
 [
 "(.*)L-Strg / R-Strg(.*)",
 "$1L-Ctrl / R-Ctrl$2"
@@ -40090,9 +40158,11 @@ function speicherkarte(r) {
     const qu = r.quelle && r.quelle[b.von];
     return { ...b, i, bank, os, label: labelIn(b.von, b.bis), ort: qu ? qu.f.split('/').pop() + ':' + qu.n : '', hinweise: [], rot: false };
   });
+  // mit „opt h-“ + ins unverändert eingebundene .xex: ihre Blöcke gehören mit in die Übersicht
+  for (const t of r.eingebunden || []) bloecke.push({ ...t, i: bloecke.length, bank: 0, os: false, label: '', quelle: t.ort, ort: t.ort ? t.ort.f.split('/').pop() + ':' + t.ort.n : '', hinweise: [T('aus eingebundener .xex', 'from included .xex')], rot: false, fremd: true });
   const sys = b => b.von >= 0x2E0 && b.bis <= 0x2E3;
   if (!mk) for (const b of bloecke) {
-    if (sys(b)) { b.hinweise.push(b.von === 0x2E0 ? 'RUN-Adresse' : 'INI-Adresse'); continue; }
+    if (sys(b)) { b.hinweise.push(b.von === 0x2E0 ? T('RUN-Adresse', 'RUN address') : T('INI-Adresse', 'INI address')); continue; }
     if (b.von < 0x80) b.hinweise.push('OS-Zero-Page – überschreibt Systemvariablen');
     else if (b.von < 0x100) b.hinweise.push('Zero Page $80–$FF');
     if (b.von <= 0x1FF && b.bis >= 0x100) { b.hinweise.push('Stapel!'); b.rot = true; }
@@ -40105,7 +40175,7 @@ function speicherkarte(r) {
     if (b.bank) b.hinweise.push('130XE-Bank ' + b.bank);
   }
   for (const a of bloecke) for (const b of bloecke) {
-    if (a.i >= b.i || sys(a) || sys(b) || a.bank !== b.bank || istModul && a.von >= 0x8000 && b.von >= 0x8000) continue;
+    if (a.i >= b.i || a.fremd || b.fremd || sys(a) || sys(b) || a.bank !== b.bank || istModul && a.von >= 0x8000 && b.von >= 0x8000) continue;
     if (a.von <= b.bis && b.von <= a.bis) { const t = 'überschneidet sich mit ' + hex4(Math.max(a.von, b.von)) + '–' + hex4(Math.min(a.bis, b.bis)); a.hinweise.push(t); b.hinweise.push(t); a.rot = b.rot = true; a.ueber = b.ueber = true; }
   }
   const banken = [...new Set(bloecke.filter(b => b.bank).map(b => b.bank))].sort();
@@ -40159,7 +40229,7 @@ function speicherkarte(r) {
     const f = flaechen.find(f => x >= f.x0 && x <= f.x1 && y >= f.y0 && y <= f.y1);
     if (!f) { tip.style.display = 'none'; return; }
     const b = f.b; tip.style.display = 'block'; tip.style.left = (x + 12) + 'px'; tip.style.top = (y + 10) + 'px';
-    tip.textContent = hex4(b.von) + '–' + hex4(b.bis) + ' (' + b.laenge + ' Bytes)' + (b.label ? '  ' + b.label : '') + (b.hinweise.length ? '\n' + b.hinweise.join(' · ') : '');
+    tip.textContent = hex4(b.von) + '–' + hex4(b.bis) + ' (' + b.laenge + ' Bytes)' + (b.label ? '  ' + b.label : '') + (b.hinweise.length ? '\n' + b.hinweise.map(h => ErisSprache.t(h)).join(' · ') : '');
   };
   c.onmouseleave = () => tip.style.display = 'none';
   c.onclick = ev => { const rr = c.getBoundingClientRect(), x = ev.clientX - rr.left, y = ev.clientY - rr.top; const f = flaechen.find(f => x >= f.x0 && x <= f.x1 && y >= f.y0 && y <= f.y1); const zq = f && (f.b.quelle || r.quelle && r.quelle[f.b.von]); if (zq) gehZuQuelle(zq); };
@@ -40184,7 +40254,7 @@ function speicherkarte(r) {
   tab.innerHTML = '<tr><th>Von</th><th>Bis</th><th>Länge</th><th>Bank</th><th>Inhalt</th><th>Quelle</th><th>Hinweis</th></tr>';
   for (const b of bloecke) {
     const tr = el('tr'); if (b.rot) tr.className = 'segrot';
-    tr.innerHTML = '<td>' + hex4(b.von) + '</td><td>' + hex4(b.bis) + '</td><td>' + b.laenge + '</td><td>' + (b.modulBank !== undefined ? (mk.einfach ? '–' : b.modulBank + (b.fest ? ' · ' + T('fest', 'fixed') : '')) : sys(b) ? '' : b.bank || (b.os ? 'unter OS' : '0')) + '</td><td>' + esc(b.label) + '</td><td style="color:var(--text3)">' + esc(b.ort) + '</td><td>' + esc(b.hinweise.join(' · ')) + '</td>';
+    tr.innerHTML = '<td>' + hex4(b.von) + '</td><td>' + hex4(b.bis) + '</td><td>' + b.laenge + '</td><td>' + (b.modulBank !== undefined ? (mk.einfach ? '–' : b.modulBank + (b.fest ? ' · ' + T('fest', 'fixed') : '')) : sys(b) ? '' : b.bank || (b.os ? 'unter OS' : '0')) + '</td><td>' + esc(b.label) + '</td><td style="color:var(--text3)">' + esc(b.ort) + '</td><td>' + esc(b.hinweise.map(h => ErisSprache.t(h)).join(' · ')) + '</td>';
     const zq = b.quelle || r.quelle && r.quelle[b.von]; if (zq) { tr.style.cursor = 'pointer'; tr.onclick = () => gehZuQuelle(zq); }
     tab.appendChild(tr);
   }
