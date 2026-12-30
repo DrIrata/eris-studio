@@ -2324,7 +2324,23 @@ class Assembler {
       }
       zeilen[i] = out;
     }
-    return zeilen.map((t, i) => ({ t, f: name, n: i + 1 }));
+    // Eris-Befehl „basicoff“: schaltet BASIC gleich beim Laden ab (eigenes Segment bei $0600 mit INI).
+    // Stand vorher schon ein org, geht es danach an der alten Adresse weiter.
+    const raus = []; let orgDa = false;
+    zeilen.forEach((t, i) => {
+      const nackt = ohneKommentar(t).trim();
+      const m = ERIS_BEFEHL_RE.exec(ohneKommentar(t));
+      if (m) {
+        if (m[1]) raus.push({ t: m[1], f: name, n: i + 1 });                 // Label vor dem Befehl bleibt stehen
+        const kennung = '__eris' + (name.replace(/[^A-Za-z0-9]/g, '') || 'q') + '_' + (i + 1);
+        if (m[2].toLowerCase() === 'pmon') this.pmArt = /^2$/.test((m[3] || '').trim()) ? 2 : 1;   // merken: Namen Player0…3/Missiles gibt es dann
+        for (const z of erisBefehlZeilen(m[2].toLowerCase(), (m[3] || '').trim(), orgDa, kennung)) raus.push({ t: z, f: name, n: i + 1 });
+        return;
+      }
+      if (/^(\S+\s+)?org\b|^\*\s*=/i.test(nackt) || /^\s+org\b/i.test(t)) orgDa = true;
+      raus.push({ t, f: name, n: i + 1 });
+    });
+    return raus;
   }
 
   // ---------------------------------------------------------- Ablauf
@@ -2336,6 +2352,11 @@ class Assembler {
     for (let pas = 1; pas <= 16; pas++) {
       this.pas = pas;
       this.letzter = vorher !== null && this.stabil;
+      if (this.pmArt) {   // Player-Missile-Speicher: nächste passende Grenze hinter dem Programmende (aus dem letzten Durchlauf)
+        const groesse = this.pmArt === 2 ? 0x400 : 0x800;
+        this.pmEnde = Math.max(0x2000, ...(this.segs || []).filter(s => s.ende > s.start && s.start >= 0x0800 && s.start < 0xC000).map(s => s.ende));
+        this.pmAdresse = (this.pmEnde + groesse - 1) & ~(groesse - 1);
+      }
       this.genutzt = new Set(); this.zpvarAdr = undefined; this.defZeilen = new Map();          // im letzten Durchlauf wirklich gelesene Symbole (für „ungenutzt“ in der Fehlersuche)
       try { this.durchlauf(zeilen); }
       catch (e) {
@@ -2672,6 +2693,15 @@ class Assembler {
     for (let i = sc.length; i >= 0; i--) {
       const k = sc.slice(0, i).concat([n]).join('.');
       if (k in this.sym && this.sym[k] !== undefined) { if (!this.konstanten.has(k)) this.adressBezug = true; if (this.letzter) this.genutzt.add(k); return this.sym[k]; }
+    }
+    // Namen von „pmon“: Player0…3, Missiles (und intern __pmSpeicher), wenn das Programm sie nicht selbst definiert hat
+    if (this.pmArt && !n.includes('.')) {
+      const ab = this.pmArt === 2 ? { __pmspeicher: 0, missiles: 0x180, player0: 0x200, player1: 0x280, player2: 0x300, player3: 0x380 }
+                                  : { __pmspeicher: 0, missiles: 0x300, player0: 0x400, player1: 0x500, player2: 0x600, player3: 0x700 };
+      if (n in ab) {
+        if (this.letzter && this.pmGemeldet !== this.pas && this.pmAdresse + (this.pmArt === 2 ? 0x400 : 0x800) > 0xC000 && (this.pmGemeldet = this.pas)) throw new AsmFehler('pmon: kein Platz mehr für den Player-Missile-Speicher unter $C000 (Programmende ' + this.pmEnde.toString(16).toUpperCase() + ')');
+        return this.pmAdresse + ab[n];
+      }
     }
     // eingebaute Atari-Namen (COLBK, WSYNC, SDMCTL, SETVBV …), wenn das Programm sie nicht selbst definiert hat
     if (this.hwNamen !== false && !n.includes('.')) { const hw = ATARI_HW[n.toUpperCase()]; if (hw !== undefined) { if (this.letzter) (this.hwBenutzt || (this.hwBenutzt = new Set())).add(n.toUpperCase()); return hw; } }
@@ -3944,6 +3974,57 @@ class Assembler {
   }
 }
 
+// ------------------------------------------------------------------ Eris-Befehle
+// basicoff, basicon, vbion, vbioff, dlion, dlioff – werden beim Einlesen in normale 6502-Befehle aufgeklappt.
+// (Echter MADS kennt sie nicht.) Alle verändern A, X und Y.
+const ERIS_BEFEHL_RE = /^(?:([A-Za-z_@?][\w.@?]*)\s+|\s*)(basicoff|basicon|vbion|vbioff|dlion|dlioff|pmon|pmoff)\b\s*(.*?)\s*$/i;
+const ERIS_BEFEHLE = ['basicoff', 'basicon', 'vbion', 'vbioff', 'dlion', 'dlioff', 'pmon', 'pmoff'];
+function erisBefehlZeilen(befehl, arg, orgDa, k) {
+  const eOeffnen = [   // E: (Bildschirm-Editor) schließen und neu öffnen – der Bildschirm wandert unter RAMTOP
+    ' ldx #$00', ' lda #12', ' sta $0342', ' jsr $E456',
+    ' ldx #$00', ' lda #3', ' sta $0342',
+    ' lda #<' + k + 'E', ' sta $0344', ' lda #>' + k + 'E', ' sta $0345',
+    ' lda #12', ' sta $034A', ' lda #0', ' sta $034B', ' jsr $E456'];
+  const [a1, a2] = arg.split(',').map(x => x.trim());
+  const sofort = /^(sofort|immediate|6)$/i.test(a2 || a1 || '');
+  switch (befehl) {
+    case 'basicoff':
+      if (!orgDa)   // vor dem ersten org: eigenes Segment bei $0600, läuft als INI gleich beim Laden (vor $A000-Daten)
+        return [' org $0600',
+          k + ' lda $D301', ' ora #$02', ' sta $D301',     // PORTB Bit 1 = 1: BASIC-ROM aus
+          ' lda #$01', ' sta $03F8',                       // BASICF: dem OS merken (gilt auch nach RESET)
+          ' lda #$C0', ' sta $6A',                         // RAMTOP: RAM bis $BFFF
+          ...eOeffnen, ' rts', k + "E .by 'E:',$9B", ' ini ' + k];
+      return [' lda $D301', ' ora #$02', ' sta $D301', ' lda #$01', ' sta $03F8', ' lda #$C0', ' sta $6A'];   // mitten im Programm: genau an dieser Stelle
+    case 'basicon':   // BASIC-ROM wieder an, RAMTOP $A0, E: neu öffnen (der alte Bildschirm läge sonst im ROM)
+      return [' lda $D301', ' and #$FD', ' sta $D301', ' lda #$00', ' sta $03F8', ' lda #$A0', ' sta $6A',
+        ...eOeffnen, ' jmp ' + k + 'W', k + "E .by 'E:',$9B", k + 'W'];
+    case 'vbion':     // vbion Routine[,sofort] – über SETVBV einhängen (verzögert: Routine endet mit jmp $E462, sofort: jmp $E45F)
+      if (!a1 || sofort && !a2) return [' .error "vbion braucht eine Routine: vbion MeinVbi (oder vbion MeinVbi,sofort)"'];
+      return [' ldy #<' + a1, ' ldx #>' + a1, ' lda #' + (sofort ? 6 : 7), ' jsr $E45C'];
+    case 'vbioff':    // eigenen VBI wieder aushängen (vbioff sofort für den Sofort-VBI)
+      return sofort ? [' ldy #<$E45F', ' ldx #>$E45F', ' lda #6', ' jsr $E45C'] : [' ldy #<$E462', ' ldx #>$E462', ' lda #7', ' jsr $E45C'];
+    case 'dlion':     // dlion Routine – erst DLIs aus, VDSLST setzen, dann DLI + VBI an; ohne Routine nur einschalten
+      return [...(a1 ? [' lda #$40', ' sta $D40E', ' lda #<' + a1, ' sta $0200', ' lda #>' + a1, ' sta $0201'] : []), ' lda #$C0', ' sta $D40E'];
+    case 'dlioff':    // nur noch VBI
+      return [' lda #$40', ' sta $D40E'];
+    case 'pmon': {    // pmon [1|2] – Player-Missiles an; Eris legt den Speicher selbst hinter das Programm
+      const zwei = a1 === '2';
+      if (a1 && a1 !== '1' && !zwei) return [' .error "pmon 1 (einzeilig) oder pmon 2 (zweizeilig)"'];
+      const seiten = zwei ? [1, 2, 3] : [3, 4, 5, 6, 7];          // genutzte Seiten: zweizeilig $180-$3FF, einzeilig $300-$7FF
+      return [' lda #>__pmSpeicher', ' sta $D407',                 // PMBASE
+        ' lda #0', ' tax',
+        ...seiten.map((p, j) => (j ? '' : k + 'L') + ' sta __pmSpeicher+$' + (p * 256).toString(16) + ',x'),
+        ' inx', ' bne ' + k + 'L',
+        ' ldx #7', k + 'H sta $D000,x', ' dex', ' bpl ' + k + 'H',   // HPOSP0-3 und HPOSM0-3 auf 0
+        ' lda $022F', zwei ? ' and #$EF' : ' ora #$10', ' ora #$0C', ' sta $022F',   // SDMCTL: Player+Missile-DMA, Bit 4 = einzeilig
+        ' lda #3', ' sta $D01D'];                                   // GRACTL: Player und Missiles an
+    }
+    case 'pmoff':     // Player-Missiles aus
+      return [' lda #0', ' sta $D01D', ' lda $022F', ' and #$E3', ' sta $022F', ' ldx #7', k + 'H sta $D000,x', ' dex', ' bpl ' + k + 'H'];
+  }
+  return [];
+}
 function assemble(dateien, haupt, binaer) {
   const a = new Assembler(dateien, haupt, binaer);
   a.assemble();
@@ -8150,6 +8231,18 @@ window.ErisOS = {"rom": "RVJJUy1PUyAxLjD////////////////////////////////////////
 'use strict';
 const K = window.ErisEmuKern;
 const OS = window.ErisOS;      // { rom: base64, sym }
+// Eris-OS-ROM; in der englischen Oberfläche zeigt der Startbildschirm „READY“ statt „BEREIT“
+function erisOsRom() {
+  const rom = Uint8Array.from(atob(OS.rom), c => c.charCodeAt(0));
+  let de;   // der Emulator startet vor der Sprachdatei, darum zur Not selbst nachsehen (wie sprache.js)
+  if (window.ErisSprache && ErisSprache.englisch) de = !ErisSprache.englisch();
+  else { let s0 = null; try { s0 = localStorage.getItem('eris.sprache'); } catch (e) { } de = (s0 || (navigator.language || 'de').toLowerCase().slice(0, 2)) === 'de'; }
+  if (!de) {
+    const such = [...'BEREIT'].map(c => c.charCodeAt(0));
+    for (let i = 0; i < rom.length - 6; i++) if (such.every((b, k) => rom[i + k] === b)) { [...'READY '].forEach((c, k) => rom[i + k] = c.charCodeAt(0)); break; }
+  }
+  return rom;
+}
 const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; };
 const h2 = v => v.toString(16).toUpperCase().padStart(2, '0');
 const h4 = v => v.toString(16).toUpperCase().padStart(4, '0');
@@ -8163,7 +8256,7 @@ let eigenesRom = null, rom800 = null;   // Original-OS: XL/XE (16 KB) bzw. OS-A/
 function romSetzen() {
   const r = emu.alt ? rom800 : eigenesRom;
   if (r) emu.romLaden(r, null);
-  else emu.romLaden(Uint8Array.from(atob(OS.rom), c => c.charCodeAt(0)), OS.sym);
+  else emu.romLaden(erisOsRom(), OS.sym);
 }
 const MODELLE = { '400': 'Atari 400 (16 KB)', '800': 'Atari 800 (48 KB)', xl: 'Atari 800XL / 130XE' };
 emu.modellSetzen(merk.get('modell', 'xl'));
@@ -28931,7 +29024,56 @@ window.ErisAtrLaderQuelle = ";==================================================
 // =====================================================================
 (function (wurzel) {
 'use strict';
-function atrBauen(xex, laderQuelle, assembler) {
+// Kleines Vorab-Segment für „BASIC beim Laden abschalten“ (Idee: Captain Crumble, AtariAge).
+// Es wird als erstes Segment geladen und sofort per INI ausgeführt – danach ist $A000–$BFFF freies RAM,
+// ohne dass man beim Booten OPTION festhalten muss. Liegt bei $0600; spätere Segmente dürfen es überschreiben.
+const BASIC_AUS_QUELLE = [
+  '; BASIC abschalten - läuft als INI gleich nach dem Laden',
+  'PORTB   = $D301',
+  'BASICF  = $03F8',
+  'RAMTOP  = $6A',
+  'ICCOM   = $0342',
+  'ICBAL   = $0344',
+  'ICAX1   = $034A',
+  'ICAX2   = $034B',
+  'CIOV    = $E456',
+  ' org $0600',
+  'BasicAus lda PORTB      ; Bit 1 = 1: BASIC-ROM aus',
+  ' ora #$02',
+  ' sta PORTB',
+  ' lda #$01             ; dem OS merken: BASIC ist aus (gilt auch nach RESET)',
+  ' sta BASICF',
+  ' lda #$C0             ; RAM reicht jetzt bis $BFFF',
+  ' sta RAMTOP',
+  ' ldx #$00             ; E: schließen und neu öffnen: Bildschirm wandert ins RAM unter $C000',
+  ' lda #12',
+  ' sta ICCOM',
+  ' jsr CIOV',
+  ' ldx #$00',
+  ' lda #3',
+  ' sta ICCOM',
+  ' lda #<NameE',
+  ' sta ICBAL',
+  ' lda #>NameE',
+  ' sta ICBAL+1',
+  ' lda #12',
+  ' sta ICAX1',
+  ' lda #0',
+  ' sta ICAX2',
+  ' jsr CIOV',
+  ' rts',
+  "NameE .by 'E:',$9B",
+  ' ini BasicAus', ''].join('\n');
+function basicAusVorschalten(xex, assembler) {
+  const r = assembler.assemble(n => n === 'basicaus.asm' ? BASIC_AUS_QUELLE : null, 'basicaus.asm');
+  if (!r.ok) throw new Error('BASIC-Abschalter ließ sich nicht bauen: ' + r.fehler.map(f => f.text).join('; '));
+  const vor = r.xex.subarray(2), rest = xex[0] === 0xFF && xex[1] === 0xFF ? xex.subarray(2) : xex;
+  const neu = new Uint8Array(2 + vor.length + rest.length);
+  neu[0] = neu[1] = 0xFF; neu.set(vor, 2); neu.set(rest, 2 + vor.length);
+  return neu;
+}
+function atrBauen(xex, laderQuelle, assembler, optionen) {
+  if (optionen && optionen.basicAus) xex = basicAusVorschalten(xex, assembler);
   const r = assembler.assemble(n => n === 'atrlader.asm' ? laderQuelle : null, 'atrlader.asm');
   if (!r.ok) throw new Error('ATR-Lader ließ sich nicht bauen: ' + r.fehler.map(f => f.text).join('; '));
   // Segment bei $0700 aus der XEX des Laders holen
@@ -29142,7 +29284,7 @@ function stringLader(xex, name, ziel) {
   for (let i = 0; i < text.length; i++) atascii[i] = text[i] === '\n' ? 155 : text.charCodeAt(i) & 255;
   return { text: lesbar.join('\n') + '\n', atascii, start, direkt, zeilen: zeilen.length, warnungen, bytes: bloecke.reduce((x, [, d]) => x + d.length, 0) };
 }
-const API = { atrBauen, basicLader, hochspracheLader, stringLader, xexSegmente, befehlsLaenge };
+const API = { atrBauen, basicAusVorschalten, BASIC_AUS_QUELLE, basicLader, hochspracheLader, stringLader, xexSegmente, befehlsLaenge };
 if (typeof module !== 'undefined' && module.exports) module.exports = API; else wurzel.ErisAtr = API;
 })(typeof window !== 'undefined' ? window : this);
 
@@ -37280,7 +37422,7 @@ const DIREKTIVEN = new Set(['org','ini','run','icl','ins','dta','opt','ert','equ
   '.proc','.endp','.local','.endl','.macro','.endm','.mend','.rept','.endr','.if','.else','.elseif','.endif','.ifdef','.ifndef','ift','els','eli','eif',
   '.by','.byte','.wo','.word','.dw','.db','.he','.sb','.ds','.align','.print','.echo','.error','.def','.end','.set','.var','.zpvar','.struct','.ends',
   '.array','.enda','.enum','.ende','.reg','.adr','.len','.hi','.lo','.and','.or','.not','.long','.dword','.fl','.cb','.en','.segdef','.segment','.endseg']);
-const PSEUDO = new Set(['mva','mvx','mvy','mwa','mwx','mwy','inw','dew','add','sub','jeq','jne','jcc','jcs','jmi','jpl','jvc','jvs',
+const PSEUDO = new Set(['basicoff','basicon','vbion','vbioff','dlion','dlioff','pmon','pmoff','mva','mvx','mvy','mwa','mwx','mwy','inw','dew','add','sub','jeq','jne','jcc','jcs','jmi','jpl','jvc','jvs',
   'req','rne','rcc','rcs','rmi','rpl','rvc','rvs','seq','sne','scc','scs','smi','spl','svc','svs','adb','sbb','adw','sbw','phr','plr','cpb','cpw']);
 const PASCAL_WORTE = new Set(['program', 'uses', 'const', 'var', 'type', 'begin', 'end', 'procedure', 'function', 'if', 'then', 'else', 'while', 'do', 'repeat', 'until', 'for', 'to', 'downto', 'case', 'of', 'array', 'div', 'mod', 'and', 'or', 'xor', 'not', 'shl', 'shr', 'absolute', 'asm', 'break', 'continue', 'exit', 'halt', 'result', 'true', 'false']);
 const PASCAL_TYPEN = new Set(['byte', 'word', 'integer', 'cardinal', 'boolean', 'char', 'shortint', 'smallint']);
@@ -39784,7 +39926,8 @@ function pruefpunkteNeu() {
   for (const d of P.dateien.values()) {
     if (!/\.(asm|a65|s|inc|icl|mac)$/i.test(d.name || '')) continue;
     const zl = (textVon(d) || '').split(/\r?\n/);
-    zl.forEach((z, i) => { const m = z.match(PRUEF_RE); if (!m) return; const pc = haltAdresse(d.pfad, i + 1); if (pc === null) { liste.push({ pc: -1, text: m[1], datei: d.pfad, zeile: i + 1 }); return; } liste.push({ pc, text: m[1], datei: d.pfad, zeile: i + 1 }); });
+    // nur mit Vergleich (<, >, =, !): „;Check if RAMTOP is already OK“ ist ein normaler Kommentar, kein Prüfpunkt
+    zl.forEach((z, i) => { const m = z.match(PRUEF_RE); if (!m || !/[<>=!]/.test(m[1])) return; const pc = haltAdresse(d.pfad, i + 1); if (pc === null) { liste.push({ pc: -1, text: m[1], datei: d.pfad, zeile: i + 1 }); return; } liste.push({ pc, text: m[1], datei: d.pfad, zeile: i + 1 }); });
   }
   const ohne = liste.filter(p => p.pc < 0), fehler = ErisEmu.pruefpunkteSetzen(liste.filter(p => p.pc >= 0));
   for (const p of ohne) konsole('⚠ ' + T('Prüfpunkt ohne Befehl in ', 'Check point without an instruction in ') + p.datei.split('/').pop() + ':' + p.zeile + ' – ' + T('schreib „; prüfe …“ hinter einen Befehl', 'put “; check …” after an instruction'), 'err');
@@ -40477,7 +40620,7 @@ document.documentElement.style.setProperty('--unten', speicher.get('untenHoehe',
 // ---------------------------------------------------------------- Knöpfe & Tasten
 $('#kOrdner').onclick = ordnerOeffnen;
 $('#kNeu').onclick = neueDateiDialog;
-$('#kAtr').onclick = atrErzeugen;
+$('#kAtr').onclick = e => atrMenue(e.currentTarget);
 $('#kEinbauen').onclick = e => einbauenMenue(e.currentTarget);
 $('#kNeuOrdner').onclick = () => neueDateiDialog();
 $('#kOrdnerNeu').onclick = () => neuerOrdnerDialog();
@@ -40700,17 +40843,36 @@ setTimeout(() => {
 
 // für Tests und Erweiterungen
 // Bauen und eine bootfähige ATR-Diskette erzeugen (eigener Lader, os/atrlader.asm)
-async function atrErzeugen() {
+// Klick auf „ATR“: kleines Menü mit der Option „BASIC beim Laden abschalten“ (pro Hauptdatei gemerkt)
+const atrBasicAus = () => speicher.get('atrBasicAus:' + (P.haupt || ''), false);
+function atrMenue(anker) {
+  document.querySelectorAll('.joymenue').forEach(m => m.remove());
+  const m = el('div', 'joymenue einbaumenue');
+  m.appendChild(el('div', 'joymenuetitel', T('Bootfähige ATR-Diskette', 'Bootable ATR disk')));
+  const b = el('div', 'joymenuepunkt'); b.appendChild(el('b', null, T('💾 ATR bauen und speichern', '💾 Build and save ATR')));
+  b.onclick = () => { m.remove(); atrErzeugen(); }; m.appendChild(b);
+  const opt = el('label', 'einbauopt'); const cb = el('input'); cb.type = 'checkbox'; cb.id = 'atrBasicAus'; cb.checked = atrBasicAus();
+  cb.onchange = () => speicher.set('atrBasicAus:' + (P.haupt || ''), cb.checked);
+  opt.appendChild(cb); opt.appendChild(el('span', null, ' ' + T('BASIC beim Laden abschalten', 'Disable BASIC on load'))); m.appendChild(opt);
+  m.appendChild(el('div', 'einbauhinweis', T('Schaltet das BASIC-ROM gleich beim Laden ab (PORTB Bit 1, BASICF, RAMTOP) – $A000–$BFFF ist dann freies RAM, ohne dass man beim Booten OPTION festhalten muss. Ein kleines INI-Segment bei $0600 wird vorangestellt.', 'Switches the BASIC ROM off right while loading (PORTB bit 1, BASICF, RAMTOP) – $A000–$BFFF is then free RAM without holding OPTION at boot. A small INI segment at $0600 is prepended.')));
+  document.body.appendChild(m);
+  const r = anker.getBoundingClientRect();
+  m.style.left = Math.max(4, Math.min(innerWidth - m.offsetWidth - 4, r.left)) + 'px';
+  m.style.top = (r.bottom + 6) + 'px';
+  setTimeout(() => document.addEventListener('mousedown', function weg(ev) { if (!m.contains(ev.target)) { m.remove(); document.removeEventListener('mousedown', weg); } }), 0);
+}
+async function atrErzeugen(optionen) {
   const r = await bauen(false);
   if (!r || !r.xex) return;
+  const basicAus = optionen && 'basicAus' in optionen ? optionen.basicAus : atrBasicAus();
   let d;
-  try { d = ErisAtr.atrBauen(r.xex, window.ErisAtrLaderQuelle, ErisAsm); }
+  try { d = ErisAtr.atrBauen(r.xex, window.ErisAtrLaderQuelle, ErisAsm, { basicAus }); }
   catch (e) { konsole('ATR: ' + e.message, 'err'); return; }
   const name = P.haupt.replace(/\.[^.\/]+$/, '') + '.atr';
   let geschrieben = false;
   try { geschrieben = await schreibeDatei(name, d.atr); } catch (e) { konsole('Konnte ' + name + ' nicht schreiben: ' + e.message, 'err'); }
   if (!geschrieben) await herunterladen(name.split('/').pop(), d.atr, 'application/octet-stream');
-  konsole('💾 ' + name + ' – bootfähige Diskette (' + d.belegt + ' von ' + d.sektoren + ' Sektoren belegt, ' + d.atr.length + ' Bytes)' + (geschrieben ? ' im Projektordner' : ' heruntergeladen'), 'ok');
+  konsole('💾 ' + name + T(' – bootfähige Diskette (' + d.belegt + ' von ' + d.sektoren + ' Sektoren belegt, ' + d.atr.length + ' Bytes)' + (geschrieben ? ' im Projektordner' : ' heruntergeladen'), ' – bootable disk (' + d.belegt + ' of ' + d.sektoren + ' sectors used, ' + d.atr.length + ' bytes)' + (geschrieben ? ' in the project folder' : ' downloaded')) + (basicAus ? T(' · BASIC wird beim Laden abgeschaltet', ' · BASIC is disabled on load') : ''), 'ok');
   const k = el('button', 'knopf', '▶ Diskette im Emulator booten'); k.style.border = '1px solid var(--linie)'; k.style.margin = '4px 0';
   k.onclick = () => starten(d.atr, name.split('/').pop());
   $('#konsole').appendChild(k); untenTab('konsole');
@@ -42748,6 +42910,14 @@ for (const op of [0x3C, 0x5C, 0x7C, 0xDC, 0xFC]) UNDOK_OPCODES[op] = Object.assi
 for (const op of [0x12, 0x22, 0x32, 0x42, 0x52, 0x62, 0x72, 0x92, 0xB2, 0xD2, 0xF2]) UNDOK_OPCODES[op] = Object.assign({}, UNDOK_OPCODES[0x02], { op });
 // MADS-Pseudobefehle
 const PSEUDO = {
+  BASICOFF: ['basicoff', 'Eris-Befehl: BASIC abschalten (PORTB Bit 1 = 1, BASICF = 1, RAMTOP = $C0). Vor dem ersten org: eigenes Segment bei $0600, läuft als INI gleich beim Laden (öffnet auch E: neu) – dann ist $A000–$BFFF freies RAM ohne OPTION-Taste. Nach einem org: der Code steht genau an dieser Stelle. Echter MADS kennt ihn nicht.'],
+  BASICON: ['basicon', 'Eris-Befehl: BASIC wieder einschalten (PORTB Bit 1 = 0, BASICF = 0, RAMTOP = $A0) und E: neu öffnen, damit der Bildschirm nicht im ROM liegt. Verändert A, X, Y.'],
+  VBION: ['vbion Routine[,sofort]', 'Eris-Befehl: VBI über SETVBV einhängen (ldy #< / ldx #> / lda #7 / jsr $E45C). Verzögerter VBI endet mit jmp $E462 (XITVBV); mit ,sofort (A = 6) endet er mit jmp $E45F (SYSVBV). Verändert A, X, Y.'],
+  VBIOFF: ['vbioff [sofort]', 'Eris-Befehl: eigenen VBI wieder aushängen – setzt den Vektor über SETVBV zurück auf $E462 (bzw. $E45F mit sofort).'],
+  DLION: ['dlion [Routine]', 'Eris-Befehl: DLI einschalten. Mit Routine: erst NMIEN = $40 (DLIs aus), VDSLST ($200) setzen, dann NMIEN = $C0. Ohne Routine nur NMIEN = $C0. Verändert A.'],
+  DLIOFF: ['dlioff', 'Eris-Befehl: DLIs aus, VBI bleibt an (NMIEN = $40).'],
+  PMON: ['pmon [2]', 'Eris-Befehl: Player-Missiles an. Eris legt den Speicher selbst an die nächste passende Grenze hinter dein Programm, setzt PMBASE, löscht ihn, stellt HPOSP0–3/HPOSM0–3 auf 0, schaltet die DMA in SDMCTL ein und setzt GRACTL = 3. pmon = einzeilig (2 KB), pmon 2 = zweizeilig (1 KB). Danach gibt es die Namen Player0, Player1, Player2, Player3 und Missiles, z. B. sta Player0+60,x. Verändert A und X.'],
+  PMOFF: ['pmoff', 'Eris-Befehl: Player-Missiles aus (GRACTL = 0, DMA-Bits in SDMCTL aus, Positionen auf 0).'],
   MVA: ['mva quelle ziel', 'lda quelle / sta ziel'], MVX: ['mvx quelle ziel', 'ldx / stx'], MVY: ['mvy quelle ziel', 'ldy / sty'],
   MWA: ['mwa quelle ziel', '16 Bit kopieren: lda/sta für Low- und High-Byte (bei #Wert)'], MWX: ['mwx', '16 Bit über X'], MWY: ['mwy', '16 Bit über Y'],
   INW: ['inw adresse', '16-Bit-Wert um 1 erhöhen (inc, bei Überlauf auch das High-Byte)'], DEW: ['dew adresse', '16-Bit-Wert um 1 verringern'],
@@ -47100,6 +47270,7 @@ function zerlege(zeile) {
 }
 const MNEM = new Set(Object.keys(D.BEFEHLE).map(m => m.toLowerCase()));
 const istBefehl = b => MNEM.has(b) || MNEM.has(b.split(':')[0]);
+const TL = (de, en) => window.ErisSprache && ErisSprache.T ? ErisSprache.T(de, en) : de;   // Text deutsch/englisch
 const SCHREIBT = new Set(['sta', 'stx', 'sty', 'inc', 'dec', 'asl', 'lsr', 'rol', 'ror', 'mva', 'mvx', 'mvy', 'mwa', 'mwx', 'mwy', 'inw', 'dew']);
 
 // Einfacher Rechner für Operanden: Zahlen, Namen, + und −
@@ -47182,7 +47353,7 @@ function pruefen(r) {
   const out = [];
   if (!r) return out;
   const dateien = quellDateien(r);
-  const melde = (art, f, n, text, tipp) => out.push({ art, pfad: f ? f.pfad : null, name: f ? f.name : '', zeile: n || 1, text, tipp: tipp || '' });
+  const melde = (art, f, n, text, tipp, knopf) => out.push({ art, pfad: f ? f.pfad : null, name: f ? f.name : '', zeile: n || 1, text, tipp: tipp || '', knopf: knopf || null });
   const hauptF = dateien[0];
   const segs = r.asm && r.asm.segs ? r.asm.segs.filter(s => s.ende > s.start) : [];
   const ortVon = adr => { const q = r.quelle && r.quelle[adr]; if (!q) return [null, 1]; const d = S.finde(q.f, P.haupt); return [d ? dateien.find(f => f.d === d) || { pfad: d.pfad, name: q.f } : null, q.n]; };
@@ -47190,16 +47361,20 @@ function pruefen(r) {
   // Überblick über alle Befehlszeilen
   const alle = [];
   for (const f of dateien) f.zeilen.forEach((z, i) => { const x = zerlege(z); if (x) alle.push({ f, n: i + 1, ...x }); });
-  const osAus = alle.some(x => { if (!SCHREIBT.has(x.befehl) && x.befehl !== 'sta') return false; const ziel = schreibZiel(x.befehl, x.operand); const a = wertVon(ziel); return (a === 0xD301 || a === 0xD40E) && /#\$?(0|\$fe|\$fc|254|252)\b/i.test(x.operand + ' ' + (alle[alle.indexOf(x) - 1] || {}).operand); });
+  const osAus = alle.some(x => { if (!SCHREIBT.has(x.befehl) && x.befehl !== 'sta') return false; const ziel = schreibZiel(x.befehl, x.operand); const a = wertVon(ziel); return (a === 0xD301 || a === 0xD40E || /^portb$/i.test(ziel)) && /#\$?(0|\$fe|\$fc|254|252)\b/i.test(x.operand + ' ' + (alle[alle.indexOf(x) - 1] || {}).operand); });
+  const nmiVektor = alle.some(x => SCHREIBT.has(x.befehl) && [0xFFFA, 0xFFFB].includes(wertVon(schreibZiel(x.befehl, x.operand))));   // eigener NMI-Vektor (OS-ROM aus)
 
   // ---- 1. run / ini
   if (r.ok && segs.length && !segs.some(s => s.start <= 0x2E1 && s.ende > 0x2E0) && !segs.some(s => s.start <= 0x2E3 && s.ende > 0x2E2))
-    melde('warn', hauptF, 1, 'Kein run und kein ini – das Programm wird geladen, aber nicht gestartet.', 'Am Ende der Datei: run start (Label deines Programmanfangs).');
+    melde('warn', hauptF, 1, TL('Kein run und kein ini – das Programm wird geladen, aber nicht gestartet.', 'No run and no ini – the program is loaded but never started.'), TL('Am Ende der Datei: run start (Label deines Programmanfangs).', 'At the end of the file: run start (the label where your program begins).'));
 
   // ---- 2. Vektoren finden: DLI, VBI
   const vektoren = { dli: new Set(), vbiSofort: new Set(), vbiSpaet: new Set() };
   for (let k = 0; k < alle.length; k++) {
     const x = alle[k];
+    // Eris-Befehle: dlion Routine / vbion Routine[,sofort]
+    if (x.befehl === 'dlion' && x.operand) vektoren.dli.add(x.operand.split(',')[0].trim());
+    if (x.befehl === 'vbion' && x.operand) { const [nm, art] = x.operand.split(',').map(v => v.trim()); (/^(sofort|immediate|6)$/i.test(art || '') ? vektoren.vbiSofort : vektoren.vbiSpaet).add(nm); }
     if (x.befehl === 'mwa') {
       const [q, z] = x.operand.split(/\s+/); const a = wertVon(z);
       if (q && q[0] === '#' && a !== undefined) { const nm = q.slice(1); if (a === 0x200) vektoren.dli.add(nm); if (a === 0x222) vektoren.vbiSofort.add(nm); if (a === 0x224) vektoren.vbiSpaet.add(nm); }
@@ -47225,16 +47400,16 @@ function pruefen(r) {
     const bs = z.map(x => x.befehl);
     const nutzt = re => bs.some(b => re.test(b));
     const rettet = b => bs.slice(0, 6).includes(b);
-    if (!bs.includes('rti')) melde('fehler', fund.f, fund.i + 1, 'DLI „' + nm + '“ endet nicht mit rti.', 'Ein DLI muss mit rti zurückkehren, sonst stürzt das Programm ab.');
-    if (nutzt(/^(lda|adc|sbc|and|ora|eor|txa|tya|pla|asl|lsr|rol|ror|mva)$/) && !rettet('pha')) melde('fehler', fund.f, fund.i + 1, 'DLI „' + nm + '“ verändert A, rettet es aber nicht.', 'Am Anfang pha, vor rti pla – sonst ändert der DLI mitten im Hauptprogramm den Akku.');
-    if (nutzt(/^(ldx|inx|dex|tax|mvx|stx)$/) && !(bs.includes('txa') || bs.slice(0, 8).includes('stx'))) melde('warn', fund.f, fund.i + 1, 'DLI „' + nm + '“ benutzt X, ohne es zu retten.', 'txa / pha am Anfang, pla / tax vor rti (oder stx merkX … ldx merkX).');
-    if (nutzt(/^(ldy|iny|dey|tay|mvy|sty)$/) && !(bs.includes('tya') || bs.slice(0, 8).includes('sty'))) melde('warn', fund.f, fund.i + 1, 'DLI „' + nm + '“ benutzt Y, ohne es zu retten.', 'tya / pha am Anfang, pla / tay vor rti.');
+    if (!bs.includes('rti')) melde('fehler', fund.f, fund.i + 1, TL('DLI „' + nm + '“ endet nicht mit rti.', 'DLI “' + nm + '” does not end with rti.'), TL('Ein DLI muss mit rti zurückkehren, sonst stürzt das Programm ab.', 'A DLI must return with rti, otherwise the program crashes.'));
+    if (nutzt(/^(lda|adc|sbc|and|ora|eor|txa|tya|pla|asl|lsr|rol|ror|mva)$/) && !rettet('pha')) melde('fehler', fund.f, fund.i + 1, TL('DLI „' + nm + '“ verändert A, rettet es aber nicht.', 'DLI “' + nm + '” changes A but does not save it.'), TL('Am Anfang pha, vor rti pla – sonst ändert der DLI mitten im Hauptprogramm den Akku.', 'pha at the start, pla before rti – otherwise the DLI changes the accumulator in the middle of the main program.'));
+    if (nutzt(/^(ldx|inx|dex|tax|mvx|stx)$/) && !(bs.includes('txa') || bs.slice(0, 8).includes('stx'))) melde('warn', fund.f, fund.i + 1, TL('DLI „' + nm + '“ benutzt X, ohne es zu retten.', 'DLI “' + nm + '” uses X without saving it.'), TL('txa / pha am Anfang, pla / tax vor rti (oder stx merkX … ldx merkX).', 'txa / pha at the start, pla / tax before rti (or stx saveX … ldx saveX).'));
+    if (nutzt(/^(ldy|iny|dey|tay|mvy|sty)$/) && !(bs.includes('tya') || bs.slice(0, 8).includes('sty'))) melde('warn', fund.f, fund.i + 1, TL('DLI „' + nm + '“ benutzt Y, ohne es zu retten.', 'DLI “' + nm + '” uses Y without saving it.'), TL('tya / pha am Anfang, pla / tay vor rti.', 'tya / pha at the start, pla / tay before rti.'));
     const pha = bs.filter(b => b === 'pha').length, pla = bs.filter(b => b === 'pla').length;
-    if (pha !== pla) melde('warn', fund.f, fund.i + 1, 'DLI „' + nm + '“: ' + pha + '× pha, aber ' + pla + '× pla.', 'Der Stapel muss vor rti wieder genau so sein wie am Anfang.');
+    if (pha !== pla) melde('warn', fund.f, fund.i + 1, TL('DLI „' + nm + '“: ' + pha + '× pha, aber ' + pla + '× pla.', 'DLI “' + nm + '”: ' + pha + '× pha but ' + pla + '× pla.'), TL('Der Stapel muss vor rti wieder genau so sein wie am Anfang.', 'Before rti the stack must be exactly as it was at the start.'));
     const farbe = z.some(x => SCHREIBT.has(x.befehl) && (a => a >= 0xD012 && a <= 0xD01A)(wertVon(schreibZiel(x.befehl, x.operand))));
     const wsync = z.some(x => SCHREIBT.has(x.befehl) && wertVon(schreibZiel(x.befehl, x.operand)) === 0xD40A);
     const absicht = fund.f.zeilen.slice(Math.max(0, fund.i - 10), z[z.length - 1].n).some(t => /;.*wsync/i.test(t));
-    if (farbe && !wsync && !absicht) melde('hinweis', fund.f, fund.i + 1, 'DLI „' + nm + '“ setzt Farben ohne sta wsync.', 'Ohne Warten auf den Zeilenanfang wechselt die Farbe mitten in der Zeile (flackernde Kante). Vor dem Farbwechsel: sta wsync.');
+    if (farbe && !wsync && !absicht) melde('hinweis', fund.f, fund.i + 1, TL('DLI „' + nm + '“ setzt Farben ohne sta wsync.', 'DLI “' + nm + '” sets colours without sta wsync.'), TL('Ohne Warten auf den Zeilenanfang wechselt die Farbe mitten in der Zeile (flackernde Kante). Vor dem Farbwechsel: sta wsync.', 'Without waiting for the start of the line the colour changes mid-line (flickering edge). Before the colour change: sta wsync.'));
   }
   // ---- 4. VBI-Routinen prüfen
   for (const [menge, sofort] of [[vektoren.vbiSofort, true], [vektoren.vbiSpaet, false]]) for (const nm of menge) {
@@ -47243,9 +47418,9 @@ function pruefen(r) {
     routinen.push({ f: fund.f, von: fund.i + 1, bis: z[z.length - 1].n });
     const ende = z.filter(x => /^(jmp|rts|rti)$/.test(x.befehl));
     const zielOk = ende.some(x => x.befehl === 'jmp' && [0xE45F, 0xE462].includes(wertVon(x.operand)) || x.befehl === 'jmp' && /\(/.test(x.operand) || x.befehl === 'rti');
-    if (ende.some(x => x.befehl === 'rts')) melde('fehler', fund.f, ende.find(x => x.befehl === 'rts').n, 'VBI „' + nm + '“ endet mit rts.', 'Ein VBI endet mit ' + (sofort ? 'jmp sysvbv ($E45F)' : 'jmp xitvbv ($E462)') + ' – rts bringt den Stapel durcheinander.');
-    else if (!zielOk) melde('warn', fund.f, fund.i + 1, 'VBI „' + nm + '“: kein jmp ' + (sofort ? 'sysvbv' : 'xitvbv') + ' gefunden.', 'Am Ende: jmp ' + (sofort ? 'sysvbv' : 'xitvbv') + '.');
-    else if (ende.some(x => x.befehl === 'jmp' && wertVon(x.operand) === (sofort ? 0xE462 : 0xE45F))) melde('hinweis', fund.f, fund.i + 1, 'VBI „' + nm + '“ ist ' + (sofort ? 'sofort' : 'verzögert') + ' eingehängt, springt aber nach ' + (sofort ? 'xitvbv' : 'sysvbv') + '.', sofort ? 'Sofort-VBI (A = 6) endet mit jmp sysvbv.' : 'Verzögerter VBI (A = 7) endet mit jmp xitvbv.');
+    if (ende.some(x => x.befehl === 'rts')) melde('fehler', fund.f, ende.find(x => x.befehl === 'rts').n, TL('VBI „' + nm + '“ endet mit rts.', 'VBI “' + nm + '” ends with rts.'), TL('Ein VBI endet mit ' + (sofort ? 'jmp sysvbv ($E45F)' : 'jmp xitvbv ($E462)') + ' – rts bringt den Stapel durcheinander.', 'A VBI ends with ' + (sofort ? 'jmp sysvbv ($E45F)' : 'jmp xitvbv ($E462)') + ' – rts messes up the stack.'));
+    else if (!zielOk) melde('warn', fund.f, fund.i + 1, TL('VBI „' + nm + '“: kein jmp ' + (sofort ? 'sysvbv' : 'xitvbv') + ' gefunden.', 'VBI “' + nm + '”: no jmp ' + (sofort ? 'sysvbv' : 'xitvbv') + ' found.'), TL('Am Ende: jmp ', 'At the end: jmp ') + (sofort ? 'sysvbv' : 'xitvbv') + '.');
+    else if (ende.some(x => x.befehl === 'jmp' && wertVon(x.operand) === (sofort ? 0xE462 : 0xE45F))) melde('hinweis', fund.f, fund.i + 1, TL('VBI „' + nm + '“ ist ' + (sofort ? 'sofort' : 'verzögert') + ' eingehängt, springt aber nach ' + (sofort ? 'xitvbv' : 'sysvbv') + '.', 'VBI “' + nm + '” is installed as ' + (sofort ? 'immediate' : 'deferred') + ' but jumps to ' + (sofort ? 'xitvbv' : 'sysvbv') + '.'), sofort ? TL('Sofort-VBI (A = 6) endet mit jmp sysvbv.', 'An immediate VBI (A = 6) ends with jmp sysvbv.') : TL('Verzögerter VBI (A = 7) endet mit jmp xitvbv.', 'A deferred VBI (A = 7) ends with jmp xitvbv.'));
   }
   // ---- 5. NMIEN mit DLI, aber kein Vektor
   for (let k = 0; k < alle.length; k++) {
@@ -47254,7 +47429,8 @@ function pruefen(r) {
     let w;
     if (x.befehl === 'mva') w = wertVon(x.operand.split(/\s+/)[0]);
     else if (x.befehl === 'sta' && alle[k - 1] && alle[k - 1].befehl === 'lda' && alle[k - 1].operand[0] === '#') w = wertVon(alle[k - 1].operand);
-    if (w !== undefined && (w & 0x80) && !vektoren.dli.size) melde('warn', x.f, x.n, 'DLIs werden eingeschaltet (NMIEN ' + h2(w) + '), aber VDSLST ($200) wird nirgends gesetzt.', 'Vorher: mwa #deineDliRoutine vdslst – sonst springt der DLI ins Leere.');
+    // Ist das OS-ROM aus (PORTB Bit 0 = 0) oder wird der NMI-Vektor $FFFA selbst gesetzt, läuft der DLI über den eigenen NMI-Handler – VDSLST ist dann nicht nötig
+    if (w !== undefined && (w & 0x80) && !vektoren.dli.size && !osAus && !nmiVektor) melde('warn', x.f, x.n, TL('DLIs werden eingeschaltet (NMIEN ' + h2(w) + '), aber VDSLST ($200) wird nirgends gesetzt.', 'DLIs are switched on (NMIEN ' + h2(w) + '), but VDSLST ($200) is never set.'), TL('Vorher: mwa #deineDliRoutine vdslst – sonst springt der DLI ins Leere.', 'First: mwa #yourDliRoutine vdslst – otherwise the DLI jumps into nowhere. (With the OS ROM switched off, your own NMI handler at $FFFA handles DLIs instead.)'));
   }
   // ---- 6. Zeilenweise Prüfungen
   const inRoutine = (f, n) => routinen.some(r2 => r2.f === f && n >= r2.von && n <= r2.bis);
@@ -47274,7 +47450,7 @@ function pruefen(r) {
         gesehen++;
         if (/^(jmp|rts|rti|beq|bne|bmi|bpl|bvc|bvs|jsr)$/.test(y.befehl)) { gut = true; break; }
       }
-      if (!gut && gesehen) melde('hinweis', x.f, x.n, b === 'adc' ? 'adc ohne vorheriges clc.' : 'sbc ohne vorheriges sec.', b === 'adc' ? 'Ein gesetztes Carry wird mitaddiert (Ergebnis +1). Wenn das nicht gewollt ist: clc davor.' : 'Ein gelöschtes Carry zieht 1 mehr ab. Wenn das nicht gewollt ist: sec davor.');
+      if (!gut && gesehen) melde('hinweis', x.f, x.n, b === 'adc' ? TL('adc ohne vorheriges clc.', 'adc without a preceding clc.') : TL('sbc ohne vorheriges sec.', 'sbc without a preceding sec.'), b === 'adc' ? TL('Ein gesetztes Carry wird mitaddiert (Ergebnis +1). Wenn das nicht gewollt ist: clc davor.', 'A set carry is added as well (result +1). If that is not intended: clc before it.') : TL('Ein gelöschtes Carry zieht 1 mehr ab. Wenn das nicht gewollt ist: sec davor.', 'A clear carry subtracts 1 more. If that is not intended: sec before it.'));
     }
     // Schreibzugriffe
     if (SCHREIBT.has(b)) {
@@ -47282,19 +47458,19 @@ function pruefen(r) {
       if (a === undefined) continue;
       if (a < 0x80 && !osAus && !D.REG_ADR.has(a) && !zpGemeldet.has(a) && !/,\s*[xy]\s*$/i.test(x.operand || '')) {   // indiziert (sta 0,y): Ziel steht erst zur Laufzeit fest
         zpGemeldet.add(a);
-        melde('hinweis', x.f, x.n, 'Schreibt in ' + h2(a) + ' – das ist die Nullseite des Betriebssystems ($00–$7F).', 'Frei für eigene Programme sind $80–$FF (ohne BASIC). Das OS kann den Wert jederzeit überschreiben.');
+        melde('hinweis', x.f, x.n, TL('Schreibt in ' + h2(a) + ' – das ist die Nullseite des Betriebssystems ($00–$7F).', 'Writes to ' + h2(a) + ' – that is the operating system’s zero page ($00–$7F).'), TL('Frei für eigene Programme sind $80–$FF (ohne BASIC). Das OS kann den Wert jederzeit überschreiben.', 'Free for your own programs are $80–$FF (without BASIC). The OS may overwrite the value at any time.'));
       }
       const schatten = HW[a] ? wertVon(HW[a]) : undefined;
       const mitSchatten = HW[a] && alle.slice(Math.max(0, k - 4), k + 5).some(y => y.f === x.f && SCHREIBT.has(y.befehl) && wertVon(schreibZiel(y.befehl, y.operand)) === schatten);
       if (HW[a] && vbiLaeuft && !mitSchatten && !inRoutine(x.f, x.n) && !hwGemeldet.has(a)) {
         hwGemeldet.add(a);
         const reg = D.REG_ADR.get(a);
-        melde('hinweis', x.f, x.n, 'Schreibt direkt ins Hardware-Register ' + (reg ? reg.name : h4(a)) + ' – das OS überschreibt es im nächsten VBI.', 'Im Hauptprogramm lieber das Schattenregister ' + HW[a] + ' benutzen (oder den Wert im DLI/VBI setzen).');
+        melde('hinweis', x.f, x.n, TL('Schreibt direkt ins Hardware-Register ' + (reg ? reg.name : h4(a)) + ' – das OS überschreibt es im nächsten VBI.', 'Writes directly to the hardware register ' + (reg ? reg.name : h4(a)) + ' – the OS overwrites it in the next VBI.'), TL('Im Hauptprogramm lieber das Schattenregister ' + HW[a] + ' benutzen (oder den Wert im DLI/VBI setzen).', 'In the main program better use the shadow register ' + HW[a] + ' (or set the value in the DLI/VBI).'));
       }
     }
     // MADS-Eigenheit: .by mit Vorzeichen am Anfang
     if (/^\.(by|sb)$/.test(b) && /^[-+]\s*[\w$%]/.test(x.operand) && /,/.test(x.operand.replace(/"[^"]*"|'[^']*'/g, '')))
-      melde('warn', x.f, x.n, '„' + b + ' ' + x.operand.slice(0, 20) + '…“: bei MADS ist ein Vorzeichen vorne ein Versatz für alle folgenden Werte!', 'MADS rechnet hier anders als erwartet. Mit .byte (oder einer 0 vorneweg) werden die Werte einzeln abgelegt.');
+      melde('warn', x.f, x.n, TL('„' + b + ' ' + x.operand.slice(0, 20) + '…“: bei MADS ist ein Vorzeichen vorne ein Versatz für alle folgenden Werte!', '“' + b + ' ' + x.operand.slice(0, 20) + '…”: in MADS a leading sign is an offset for all following values!'), TL('MADS rechnet hier anders als erwartet. Mit .byte (oder einer 0 vorneweg) werden die Werte einzeln abgelegt.', 'MADS calculates differently than expected here. With .byte (or a leading 0) the values are stored individually.'));
   }
   // ---- 7. pha/pla-Gleichgewicht in .proc-Blöcken
   for (const f of dateien) {
@@ -47303,7 +47479,7 @@ function pruefen(r) {
       const m = z.match(/^\s*\.proc\s+([\w@?]+)/i);
       if (m) { if (tiefe === 0) { start = i; pha = pla = 0; name = m[1]; txs = false; } tiefe++; return; }
       if (/^\s*\.endp\b/i.test(z)) {
-        if (--tiefe === 0 && start >= 0 && pha !== pla && !txs && !vektoren.dli.has(name)) melde('hinweis', f, start + 1, '.proc ' + name + ': ' + pha + '× pha/php, aber ' + pla + '× pla/plp.', 'Wenn das Unterprogramm mit rts endet, muss der Stapel ausgeglichen sein – sonst springt rts an eine falsche Adresse. (Bei mehreren Ausgängen kann das gewollt sein.)');
+        if (--tiefe === 0 && start >= 0 && pha !== pla && !txs && !vektoren.dli.has(name)) melde('hinweis', f, start + 1, TL('.proc ' + name + ': ' + pha + '× pha/php, aber ' + pla + '× pla/plp.', '.proc ' + name + ': ' + pha + '× pha/php but ' + pla + '× pla/plp.'), TL('Wenn das Unterprogramm mit rts endet, muss der Stapel ausgeglichen sein – sonst springt rts an eine falsche Adresse. (Bei mehreren Ausgängen kann das gewollt sein.)', 'If the subroutine ends with rts, the stack must be balanced – otherwise rts jumps to a wrong address. (With several exits this may be intended.)'));
         return;
       }
       if (tiefe > 0) { const x = zerlege(z); if (!x) return; if (/^(pha|php|phr)$/.test(x.befehl)) pha += x.befehl === 'phr' ? 3 : 1; if (/^(pla|plp|plr)$/.test(x.befehl)) pla += x.befehl === 'plr' ? 3 : 1; if (x.befehl === 'txs') txs = true; }
@@ -47311,9 +47487,20 @@ function pruefen(r) {
   }
   // ---- 8. Segmente: OS-/Hardware-Bereiche und Überschneidungen
   const bereiche = segs.map(s => ({ von: s.start, bis: s.ende - 1 }));
+  // Lädt das Programm nach $A000–$BFFF, ohne BASIC abzuschalten? Dort liegt beim Booten sonst das BASIC-ROM
+  // (Vorschlag Captain Crumble, AtariAge: Baustein zum Abschalten anbieten)
+  const basicAusDa = alle.some(x => { if (!SCHREIBT.has(x.befehl)) return false; const ziel = schreibZiel(x.befehl, x.operand); const a = wertVon(ziel); return a === 0xD301 || a === 0x3F8 || /^(portb|basicf)$/i.test(ziel); }) || alle.some(x => x.befehl === 'basicoff') || dateien.some(f => /^\s*basicoff\s*(;.*)?$/im.test((f.d && f.d.text) || f.text || ''));
+  const basicBereich = bereiche.find(s => s.bis >= 0xA000 && s.von <= 0xBFFF);
+  if (basicBereich && !basicAusDa && !(typeof r.datei === 'string' && /\.(atr|bin|rom|car)$/i.test(r.datei))) {   // nicht bei Modulen/rohen Disketten
+    const [f, n] = ortVon(Math.max(basicBereich.von, 0xA000));
+    melde('hinweis', f, n,
+      TL('Das Programm lädt nach ' + h4(Math.max(basicBereich.von, 0xA000)) + '–' + h4(Math.min(basicBereich.bis, 0xBFFF)) + ' – dort liegt beim Booten das BASIC-ROM.', 'The program loads into ' + h4(Math.max(basicBereich.von, 0xA000)) + '–' + h4(Math.min(basicBereich.bis, 0xBFFF)) + ' – that is where the BASIC ROM sits at boot.'),
+      TL('Ohne gedrückte OPTION-Taste landen die Daten im ROM und gehen verloren. Abhilfe: basicoff vor das erste org schreiben (Eris-Befehl, läuft als INI vor dem Rest), oder beim ATR-Export „BASIC beim Laden abschalten“ ankreuzen.', 'Without holding OPTION the data lands in ROM and is lost. Fix: put basicoff before the first org (Eris command, runs as INI before the rest), or tick “Disable BASIC on load” in the ATR export.'),
+      { text: TL('➕ basicoff einfügen', '➕ Insert basicoff'), aktion: () => basicAusEinfuegen(hauptF) });
+  }
   for (const s of bereiche) {
-    if (s.bis >= 0xD000 && s.von <= 0xD7FF) { const [f, n] = ortVon(s.von); melde('fehler', f, n, 'Daten in ' + h4(Math.max(s.von, 0xD000)) + ' – dort liegen die Hardware-Register (GTIA, POKEY, PIA, ANTIC).', 'Den Bereich $D000–$D7FF kann man nicht laden.'); }
-    else if (!osAus && ((s.bis >= 0xC000 && s.von <= 0xCFFF) || (s.bis >= 0xD800))) { const [f, n] = ortVon(s.von); melde('warn', f, n, 'Daten in ' + h4(s.von) + '–' + h4(s.bis) + ' – dort liegt das Betriebssystem-ROM.', 'Erst das ROM ausschalten (Baustein „OS-ROM ausschalten“), dann können Daten dort liegen – beim Laden ist das ROM aber noch an.'); }
+    if (s.bis >= 0xD000 && s.von <= 0xD7FF) { const [f, n] = ortVon(s.von); melde('fehler', f, n, TL('Daten in ' + h4(Math.max(s.von, 0xD000)) + ' – dort liegen die Hardware-Register (GTIA, POKEY, PIA, ANTIC).', 'Data at ' + h4(Math.max(s.von, 0xD000)) + ' – that is where the hardware registers are (GTIA, POKEY, PIA, ANTIC).'), TL('Den Bereich $D000–$D7FF kann man nicht laden.', 'The area $D000–$D7FF cannot be loaded.')); }
+    else if (!osAus && ((s.bis >= 0xC000 && s.von <= 0xCFFF) || (s.bis >= 0xD800))) { const [f, n] = ortVon(s.von); melde('warn', f, n, TL('Daten in ' + h4(s.von) + '–' + h4(s.bis) + ' – dort liegt das Betriebssystem-ROM.', 'Data at ' + h4(s.von) + '–' + h4(s.bis) + ' – that is where the operating system ROM is.'), TL('Erst das ROM ausschalten (Baustein „OS-ROM ausschalten“), dann können Daten dort liegen – beim Laden ist das ROM aber noch an.', 'Switch the ROM off first (building block “OS ROM off”), then data can live there – but while loading the ROM is still on.')); }
 
   }
   // Überschneidungen – aber nicht, wenn dazwischen ein ini-Segment liegt (z. B. Bank umschalten beim Laden)
@@ -47327,8 +47514,8 @@ function pruefen(r) {
     const k = von + '-' + bis; if (ueberGemeldet.has(k)) continue; ueberGemeldet.add(k);
     const [f, n] = ortVon(b.start);
     const stub = segs[j + 1] && istIni(segs[j + 1]);
-    if (stub) melde('hinweis', f, n, 'Die Laderoutine bei ' + h4(b.start) + ' (mit ini) überschreibt ' + h4(von) + '–' + h4(bis) + ', das vorher schon geladen war.', 'Beim Laden wird der frühere Inhalt dort zerstört. Gewollt, wenn dieser Bereich danach noch einmal geladen wird – sonst die Laderoutine an eine freie Stelle legen.');
-    else melde('warn', f, n, 'Bereich ' + h4(von) + '–' + h4(bis) + ' wird zweimal beschrieben.', 'Zwei Programmteile überschneiden sich – der spätere überschreibt den früheren.');
+    if (stub) melde('hinweis', f, n, TL('Die Laderoutine bei ' + h4(b.start) + ' (mit ini) überschreibt ' + h4(von) + '–' + h4(bis) + ', das vorher schon geladen war.', 'The loader routine at ' + h4(b.start) + ' (with ini) overwrites ' + h4(von) + '–' + h4(bis) + ', which was loaded before.'), TL('Beim Laden wird der frühere Inhalt dort zerstört. Gewollt, wenn dieser Bereich danach noch einmal geladen wird – sonst die Laderoutine an eine freie Stelle legen.', 'Loading destroys the earlier content there. Intended if this area is loaded again afterwards – otherwise put the loader routine somewhere free.'));
+    else melde('warn', f, n, TL('Bereich ' + h4(von) + '–' + h4(bis) + ' wird zweimal beschrieben.', 'Area ' + h4(von) + '–' + h4(bis) + ' is written twice.'), TL('Zwei Programmteile überschneiden sich – der spätere überschreibt den früheren.', 'Two parts of the program overlap – the later one overwrites the earlier one.'));
   }
   // ---- 9. Displayliste im fertigen Speicher prüfen
   const speicher = adr => { for (const s of segs) if (adr >= s.start && adr < s.ende) return s.daten[adr - s.start]; return undefined; };
@@ -47353,7 +47540,7 @@ function pruefen(r) {
       const modus = b & 15;
       const laenge = modus === 1 || (modus >= 2 && (b & 0x40)) ? 3 : 1;
       if (!grenzeGemeldet && (((pc & 0xFC00) !== ((pc + laenge - 1) & 0xFC00)) || ((pc & 0x3FF) === 0 && pc !== start && !gesprungen))) {
-        { grenzeGemeldet = true; const [f, n] = ortVon(pc); melde('fehler', f || f0, f ? n : n0, 'Displayliste überschreitet bei ' + h4(pc) + ' eine 1-KB-Grenze.', 'ANTIC kann mit dem Displaylisten-Zähler nicht über eine 1-KB-Grenze laufen. Displayliste z. B. mit .align $400 an eine Grenze legen oder mit $01 (JMP) weiterspringen.'); }
+        { grenzeGemeldet = true; const [f, n] = ortVon(pc); melde('fehler', f || f0, f ? n : n0, TL('Displayliste überschreitet bei ' + h4(pc) + ' eine 1-KB-Grenze.', 'Display list crosses a 1 KB boundary at ' + h4(pc) + '.'), TL('ANTIC kann mit dem Displaylisten-Zähler nicht über eine 1-KB-Grenze laufen. Displayliste z. B. mit .align $400 an eine Grenze legen oder mit $01 (JMP) weiterspringen.', 'ANTIC’s display list counter cannot run across a 1 KB boundary. Put the display list on a boundary, e.g. with .align $400, or continue with $01 (JMP).')); }
       }
       if (modus === 1) { if (b & 0x40) break; const z = speicher(pc + 1) | (speicher(pc + 2) << 8); if (z === start || z === undefined) break; pc = z; gesprungen = true; continue; }
       if (modus >= 2) {
@@ -47361,7 +47548,7 @@ function pruefen(r) {
         const br = (BREITE[modus] || 40) * FAKTOR[(b & 0x10) ? Math.min(3, pfBreite + 1) : pfBreite];
         if (schirm !== null && !schirmGemeldet && (schirm & 0xF000) !== ((schirm + br - 1) & 0xF000)) {
           schirmGemeldet = true; const [f, n] = ortVon(pc);
-          melde('fehler', f || f0, f ? n : n0, 'Bildschirmspeicher kreuzt bei ' + h4((schirm + br - 1) & 0xF000) + ' eine 4-KB-Grenze (Zeile ab ' + h4(schirm) + ').', 'ANTIC springt dort an den Anfang des 4-KB-Blocks zurück – Datenmüll. Vor der Grenze in der Displayliste mit LMS (64 + Modus) eine neue Adresse setzen.');
+          melde('fehler', f || f0, f ? n : n0, TL('Bildschirmspeicher kreuzt bei ' + h4((schirm + br - 1) & 0xF000) + ' eine 4-KB-Grenze (Zeile ab ' + h4(schirm) + ').', 'Screen memory crosses a 4 KB boundary at ' + h4((schirm + br - 1) & 0xF000) + ' (line from ' + h4(schirm) + ').'), TL('ANTIC springt dort an den Anfang des 4-KB-Blocks zurück – Datenmüll. Vor der Grenze in der Displayliste mit LMS (64 + Modus) eine neue Adresse setzen.', 'ANTIC wraps back to the start of the 4 KB block there – garbage. Before the boundary, set a new address in the display list with LMS (64 + mode).'));
         }
         if (schirm !== null) schirm += Math.round(br);
       }
@@ -47765,6 +47952,19 @@ function zeichneBaustein(b) {
 }
 
 // ---------------------------------------------------- Prüfen
+// Baustein „BASIC abschalten“ vor das erste org der Hauptdatei setzen: als eigenes Segment mit INI
+// wird er geladen und ausgeführt, bevor die Daten für $A000–$BFFF kommen
+const BASIC_AUS_BAUSTEIN = '\tbasicoff\t\t; Eris: BASIC beim Laden abschalten ($A000-$BFFF frei, kein OPTION nötig)\n';
+async function basicAusEinfuegen(hauptF) {
+  if (!hauptF || !hauptF.pfad) return;
+  await S.gehZu(hauptF.pfad, 1);
+  const anz = ed.lineCount(); let n = 0;
+  while (n < anz && !/^\s*(org|\*\s*=)\b/i.test((ed.getLine(n) || '').replace(/^[A-Za-z_@?][\w.@?]*\s+(?=org\b)/i, ''))) n++;
+  if (n >= anz) n = 0;
+  ed.replaceRange(BASIC_AUS_BAUSTEIN + '\n', { line: n, ch: 0 }, { line: n, ch: 0 }, '+helfer');
+  ed.setCursor({ line: n, ch: 0 }); ed.focus();
+  S.status(TL('✓ basicoff eingefügt (vor dem ersten org)', '✓ basicoff inserted (before the first org)'), 'ok');
+}
 function zeichnePruefen() {
   const kopf = el('div', 'hbkopf');
   const jetzt = el('button', 'knopf klein', '⟳ Bauen und prüfen'); jetzt.onclick = () => S.bauen();
@@ -47781,6 +47981,7 @@ function zeichnePruefen() {
     t.appendChild(el('div', 'htitel', f.text));
     if (f.tipp) t.appendChild(el('div', 'htipp', f.tipp));
     if (f.name) t.appendChild(el('div', 'hort', f.name + ':' + f.zeile));
+    if (f.knopf) { const kb = el('button', 'knopf klein', f.knopf.text); kb.style.marginTop = '4px'; kb.onclick = ev => { ev.stopPropagation(); f.knopf.aktion(); }; t.appendChild(kb); }
     e.appendChild(t);
     e.onclick = () => { if (f.pfad) S.gehZu(f.pfad, f.zeile); };
     if (kiDa) { const k = el('button', 'hkiknopf', '✦'); k.title = 'KI fragen: erklären und beheben'; k.onclick = ev => { ev.stopPropagation(); kiFrage('hinweis', f); }; e.appendChild(k); }
