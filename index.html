@@ -2329,7 +2329,7 @@ class Assembler {
     const raus = []; let orgDa = false;
     zeilen.forEach((t, i) => {
       const nackt = ohneKommentar(t).trim();
-      const m = ERIS_BEFEHL_RE.exec(ohneKommentar(t));
+      const m = ERIS_BEFEHL_RE.exec(ohneKommentar(t)) || ERIS_SPALTE1_RE.exec(ohneKommentar(t));
       if (m) {
         if (m[1]) raus.push({ t: m[1], f: name, n: i + 1 });                 // Label vor dem Befehl bleibt stehen
         const kennung = '__eris' + (name.replace(/[^A-Za-z0-9]/g, '') || 'q') + '_' + (i + 1);
@@ -3977,8 +3977,11 @@ class Assembler {
 // ------------------------------------------------------------------ Eris-Befehle
 // basicoff, basicon, vbion, vbioff, dlion, dlioff – werden beim Einlesen in normale 6502-Befehle aufgeklappt.
 // (Echter MADS kennt sie nicht.) Alle verändern A, X und Y.
-const ERIS_BEFEHL_RE = /^(?:([A-Za-z_@?][\w.@?]*)\s+|\s*)(basicoff|basicon|vbion|vbioff|dlion|dlioff|pmon|pmoff)\b\s*(.*?)\s*$/i;
-const ERIS_BEFEHLE = ['basicoff', 'basicon', 'vbion', 'vbioff', 'dlion', 'dlioff', 'pmon', 'pmoff'];
+// eingerückt oder hinter einem Label (in Spalte 1 wäre „wait“ & Co. ein Label-Name)
+const ERIS_BEFEHL_RE = /^(?:([A-Za-z_@?][\w.@?]*)\s+|\s+)(basicoff|basicon|vbion|vbioff|dlion|dlioff|pmon|pmoff|waitsec|waitline|waitkey|waitfire|wait)(?![\w.@?])\s*(.*?)\s*$/i;
+// ohne Argument auch in Spalte 1 (so hat es basicoff von Anfang an erlaubt)
+const ERIS_SPALTE1_RE = /^()(basicoff|basicon|pmon|pmoff|dlioff|vbioff)()\s*$/i;
+const ERIS_BEFEHLE = ['basicoff', 'basicon', 'vbion', 'vbioff', 'dlion', 'dlioff', 'pmon', 'pmoff', 'wait', 'waitsec', 'waitline', 'waitkey', 'waitfire'];
 function erisBefehlZeilen(befehl, arg, orgDa, k) {
   const eOeffnen = [   // E: (Bildschirm-Editor) schließen und neu öffnen – der Bildschirm wandert unter RAMTOP
     ' ldx #$00', ' lda #12', ' sta $0342', ' jsr $E456',
@@ -4022,6 +4025,34 @@ function erisBefehlZeilen(befehl, arg, orgDa, k) {
     }
     case 'pmoff':     // Player-Missiles aus
       return [' lda #0', ' sta $D01D', ' lda $022F', ' and #$E3', ' sta $022F', ' ldx #7', k + 'H sta $D000,x', ' dex', ' bpl ' + k + 'H'];
+    case 'wait': {    // wait n – n Bilder warten (1/50 s PAL), n bis 65535; wait 0 wartet nicht. Verändert A.
+      if (!arg) return [' .error "wait braucht eine Zahl: wait 50 (= 50 Bilder, 1 s bei PAL)"'];
+      return [' lda #<(' + arg + ')', ' sta ' + k + 'Z', ' lda #>(' + arg + ')', ' sta ' + k + 'Z+1',
+        k + 'L lda ' + k + 'Z', ' ora ' + k + 'Z+1', ' beq ' + k + 'E',          // fertig?
+        ' lda $14', k + 'W cmp $14', ' beq ' + k + 'W',                         // RTCLOK: auf das nächste Bild warten
+        ' lda ' + k + 'Z', ' bne ' + k + 'D', ' dec ' + k + 'Z+1', k + 'D dec ' + k + 'Z',   // Zähler − 1
+        ' jmp ' + k + 'L', k + 'Z .wo 0', k + 'E'];
+    }
+    case 'waitsec': { // waitsec n – n Sekunden (50 Bilder bei PAL, 60 bei NTSC – fragt den GTIA). Verändert A, X.
+      if (!arg) return [' .error "waitsec braucht eine Zahl: waitsec 2 (= 2 Sekunden)"'];
+      return [' lda #<(' + arg + ')', ' sta ' + k + 'Z', ' lda #>(' + arg + ')', ' sta ' + k + 'Z+1',
+        k + 'L lda ' + k + 'Z', ' ora ' + k + 'Z+1', ' beq ' + k + 'E',
+        ' ldx #50', ' lda $D014', ' and #$0E', ' beq ' + k + 'N', ' ldx #60',   // PAL-Register: $01 = PAL, $0F = NTSC
+        k + 'N lda $14', k + 'W cmp $14', ' beq ' + k + 'W', ' dex', ' bne ' + k + 'N',   // eine Sekunde
+        ' lda ' + k + 'Z', ' bne ' + k + 'D', ' dec ' + k + 'Z+1', k + 'D dec ' + k + 'Z',
+        ' jmp ' + k + 'L', k + 'Z .wo 0', k + 'E'];
+    }
+    case 'waitline':  // waitline n – bis ANTIC die Bildzeile n erreicht (VCOUNT zählt Zeilen/2). Verändert A.
+      if (!arg) return [' .error "waitline braucht eine Bildzeile: waitline 100"'];
+      return [k + 'W lda $D40B', ' cmp #(' + arg + ')/2', ' bne ' + k + 'W'];
+    case 'waitkey':   // wartet auf eine Taste; danach steht der Tastencode (CH) in A, CH wird wieder frei. Verändert A, X.
+      return [' lda #$FF', ' sta $02FC', k + 'W lda $02FC', ' cmp #$FF', ' beq ' + k + 'W', ' ldx #$FF', ' stx $02FC'];
+    case 'waitfire': { // waitfire [1-4] – wartet auf Feuer (erst loslassen, drücken, wieder loslassen). Verändert A.
+      const n = a1 ? parseInt(a1, 10) : 1;
+      if (!(n >= 1 && n <= 4)) return [' .error "waitfire 1 bis 4 (Joystick-Nummer)"'];
+      const st = '$' + (0x284 + n - 1).toString(16).toUpperCase().padStart(4, '0');     // STRIG0-3 (0 = gedrückt)
+      return [k + 'A lda ' + st, ' beq ' + k + 'A', k + 'B lda ' + st, ' bne ' + k + 'B', k + 'C lda ' + st, ' beq ' + k + 'C'];
+    }
   }
   return [];
 }
@@ -37453,7 +37484,7 @@ const DIREKTIVEN = new Set(['org','ini','run','icl','ins','dta','opt','ert','equ
   '.proc','.endp','.local','.endl','.macro','.endm','.mend','.rept','.endr','.if','.else','.elseif','.endif','.ifdef','.ifndef','ift','els','eli','eif',
   '.by','.byte','.wo','.word','.dw','.db','.he','.sb','.ds','.align','.print','.echo','.error','.def','.end','.set','.var','.zpvar','.struct','.ends',
   '.array','.enda','.enum','.ende','.reg','.adr','.len','.hi','.lo','.and','.or','.not','.long','.dword','.fl','.cb','.en','.segdef','.segment','.endseg']);
-const PSEUDO = new Set(['basicoff','basicon','vbion','vbioff','dlion','dlioff','pmon','pmoff','mva','mvx','mvy','mwa','mwx','mwy','inw','dew','add','sub','jeq','jne','jcc','jcs','jmi','jpl','jvc','jvs',
+const PSEUDO = new Set(['basicoff','basicon','vbion','vbioff','dlion','dlioff','pmon','pmoff','wait','waitsec','waitline','waitkey','waitfire','mva','mvx','mvy','mwa','mwx','mwy','inw','dew','add','sub','jeq','jne','jcc','jcs','jmi','jpl','jvc','jvs',
   'req','rne','rcc','rcs','rmi','rpl','rvc','rvs','seq','sne','scc','scs','smi','spl','svc','svs','adb','sbb','adw','sbw','phr','plr','cpb','cpw']);
 const PASCAL_WORTE = new Set(['program', 'uses', 'const', 'var', 'type', 'begin', 'end', 'procedure', 'function', 'if', 'then', 'else', 'while', 'do', 'repeat', 'until', 'for', 'to', 'downto', 'case', 'of', 'array', 'div', 'mod', 'and', 'or', 'xor', 'not', 'shl', 'shr', 'absolute', 'asm', 'break', 'continue', 'exit', 'halt', 'result', 'true', 'false']);
 const PASCAL_TYPEN = new Set(['byte', 'word', 'integer', 'cardinal', 'boolean', 'char', 'shortint', 'smallint']);
@@ -42948,6 +42979,11 @@ const PSEUDO = {
   DLION: ['dlion [Routine]', 'Eris-Befehl: DLI einschalten. Mit Routine: erst NMIEN = $40 (DLIs aus), VDSLST ($200) setzen, dann NMIEN = $C0. Ohne Routine nur NMIEN = $C0. Verändert A.'],
   DLIOFF: ['dlioff', 'Eris-Befehl: DLIs aus, VBI bleibt an (NMIEN = $40).'],
   PMON: ['pmon [2]', 'Eris-Befehl: Player-Missiles an. Eris legt den Speicher selbst an die nächste passende Grenze hinter dein Programm, setzt PMBASE, löscht ihn, stellt HPOSP0–3/HPOSM0–3 auf 0, schaltet die DMA in SDMCTL ein und setzt GRACTL = 3. pmon = einzeilig (2 KB), pmon 2 = zweizeilig (1 KB). Danach gibt es die Namen Player0, Player1, Player2, Player3 und Missiles, z. B. sta Player0+60,x. Verändert A und X.'],
+  WAIT: ['wait n', 'Eris-Befehl: wartet n Bilder (1/50 s bei PAL, über RTCLOK) – wait 50 = 1 Sekunde, wait 1 = bis zum nächsten Bild. n bis 65535, auch als Name oder Rechnung. Verändert A.'],
+  WAITSEC: ['waitsec n', 'Eris-Befehl: wartet n Sekunden – 50 Bilder je Sekunde bei PAL, 60 bei NTSC (fragt den GTIA). Verändert A und X.'],
+  WAITLINE: ['waitline n', 'Eris-Befehl: wartet, bis ANTIC die Bildzeile n erreicht (VCOUNT = n/2) – für Effekte mitten im Bild ohne DLI. Verändert A.'],
+  WAITKEY: ['waitkey', 'Eris-Befehl: wartet auf eine Taste. Danach steht der Tastencode (CH, $2FC) in A, und CH ist wieder frei. Verändert A und X.'],
+  WAITFIRE: ['waitfire [1-4]', 'Eris-Befehl: wartet auf den Feuerknopf (Joystick 1–4, STRIG0–3): erst loslassen, dann drücken, wieder loslassen – ideal für „Feuer drücken“ im Titelbild. Verändert A.'],
   PMOFF: ['pmoff', 'Eris-Befehl: Player-Missiles aus (GRACTL = 0, DMA-Bits in SDMCTL aus, Positionen auf 0).'],
   MVA: ['mva quelle ziel', 'lda quelle / sta ziel'], MVX: ['mvx quelle ziel', 'ldx / stx'], MVY: ['mvy quelle ziel', 'ldy / sty'],
   MWA: ['mwa quelle ziel', '16 Bit kopieren: lda/sta für Low- und High-Byte (bei #Wert)'], MWX: ['mwx', '16 Bit über X'], MWY: ['mwy', '16 Bit über Y'],
@@ -47890,6 +47926,11 @@ const PSEUDO_EN = {
   DLION: ['dlion [routine]', 'Eris command: switch DLIs on. With a routine: first NMIEN = $40 (DLIs off), set VDSLST ($200), then NMIEN = $C0. Without a routine only NMIEN = $C0. Changes A.'],
   DLIOFF: ['dlioff', 'Eris command: DLIs off, the VBI stays on (NMIEN = $40).'],
   PMON: ['pmon [2]', 'Eris command: Player/Missiles on. Eris places the memory itself on the next suitable boundary behind your program, sets PMBASE, clears it, sets HPOSP0–3/HPOSM0–3 to 0, switches on the DMA in SDMCTL and sets GRACTL = 3. pmon = single line (2 KB), pmon 2 = double line (1 KB). Afterwards the names Player0, Player1, Player2, Player3 and Missiles exist, e.g. sta Player0+60,x. Changes A and X.'],
+  WAIT: ['wait n', 'Eris command: waits n frames (1/50 s on PAL, via RTCLOK) – wait 50 = 1 second, wait 1 = until the next frame. n up to 65535, also as a name or expression. Changes A.'],
+  WAITSEC: ['waitsec n', 'Eris command: waits n seconds – 50 frames per second on PAL, 60 on NTSC (asks the GTIA). Changes A and X.'],
+  WAITLINE: ['waitline n', 'Eris command: waits until ANTIC reaches scan line n (VCOUNT = n/2) – for effects in the middle of the screen without a DLI. Changes A.'],
+  WAITKEY: ['waitkey', 'Eris command: waits for a key. Afterwards the key code (CH, $2FC) is in A and CH is free again. Changes A and X.'],
+  WAITFIRE: ['waitfire [1-4]', 'Eris command: waits for the fire button (joystick 1–4, STRIG0–3): release first, then press, release again – ideal for “press fire” on a title screen. Changes A.'],
   PMOFF: ['pmoff', 'Eris command: Player/Missiles off (GRACTL = 0, DMA bits in SDMCTL off, positions to 0).'],
   MVA: ['mva source target', 'lda source / sta target'], MVX: ['mvx source target', 'ldx / stx'], MVY: ['mvy source target', 'ldy / sty'],
   MWA: ['mwa source target', 'Copy 16 bits: lda/sta for low and high byte (with #value)'], MWX: ['mwx', '16 bits via X'], MWY: ['mwy', '16 bits via Y'],
@@ -47971,7 +48012,7 @@ function erklaere(wort, zeileText) {
   const x = zeileText !== undefined ? zerlege(zeileText) : null;
   // 1. Befehl (auch Teile wie lda:sta)
   if (MNEM.has(lw)) return befehlHtml(lw, x && x.befehl.split(':').includes(lw) ? x.operand : undefined);
-  if (D.PSEUDO[w.toUpperCase()]) { const n = w.toUpperCase(), p = pseudoText(n, D.PSEUDO[n]), eris = ['BASICOFF', 'BASICON', 'VBION', 'VBIOFF', 'DLION', 'DLIOFF', 'PMON', 'PMOFF'].includes(n); return '<div class="hkarte" data-roh="1"><div class="hkopf"><b>' + n + '</b> – ' + (eris ? TH('Eris-Befehl', 'Eris command') : TH('MADS-Befehl', 'MADS command')) + '</div><div class="htext"><code>' + esc(p[0]) + '</code></div><div class="htext">' + esc(p[1]) + '</div><div class="hnotiz">' + TH('Der Assembler macht daraus mehrere 6502-Befehle.', 'The assembler turns this into several 6502 instructions.') + '</div></div>'; }
+  if (D.PSEUDO[w.toUpperCase()]) { const n = w.toUpperCase(), p = pseudoText(n, D.PSEUDO[n]), eris = ['BASICOFF', 'BASICON', 'VBION', 'VBIOFF', 'DLION', 'DLIOFF', 'PMON', 'PMOFF', 'WAIT', 'WAITSEC', 'WAITLINE', 'WAITKEY', 'WAITFIRE'].includes(n); return '<div class="hkarte" data-roh="1"><div class="hkopf"><b>' + n + '</b> – ' + (eris ? TH('Eris-Befehl', 'Eris command') : TH('MADS-Befehl', 'MADS command')) + '</div><div class="htext"><code>' + esc(p[0]) + '</code></div><div class="htext">' + esc(p[1]) + '</div><div class="hnotiz">' + TH('Der Assembler macht daraus mehrere 6502-Befehle.', 'The assembler turns this into several 6502 instructions.') + '</div></div>'; }
   const dir = DIREKTIVEN[lw] || DIREKTIVEN['.' + lw.replace(/^\./, '')] && lw[0] === '.' && DIREKTIVEN[lw];
   if (dir) { const de = EN_() ? (DIREKTIVEN_EN[lw] || DIREKTIVEN_EN['.' + lw.replace(/^\./, '')] || dir) : dir; return '<div class="hkarte" data-roh="1"><div class="hkopf"><b>' + esc(w) + '</b> – ' + TH('Anweisung an den Assembler', 'assembler directive') + '</div><div class="htext"><code>' + esc(de[0]) + '</code></div><div class="htext">' + esc(de[1]) + '</div></div>'; }
   // 2. Zahl
