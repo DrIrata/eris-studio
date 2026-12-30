@@ -8611,7 +8611,7 @@ function istModul(b, name) {
 }
 // Rohes Abbild ohne .car-Kopf: Typ nach Größe vorschlagen; passen mehrere Typen, fragen wir nach
 function istCar(b) { return b.length > 16 && b[0] === 0x43 && b[1] === 0x41 && b[2] === 0x52 && b[3] === 0x54; }
-function modulEinstecken(b, name, typ) {
+function modulEinstecken(b, name, typ, vomBau) {
   if (!istCar(b) && !typ) {
     const T = K.modulTypenFuer(b.length);
     if (T.length > 1 && b.length > 16384) { modulTypWaehlen(b, name, T); return; }
@@ -8619,11 +8619,14 @@ function modulEinstecken(b, name, typ) {
   normFuer(name);
   const r = emu.steckmodul(b, name, typ);
   if (r !== true) { if (window.ErisStudio) ErisStudio.konsole('Steckmodul: ' + r, 'err'); return; }
+  E.modulVomBau = !!vomBau;                               // mit F5 gebaut und eingesteckt: vor dem nächsten Programm wieder raus
   E.letzteXex = null; E.name = name;
   if (overlay) overlay.style.display = 'none';
   weiter();
   if (canvas) setTimeout(() => canvas.focus(), 50);
-  if (window.ErisStudio) ErisStudio.konsole('Steckmodul ' + name + ' eingesteckt – Rechner neu gestartet' + (E.quelle[0] === 'tastatur' ? '  (Tipp: Pfeiltasten steuern gerade Joystick 1 – für den Cursor Ctrl + - = + * benutzen oder J1 umstellen)' : ''), 'info');
+  if (window.ErisStudio) { const TT = ((de, en) => window.ErisSprache && ErisSprache.T ? ErisSprache.T(de, en) : de), tast = E.quelle[0] === 'tastatur';
+    ErisStudio.konsole(TT('Steckmodul ' + name + ' eingesteckt – Rechner neu gestartet' + (tast ? '  (Tipp: Pfeiltasten steuern gerade Joystick 1 – für den Cursor Ctrl + - = + * benutzen oder J1 umstellen)' : ''),
+      'Cartridge ' + name + ' plugged in – computer restarted' + (tast ? '  (Tip: the arrow keys currently control joystick 1 – use Ctrl + - = + * for the cursor or change J1)' : '')), 'info'); }
 }
 function modulTypWaehlen(b, name, T, fertig) {
   const s = el('div', 'schleier'), d = el('div', 'dialog');
@@ -8712,7 +8715,7 @@ function groesseBeobachten() {
 function normFuer(name) {
   if (!name) return;
   const v = merk.get('norm.' + name, null);
-  if (v !== null && v !== emu.ntsc) { emu.ntsc = v; if (window.ErisStudio) ErisStudio.konsole((v ? 'NTSC' : 'PAL') + ' für ' + name + ' (so hattest du es eingestellt)', 'info'); }
+  if (v !== null && v !== emu.ntsc) { emu.ntsc = v; if (window.ErisStudio) ErisStudio.konsole((v ? 'NTSC' : 'PAL') + TS(' für ' + name + ' (so hattest du es eingestellt)', ' for ' + name + ' (as you set it before)'), 'info'); }
 }
 // Kassette (.cas): mit Original-OS echt laden (START halten beim Einschalten, dann RETURN – wie am Atari),
 // mit Eris-OS die Blöcke direkt in den Speicher holen und wie das OS starten
@@ -8755,6 +8758,8 @@ function starten(xex, name, fremd) {
   if (fremd) normFuer(name);
   E.letzteXex = xex; E.name = name || ''; E.fremd = !!fremd;
   E.sapLaeuft = false; E.spur = null;
+  if (E.modulVomBau && emu.modul) emu.modulRaus();        // sonst läge das selbst gebaute Modul weiter über $A000–$BFFF
+  E.modulVomBau = false;
   if (window.ErisBasic) ErisBasic.ausschalten(emu);      // Programme laufen ohne BASIC (wie mit gedrückter OPTION-Taste)
   emu.haltepunkte = fremd ? new Set() : E.haltepunkte;
   if (fremd) E.symbole = new Map();
@@ -8764,7 +8769,7 @@ function starten(xex, name, fremd) {
     if (!kassetteStarten(xex, name)) return;
   } else if (K.Atari.atrPruefen(xex)) {
     emu.ladeAtr(xex, 0); emu.laufwerke[0].name = name || ''; emu.laufwerke[0].geaendert = false;
-    if (window.ErisStudio) ErisStudio.konsole('Diskette in D1: ' + (name || '') + (emu.eigenesOS ? '  (Tipp: DOS-Disketten laufen am besten mit Original-ROM, siehe ⚙)' : ''), 'info');
+    if (window.ErisStudio) ErisStudio.konsole(TS('Diskette in D1: ', 'Disk in D1: ') + (name || '') + (emu.eigenesOS ? TS('  (Tipp: DOS-Disketten laufen am besten mit Original-ROM, siehe ⚙)', '  (Tip: DOS disks run best with the original ROM, see ⚙)') : ''), 'info');
   } else emu.ladeXex(xex);
   E.letzteXex = xex;
   emu.angehalten = false;
@@ -8804,7 +8809,7 @@ function basicLaden(fertig) {
     if (b.length !== 8192) { if (window.ErisStudio) ErisStudio.konsole('Ein BASIC-ROM muss genau 8 KB groß sein (' + f.name + ' hat ' + b.length + ' Bytes)', 'err'); return; }
     let t = ''; for (let k = 0; k < b.length; k++) t += String.fromCharCode(b[k]);
     merk.set('basicrom', btoa(t)); merk.set('basicname', f.name); merk.set('basic', true); merk.set('basicart', 'rom'); basicSetzen(); knopfStand(); einschalten();   // gleich ins BASIC (READY)
-    if (window.ErisStudio) ErisStudio.konsole(f.name + ' als BASIC geladen und eingeschaltet', 'info');
+    if (window.ErisStudio) ErisStudio.konsole(f.name + TS(' als BASIC geladen und eingeschaltet', ' loaded as BASIC and switched on'), 'info');
     if (fertig) fertig();
   };
   i.click();
@@ -8883,7 +8888,7 @@ function basicAusEditor() {
   let n = 0; const zeilen = ErisStudio.textVon(ErisStudio.P.dateien.get(name)).split(/\r?\n/).filter(z => z.trim()).map(z => { const m = z.match(/^\s*(\d+)\s*(.*)$/); if (m) { n = +m[1]; return n + ' ' + m[2]; } n += 10; return n + ' ' + z.trim(); });
   ErisBasic.setzeProgramm(emu, zeilen.join('\n'));
   if (!basicSichtbar()) { merk.set('basic', true); basicSetzen(); knopfStand(); einschalten(); }
-  ErisStudio.konsole('➡ ' + zeilen.length + ' Zeilen aus ' + name + ' im Eris BASIC – LIST zeigt sie, RUN startet', 'ok');
+  ErisStudio.konsole(TS('➡ ' + zeilen.length + ' Zeilen aus ' + name + ' im Eris BASIC – LIST zeigt sie, RUN startet', '➡ ' + zeilen.length + ' lines from ' + name + ' in Eris BASIC – LIST shows them, RUN starts'), 'ok');
 }
 // BASIC ist gerade auf dem Bildschirm: eingeschaltet, Atari läuft (kein Startbild davor), kein Programm geladen
 function basicSichtbar() { return !E.aus && E.basicLaeuftSchon && (!overlay || overlay.style.display === 'none') && (!!emu.basicHandler || (emu.basicAn && !E.letzteXex)); }
@@ -8977,7 +8982,7 @@ function zeilenSchritt(ueber) {
     if (n >= 2000000 && window.ErisStudio) ErisStudio.konsole('Schritt: nach 2 Millionen Befehlen noch keine neue Zeile erreicht (Endlosschleife auf einer Zeile?) – angehalten bei $' + h4(emu.pc), 'info');
   } finally { if (!gestoppt) emu.beiHalt = altHalt; emu.angehalten = true; }
   E.haltGrund = '';
-  { const q = E.quelleVon(emu.pc); if (window.ErisStudio) ErisStudio.status(q ? '⏸ Zeile ' + q.n + '  ($' + h4(emu.pc) + ')' : '⏸ $' + h4(emu.pc)); }
+  { const q = E.quelleVon(emu.pc); if (window.ErisStudio) ErisStudio.status(q ? TS('⏸ Zeile ', '⏸ line ') + q.n + '  ($' + h4(emu.pc) + ')' : '⏸ $' + h4(emu.pc)); }
   bildMalen(); dbgZeichnen(); haltZeigen();
 }
 function ueberBefehl() { ueber(); }
@@ -9373,7 +9378,7 @@ function absturzPruefen() {
   if (!kaputt && !eigen && !os && pc < 0xC000) { let null0 = 0; for (let i = 0; i < 4; i++) if (emu.spähen((pc + i) & 0xFFFF) === 0) null0++; kaputt = null0 >= 3 || pc < 0x80; }
   if (!kaputt) return;
   pause();
-  const t = '💥 Absturz erkannt: Prozessor bei $' + h4(pc) + (emu.gestoppt ? ' (ungültiger Befehl)' : ' (leerer Speicher)') + ' – 🐞 Fehlersuche zeigt die Ursache';
+  const t = TS('💥 Absturz erkannt: Prozessor bei $', '💥 Crash detected: processor at $') + h4(pc) + (emu.gestoppt ? TS(' (ungültiger Befehl)', ' (invalid instruction)') : TS(' (leerer Speicher)', ' (empty memory)')) + TS(' – 🐞 Fehlersuche zeigt die Ursache', ' – 🐞 the bug finder shows the cause');
   if (window.ErisStudio) { ErisStudio.status(t, 'err'); ErisStudio.konsole(t, 'err'); }
   if (window.ErisFehlersuche) ErisFehlersuche.oeffnen();
 }
@@ -9504,7 +9509,7 @@ document.addEventListener('paste', e => {
   if (!canvas || document.activeElement !== canvas) return;
   const t = e.clipboardData && e.clipboardData.getData('text'); if (!t) return;
   e.preventDefault(); tippen(t);
-  if (window.ErisStudio) ErisStudio.konsole(t.split('\n').length + ' Zeile(n) werden in den Atari getippt …', 'info');
+  if (window.ErisStudio) ErisStudio.konsole(t.split('\n').length + TS(' Zeile(n) werden in den Atari getippt …', ' line(s) are being typed into the Atari …'), 'info');
 });
 // ---------------------------------------------------------------- POKEY-Spuren (SAP-R / LZSS)
 // Aufnehmen: nach jedem Bild (bzw. nach jedem Aufruf des SAP-Players) die 9 Register
@@ -10111,7 +10116,7 @@ function tasteHoch(e) {
   emu.tasteLoslassen();
 }
 let padJoy = [0, 0], padFeuer = [0, 0], padStart = 0;
-window.addEventListener('gamepadconnected', e => { if (window.ErisStudio) ErisStudio.konsole('USB-Joystick erkannt: ' + e.gamepad.id + (E.quelle.includes('gamepad') ? '' : ' – wirkt an Port ' + (Math.min(e.gamepad.index, 1) + 1) + ' zusätzlich zur Tastatur'), 'info'); });
+window.addEventListener('gamepadconnected', e => { if (window.ErisStudio) ErisStudio.konsole(TS('USB-Joystick erkannt: ', 'USB joystick detected: ') + e.gamepad.id + (E.quelle.includes('gamepad') ? '' : TS(' – wirkt an Port ', ' – works on port ') + (Math.min(e.gamepad.index, 1) + 1) + TS(' zusätzlich zur Tastatur', ' in addition to the keyboard')), 'info'); });
 function gamepads() {
   if (!navigator.getGamepads) return;
   const pads = navigator.getGamepads(); let n = 0;
@@ -10278,7 +10283,7 @@ function byteAendern(span, ad) {
 function wacheUmschalten(ad, art, nurSetzen) {
   if (!art || (E.wachListe.get(ad) === art && !nurSetzen)) { E.wachListe.delete(ad); emu.wacheSetzen(ad, null); }
   else { E.wachListe.set(ad, art); emu.wacheSetzen(ad, art); }
-  if (window.ErisStudio) ErisStudio.konsole(E.wachListe.has(ad) ? 'Speicher-Haltepunkt auf $' + h4(ad) + ' (' + ({ w: 'Schreiben', r: 'Lesen', rw: 'Lesen/Schreiben' }[art]) + ')' : 'Speicher-Haltepunkt $' + h4(ad) + ' entfernt', 'info');
+  if (window.ErisStudio) ErisStudio.konsole(E.wachListe.has(ad) ? TS('Speicher-Haltepunkt auf $', 'Memory breakpoint at $') + h4(ad) + ' (' + ({ w: TS('Schreiben', 'write'), r: TS('Lesen', 'read'), rw: TS('Lesen/Schreiben', 'read/write') }[art]) + ')' : TS('Speicher-Haltepunkt $' + h4(ad) + ' entfernt', 'Memory breakpoint $' + h4(ad) + ' removed'), 'info');
   dbgZeichnen();
 }
 // Bedingung wie „A==0 && [$80]>3“ in eine Prüffunktion übersetzen
@@ -10410,7 +10415,7 @@ function einstellungen() {
     const l = el('label', 'emuopt'); l.appendChild(el('span', null, 'VBXE: '));
     const sel = el('select');
     for (const [k, t] of [[0, 'keine'], [0xD640, 'eingebaut bei $D640'], [0xD740, 'eingebaut bei $D740']]) { const o = el('option', null, t); o.value = k; if (k === (emu.vb ? emu.vb.basis : 0)) o.selected = true; sel.appendChild(o); }
-    sel.onchange = () => { const b = +sel.value; emu.vbxeSetzen(b); merk.set('vbxe', b); neuStart(); if (window.ErisStudio) ErisStudio.konsole('VBXE ' + (b ? 'bei $' + b.toString(16).toUpperCase() : 'ausgebaut') + ' – Rechner neu gestartet', 'info'); };
+    sel.onchange = () => { const b = +sel.value; emu.vbxeSetzen(b); merk.set('vbxe', b); neuStart(); if (window.ErisStudio) ErisStudio.konsole('VBXE ' + (b ? TS('bei $', 'at $') + b.toString(16).toUpperCase() : TS('ausgebaut', 'removed')) + TS(' – Rechner neu gestartet', ' – computer restarted'), 'info'); };
     l.appendChild(sel); d.appendChild(l);
   }
   {
@@ -10422,7 +10427,7 @@ function einstellungen() {
     const info = el('span', 'emuhinweis');
     const zeigen = () => { sel.value = merk.get('basicart', 'eris'); c.checked = merk.get('basic', false); info.textContent = sel.value === 'rom' ? (merk.get('basicrom', null) ? ' (' + (merk.get('basicname', '') || 'BASIC-ROM') + ' geladen)' : ' – noch kein ROM geladen: bis dahin läuft Eris BASIC') : ' – eigener Code, alle Befehle von Atari BASIC, schnell übersetzt'; };
     const neu = () => { basicSetzen(); knopfStand(); if (c.checked || !E.letzteXex) einschalten(); else neuStart(); };
-    c.onchange = () => { merk.set('basic', c.checked); neu(); zeigen(); if (window.ErisStudio) ErisStudio.konsole('BASIC ' + (c.checked ? 'eingeschaltet' : 'ausgeschaltet') + ' – Rechner neu gestartet', 'info'); };
+    c.onchange = () => { merk.set('basic', c.checked); neu(); zeigen(); if (window.ErisStudio) ErisStudio.konsole('BASIC ' + (c.checked ? TS('eingeschaltet', 'switched on') : TS('ausgeschaltet', 'switched off')) + TS(' – Rechner neu gestartet', ' – computer restarted'), 'info'); };
     sel.onchange = () => { merk.set('basicart', sel.value); if (merk.get('basic', false)) neu(); zeigen(); };
     const lb = el('label'); lb.append(c, el('span', null, ' BASIC einschalten')); l.append(lb, sel);
     const knopf = el('button', 'knopf', 'BASIC-ROM laden …'); knopf.style.marginLeft = '8px';
@@ -26803,6 +26808,7 @@ kap('workspace', 'Eris Workspace and projects', G.start, `
 <li><b>🎮 XEGS cartridge 32 KB (.car)</b> – 4 banks: <code>org $8000,$0000</code> … <code>$4000</code> for banks 0–2, <code>org $A000,$6000</code> for the fixed bank 3; switch with <code>sta $D500</code>.</li>
 </ul>
 <p>Which file the build produces is set by the line <code>; AUSGABE: ATR</code> (or CAS, CAR8, CAR16, XEGS32) in the main file – you can put it into your own projects too. F5 starts the result accordingly: disk in D1, tape, or the cartridge gets plugged in.</p>
+<p><b>ROM from the MADS OPTs:</b> with <code>opt f+h-</code> (no Atari header, fill the gaps) and the cartridge header at <code>$BFFA</code> Eris detects by itself that you are building a cartridge: 8 KB from <code>$A000</code> or 16 KB from <code>$8000</code>. It then writes <i>name.rom</i> instead of <i>name.xex</i>, and F5 plugs the cartridge into the emulator.</p>
 <h4>The tree</h4>
 <ul>
 <li><b>▣</b> = project (a folder with sources), <b>▤</b> = folder, <b>◆</b> = source file, <b>≡</b> = text file, <b>▶</b> = program (.xex), <b>◙</b> = disk (.atr).</li>
@@ -28197,6 +28203,7 @@ const HILFE = [
 <li><b>🎮 XEGS-Modul 32 KB (.car)</b> – 4 Bänke: <code>org $8000,$0000</code> … <code>$4000</code> für Bank 0–2, <code>org $A000,$6000</code> für die feste Bank 3; umschalten mit <code>sta $D500</code>.</li>
 </ul>
 <p>Welche Datei beim Bauen entsteht, bestimmt die Zeile <code>; AUSGABE: ATR</code> (bzw. CAS, CAR8, CAR16, XEGS32) in der Hauptdatei – die kannst du auch in eigene Projekte schreiben. F5 startet das Ergebnis passend: Diskette in D1, Kassette, oder das Modul wird eingesteckt.</p>
+<p><b>ROM aus den MADS-OPTs:</b> Mit <code>opt f+h-</code> (kein Atari-Kopf, Lücken füllen) und dem Modulkopf bei <code>$BFFA</code> erkennt Eris selbst, dass ein Steckmodul entsteht: 8 KB ab <code>$A000</code> oder 16 KB ab <code>$8000</code>. Es schreibt dann <i>name.rom</i> statt <i>name.xex</i>, und F5 steckt das Modul in den Emulator.</p>
 <h4>Der Baum</h4>
 <ul>
 <li><b>▣</b> = Projekt (ein Ordner mit Quelltexten), <b>▤</b> = Ordner, <b>◆</b> = Quelltext, <b>≡</b> = Textdatei, <b>▶</b> = Programm (.xex), <b>◙</b> = Diskette (.atr).</li>
@@ -29493,7 +29500,27 @@ function stringLader(xex, name, ziel) {
   for (let i = 0; i < text.length; i++) atascii[i] = text[i] === '\n' ? 155 : text.charCodeAt(i) & 255;
   return { text: lesbar.join('\n') + '\n', atascii, start, direkt, zeilen: zeilen.length, warnungen, bytes: bloecke.reduce((x, [, d]) => x + d.length, 0) };
 }
-const API = { atrBauen, basicAusVorschalten, BASIC_AUS_QUELLE, basicLader, hochspracheLader, stringLader, xexSegmente, befehlsLaenge };
+// Baut der Quelltext ein ROM (OPT h-, meist mit f+: ein lückenloses Abbild ohne Atari-Kopf)? (Idee: ascrnet, AtariAge)
+// Liefert { endung, typ, kb } für ein fertiges Steckmodul, { unvollstaendig, laenge, soll } wenn der Modulkopf bei $BFFA
+// da ist, aber die Größe nicht passt (f+ fehlt oder der Anfang), sonst null. „endung“: Wunsch aus dem Quelltext (WUDSN).
+function romErkennen(r, endung) {
+  const d = r && r.datei; if (!d || typeof d === 'string' || !r.xex || d === r.xex) return null;   // mit Kopf = normale .xex
+  if (d.length > 16 && d[0] === 0x43 && d[1] === 0x41 && d[2] === 0x52 && d[3] === 0x54) return { endung: '.car', kb: (d.length - 16) / 1024 };
+  if (d[0] === 0x96 && d[1] === 0x02) return null;                                                // eigener ATR-Kopf
+  const segs = (r.asm && r.asm.segs || []).filter(s => s.ende > s.start); if (!segs.length) return null;
+  const von = Math.min(...segs.map(s => s.start)), bis = Math.max(...segs.map(s => s.ende));
+  const wunsch = /^(rom|car|bin)$/i.test(endung || '') ? '.' + endung.toLowerCase() : null;
+  const name = wunsch === '.bin' ? '.bin' : '.rom';                                               // ohne CART-Kopf nie .car
+  if (bis === 0xC000 && von >= 0x8000) {
+    const kopf = d.length - 6, da = d[kopf + 2] === 0;                                             // $BFFC = 0: Modul vorhanden
+    if (da && von === 0xA000 && d.length === 0x2000) return { endung: name, typ: 1, kb: 8 };
+    if (da && von === 0x8000 && d.length === 0x4000) return { endung: name, typ: 2, kb: 16 };
+    if (da && segs.some(s => s.start <= 0xBFFC && s.ende === 0xC000)) return { unvollstaendig: true, laenge: d.length, soll: von >= 0xA000 ? 0x2000 : 0x4000, basis: von >= 0xA000 ? 0xA000 : 0x8000, von };
+  }
+  if (wunsch && d.length >= 2048 && d.length % 2048 === 0) return { endung: name, kb: d.length / 1024 };   // z. B. Bank-Module: im Quelltext so gewünscht
+  return null;
+}
+const API = { romErkennen, atrBauen, basicAusVorschalten, BASIC_AUS_QUELLE, basicLader, hochspracheLader, stringLader, xexSegmente, befehlsLaenge };
 if (typeof module !== 'undefined' && module.exports) module.exports = API; else wurzel.ErisAtr = API;
 })(typeof window !== 'undefined' ? window : this);
 
@@ -37995,7 +38022,7 @@ async function projektLaden(h, alsWorkspace) {
       for (const x of t.slice(0, -1)) { q = q ? q + '/' + x : x; await ordnerAufklappen(q); }
       await projektSicherstellen(gemerkt);
     }
-    konsole('Eris Workspace „' + h.name + '“ geöffnet: ' + ordnerZahl + ' Projekte. Neues Projekt mit ▣+, Projekt aufklappen und per Rechtsklick „Als aktives Projekt“ wählen.', 'info');
+    konsole(T('Eris Workspace „' + h.name + '“ geöffnet: ' + ordnerZahl + ' Projekte. Neues Projekt mit ▣+, Projekt aufklappen und per Rechtsklick „Als aktives Projekt“ wählen.', 'Eris Workspace “' + h.name + '” opened: ' + ordnerZahl + ' projects. New project with ▣+; expand a project and right-click to make it the active one.'), 'info');
     projektFertig();
     suchordnerWiederherstellen();
     return;
@@ -38857,7 +38884,7 @@ function neuesProjektDialog() {
   const los = async () => {
     const name = i.value.trim().replace(/[\\/:*?"<>|]/g, ''); if (!name) { i.focus(); return; }
     zu();
-    if (P.ordner.has(name)) { konsole('Projekt ' + name + ' gibt es schon.', 'info'); return; }
+    if (P.ordner.has(name)) { konsole(T('Projekt ' + name + ' gibt es schon.', 'Project ' + name + ' already exists.'), 'info'); return; }
     const datei = name + '/' + name.replace(/[^A-Za-z0-9]/g, '') + '.asm';
     const text = projektVorlage(wahl, name);
     if (P.schreibbar && P.wurzel) {
@@ -38879,7 +38906,7 @@ function neuerOrdnerDialog(basis) {
   dialogEingabe('Neuer Ordner', 'Name des Ordners' + (basis ? ' (in ' + basis + ')' : '') + ':', '', async name => {
     name = name.trim().replace(/^\/+|\/+$/g, ''); if (!name) return;
     const pfad = basis ? basis + '/' + name : name;
-    if (P.ordner.has(pfad)) { konsole('Ordner ' + pfad + ' gibt es schon.', 'info'); return; }
+    if (P.ordner.has(pfad)) { konsole(T('Ordner ' + pfad + ' gibt es schon.', 'Folder ' + pfad + ' already exists.'), 'info'); return; }
     let handle = null;
     if (P.schreibbar && P.wurzel) {
       try {
@@ -38902,6 +38929,7 @@ function dateiMenue(ev, d) {
   if (QUELLENDUNGEN.test(d.name) || HOCHSPRACHE.test(d.name)) punkte.push(['★ Als Hauptdatei festlegen', () => hauptSetzen(d.pfad)]);
   if (TEXTENDUNGEN.test(d.name)) punkte.push(['Öffnen', () => oeffne(d.pfad)]);
   if (/\.(xex|atr)$/i.test(d.name)) punkte.push(['▶ Im Emulator starten', () => xexStarten(d)]);
+  if (/\.(rom|car)$/i.test(d.name)) punkte.push(['▶ Im Emulator starten', async () => { const b = await binaerLaden(d); emulatorZeigen(true); ErisEmu.modulEinstecken(b, d.name); }]);
   if (/\.(xex|com|obx)$/i.test(d.name) && window.ErisDisasm) punkte.push(['🔍 Disassemblieren (.xex → .asm)', () => disassemblieren(d)]);
   if (window.ErisAnsicht && ErisAnsicht.passt(d.name)) punkte.push(['👁 Ansehen' + (/\.rmt$/i.test(d.name) ? ' / anhören' : ''), async () => ErisAnsicht.zeigen(d.name, await binaerLaden(d))]);
   if (/\.(m65|asm|s|a65|inc|mac|txt)$/i.test(d.name) && window.ErisAtasm) punkte.push(['⇪ Von Atasm nach MADS umwandeln', async () => { await textLaden(d); atasmUmwandeln([{ name: d.name, text: d.text || '' }], d.pfad.includes('/') ? d.pfad.replace(/\/[^\/]*$/, '') : ''); }]);
@@ -39008,8 +39036,8 @@ async function atasmUmwandeln(liste, ordner) {
       ';' + '='.repeat(62), ''];
     await dateiUebernehmen(ziel, kopf.join('\n') + r.text + '\n');
     konsole('⇪ ' + h.name + ' → ' + ziel + ' (Atasm → MADS' + (r.eingebunden.length ? ', ' + r.eingebunden.length + ' Datei(en) eingefügt' : '') + ')', 'ok');
-    for (const w of r.hinweise.slice(0, 40)) konsole('   ' + w.datei + ' Zeile ' + w.zeile + ': ' + w.text, 'info');
-    if (r.hinweise.length > 40) konsole('   … und ' + (r.hinweise.length - 40) + ' weitere Hinweise.', 'info');
+    for (const w of r.hinweise.slice(0, 40)) konsole('   ' + w.datei + T(' Zeile ', ' line ') + w.zeile + ': ' + w.text, 'info');
+    if (r.hinweise.length > 40) konsole(T('   … und ' + (r.hinweise.length - 40) + ' weitere Hinweise.', '   … and ' + (r.hinweise.length - 40) + ' more notes.'), 'info');
     letzte = ziel;
   }
   if (letzte && !P.haupt) await hauptSetzen(letzte);
@@ -39288,9 +39316,9 @@ async function bauen(danachStarten) {
       const zeilen = quelle.split('\n');
       const r = { fehler: pr.fehler.map(f => ({ datei: P.haupt, zeile: f.zeile, text: sprache + ': ' + f.text, quelltext: zeilen[f.zeile - 1] || '' })), warnungen: [] };
       problemeZeigen(r); konsoleLeeren();
-      konsole('✗ ' + sprache + '-Fehler in Zeile ' + pr.fehler[0].zeile + ': ' + pr.fehler[0].text, 'err');
+      konsole('✗ ' + sprache + T('-Fehler in Zeile ', ' error in line ') + pr.fehler[0].zeile + ': ' + pr.fehler[0].text, 'err');
       if (istB) konsole(T('💡 Ist das ein Programm für Atari BASIC? Unten in der Statusleiste auf „BASIC: Eris BASIC (Compiler)“ klicken – dann tippt F5 es ins echte Atari BASIC und startet es mit RUN.', '💡 Is this an Atari BASIC program? Click “BASIC: Eris BASIC (compiler)” in the status bar – then F5 types it into real Atari BASIC and runs it.'), 'info');
-      status('✗ ' + sprache + '-Fehler', 'err'); untenTab('probleme'); gehZu(P.haupt, pr.fehler[0].zeile);
+      status('✗ ' + sprache + T('-Fehler', ' error'), 'err'); untenTab('probleme'); gehZu(P.haupt, pr.fehler[0].zeile);
       return null;
     }
     hauptName = P.haupt.replace(HOCHSPRACHE, '.asm');
@@ -39385,7 +39413,8 @@ async function bauen(danachStarten) {
   const hd = P.dateien.get(P.haupt);
   const wudsnEndung = ((hd ? textVon(hd).slice(0, 4000) : '').match(/@com\.wudsn\.ide\.\w+\.outputfileextension\s*=\s*\.?(\w+)/i) || [])[1];
   const rohAtr = !!(r.datei && r.datei.length > 16 && r.datei[0] === 0x96 && r.datei[1] === 0x02 && r.datei !== r.xex);
-  const xexName = P.haupt.replace(/\.[^.\/]+$/, '') + (rohAtr ? '.atr' : wudsnEndung && /^(xex|com|exe|bin|obx|atr)$/i.test(wudsnEndung) && r.datei !== r.xex ? '.' + wudsnEndung.toLowerCase() : '.xex');
+  const rom = window.ErisAtr && ErisAtr.romErkennen ? ErisAtr.romErkennen(r, wudsnEndung) : null, istRom = !!(rom && rom.endung);   // OPT f+h-: Steckmodul statt .xex
+  const xexName = P.haupt.replace(/\.[^.\/]+$/, '') + (rohAtr ? '.atr' : istRom ? rom.endung : wudsnEndung && /^(xex|com|exe|bin|obx|atr)$/i.test(wudsnEndung) && r.datei !== r.xex ? '.' + wudsnEndung.toLowerCase() : '.xex');
   const labName = P.haupt.replace(/\.[^.\/]+$/, '') + '.lab';
   let geschrieben = false;
   const sonderAusgabe = ausgabeArt();      // Bootdiskette, Kassette, Steckmodul: keine .xex schreiben
@@ -39393,10 +39422,10 @@ async function bauen(danachStarten) {
   else try { geschrieben = await schreibeDatei(xexName, r.datei || r.xex); await schreibeDatei(labName, new TextEncoder().encode(r.lab)); }
   catch (e) { konsole('Konnte ' + xexName + ' nicht schreiben: ' + e.message, 'err'); }
   const summe = r.bereiche.reduce((a, b) => a + b.laenge, 0);
-  if (!sonderAusgabe) konsole('✓ ' + P.haupt + ' → ' + xexName + '  (' + r.xex.length + ' Bytes Datei, ' + summe + ' Bytes Code/Daten, ' + r.bereiche.length + ' Blöcke, ' + r.durchlaeufe + ' Durchläufe, ' + ms + ' ms)', 'ok');
+  if (!sonderAusgabe) konsole('✓ ' + P.haupt + ' → ' + xexName + '  (' + (istRom ? r.datei : r.xex).length + ' Bytes Datei, ' + summe + ' Bytes Code/Daten, ' + r.bereiche.length + ' Blöcke, ' + r.durchlaeufe + ' Durchläufe, ' + ms + ' ms)', 'ok');
   if (r.warnungen.length) konsole(r.warnungen.length + ' Warnungen', 'info');
-  if (!geschrieben) konsole(P.schreibbar ? '' : 'Ordner ist nur lesbar – .xex über „Herunterladen" im Speicher-Reiter.', 'info');
-  status('✓ Gebaut: ' + r.xex.length + ' Bytes in ' + ms + ' ms', 'ok');
+  if (!geschrieben) konsole(P.schreibbar ? '' : T('Ordner ist nur lesbar – ' + (istRom ? rom.endung : '.xex') + ' über „Herunterladen“ im Speicher-Reiter.', 'Folder is read-only – get the ' + (istRom ? rom.endung : '.xex') + ' via “Download” in the memory tab.'), 'info');
+  status('✓ Gebaut: ' + (istRom ? r.datei : r.xex).length + ' Bytes in ' + ms + ' ms', 'ok');
   // Unbenutztes grau zeigen (Aufräumen der Fehlersuche) – kurz nach dem Bauen, damit F5 nicht wartet
   { let an = true; try { an = localStorage.getItem('eris.grauUngenutzt') !== 'false'; } catch (e) { }
     if (an && window.ErisFehlersuche && ErisFehlersuche.bereinigungAktualisieren) setTimeout(() => { try { ErisFehlersuche.bereinigungAktualisieren(); } catch (e) { } }, 40); }
@@ -39409,7 +39438,7 @@ async function bauen(danachStarten) {
     try { await schreibeDatei(ausName, aus.bytes); } catch (e) { konsole('Konnte ' + ausName + ' nicht schreiben: ' + e.message, 'err'); }
     konsole('✓ ' + aus.text + ': ' + ausName + ' (' + aus.bytes.length + ' Bytes)', 'ok');
     if (danachStarten) {
-      if (aus.modul) { if (!window.ErisEmu) return r; emulatorZeigen(true); if (r.symbole) ErisEmu.setzeSymbole(r.symbole); ErisEmu.E.routinen = routinenListe(); haltepunkteNeu(); ErisEmu.modulEinstecken(aus.bytes, ausName.split('/').pop()); }
+      if (aus.modul) modulStarten(r, aus.bytes, ausName);
       else starten(aus.emu || aus.bytes, ausName);
     }
     return r;
@@ -39419,8 +39448,19 @@ async function bauen(danachStarten) {
     if (danachStarten) starten(r.datei, xexName);
     return r;
   }
+  if (istRom) {
+    konsole(T('▣ Steckmodul erkannt (OPT h-): ' + rom.kb + ' KB als ' + xexName.split('/').pop() + ' – F5 steckt es in den Emulator.', '▣ Cartridge detected (OPT h-): ' + rom.kb + ' KB as ' + xexName.split('/').pop() + ' – F5 plugs it into the emulator.'), 'info');
+    if (danachStarten) modulStarten(r, r.datei, xexName, rom.typ);
+    return r;
+  }
+  if (rom && rom.unvollstaendig) konsole(T('ℹ Das sieht nach einem Steckmodul aus (Modulkopf bei $BFFA), aber die Datei hat ' + rom.laenge + ' statt ' + rom.soll + ' Bytes. Für ein vollständiges ROM: „opt f+h-“ an den Anfang (füllt die Lücken) und mit „org $' + rom.basis.toString(16).toUpperCase() + '“ beginnen.', 'ℹ This looks like a cartridge (cartridge header at $BFFA), but the file has ' + rom.laenge + ' instead of ' + rom.soll + ' bytes. For a complete ROM: put “opt f+h-” at the start (fills the gaps) and begin with “org $' + rom.basis.toString(16).toUpperCase() + '”.'), 'info');
   if (danachStarten) starten(r.xex, xexName);
   return r;
+}
+function modulStarten(r, bytes, name, typ) {
+  if (!window.ErisEmu) return;
+  emulatorZeigen(true); if (r.symbole) ErisEmu.setzeSymbole(r.symbole); ErisEmu.E.routinen = routinenListe(); haltepunkteNeu();
+  ErisEmu.modulEinstecken(bytes, name.split('/').pop(), typ, true);
 }
 // ---------------------------------------------------------------- Ausgabe: Bootdiskette (ATR), Kassette (CAS), Steckmodul (CAR)
 function ausgabeArt() {
@@ -39794,8 +39834,9 @@ function speicherkarte(r) {
   }
   s.appendChild(tab);
   if (r.xex) {
-    const k = el('button', 'knopf', '⬇ .xex herunterladen'); k.style.marginTop = '10px'; k.style.border = '1px solid var(--linie)';
-    k.onclick = () => herunterladen((P.haupt || 'programm').split('/').pop().replace(/\.[^.]+$/, '') + '.xex', r.datei || r.xex);
+    const rm = window.ErisAtr && ErisAtr.romErkennen ? ErisAtr.romErkennen(r) : null, endg = rm && rm.endung || '.xex';
+    const k = el('button', 'knopf', T('⬇ ' + endg + ' herunterladen', '⬇ Download ' + endg)); k.style.marginTop = '10px'; k.style.border = '1px solid var(--linie)';
+    k.onclick = () => herunterladen((P.haupt || 'programm').split('/').pop().replace(/\.[^.]+$/, '') + endg, r.datei || r.xex);
     s.appendChild(k);
   }
   if (roteDa) konsole('⚠ Speicherbelegung: Blöcke überschneiden sich – siehe Reiter „Speicher“', 'err');
@@ -39852,7 +39893,7 @@ async function liveVersuch() {
   // auch die .xex für den nächsten Neustart (⟲) aktuell halten
   EM.E.letzteXex = r.xex;
   const zl = [...zeilen].sort((x, y) => x - y);
-  status('⚡ Live: ' + n + ' Byte' + (n === 1 ? '' : 's') + ' übernommen' + (zl.length ? ' (Zeile ' + zl.slice(0, 5).join(', ') + (zl.length > 5 ? ' …' : '') + ')' : '') + (uebersprungen ? ', ' + uebersprungen + ' übersprungen (vom Programm geändert oder Bank nicht eingeblendet)' : ''), 'ok');
+  status('⚡ Live: ' + n + T(' Byte' + (n === 1 ? '' : 's') + ' übernommen', ' byte' + (n === 1 ? '' : 's') + ' applied') + (zl.length ? T(' (Zeile ', ' (line ') + zl.slice(0, 5).join(', ') + (zl.length > 5 ? ' …' : '') + ')' : '') + (uebersprungen ? ', ' + uebersprungen + T(' übersprungen (vom Programm geändert oder Bank nicht eingeblendet)', ' skipped (changed by the program or bank not switched in)') : ''), 'ok');
   if (!EM.E.laeuft) EM.dbgZeichnen();
 }
 editor.on('change', () => { clearTimeout(liveZeit); liveZeit = setTimeout(liveVersuch, 600); });
@@ -40266,7 +40307,7 @@ document.addEventListener('keydown', e => {
     if (!ev.altKey || !window.ErisEmu) return;
     const w = wortAn(ev); if (!w || symbolWert(w) === undefined) return;
     ev.preventDefault(); ev.stopPropagation();
-    emulatorZeigen(true); ErisEmu.beobDazu(w); status(w + ' wird beobachtet');
+    emulatorZeigen(true); ErisEmu.beobDazu(w); status(T(w + ' wird beobachtet', 'Watching ' + w));
   }, true);
 }
 
@@ -40338,7 +40379,7 @@ function symboleZeichnen() {
       if (x.art === 'label' || x.art === 'proc') kn(symbolHalte.has(x.name) ? '●' : '○', 'Haltepunkt auf dieses Label', b => {
         if (symbolHalte.has(x.name)) symbolHalte.delete(x.name); else symbolHalte.add(x.name);
         b.textContent = symbolHalte.has(x.name) ? '●' : '○'; b.classList.toggle('sbhalt', symbolHalte.has(x.name));
-        haltepunkteNeu(); status(symbolHalte.has(x.name) ? 'Haltepunkt auf ' + x.name + ' (' + hex4(x.wert & 0xFFFF) + ')' : 'Haltepunkt entfernt');
+        haltepunkteNeu(); status(symbolHalte.has(x.name) ? T('Haltepunkt auf ', 'Breakpoint at ') + x.name + ' (' + hex4(x.wert & 0xFFFF) + ')' : T('Haltepunkt entfernt', 'Breakpoint removed'));
       });
       if (symbolHalte.has(x.name)) akt.lastChild.classList.add('sbhalt');
       z.appendChild(akt);
@@ -41125,7 +41166,7 @@ async function einbauen(ziel, autostart) {
     try { geschrieben = await schreibeDatei(lst, l.atascii); } catch (e) { }
     if (!geschrieben) await herunterladen(lst.split('/').pop(), l.atascii, 'application/octet-stream');
     await dateiUebernehmen(basis + '-string.txt', l.text);
-    konsole('📄 BASIC/TBXL-String: ' + l.zeilen + ' Zeilen, ' + l.bytes + ' Bytes Maschinencode, ' + (l.direkt ? 'relokierbar – Start direkt mit X=USR(ADR(M1$))' : 'wird an seine Adresse kopiert, Start mit X=USR(' + l.start + ')') + '. ' + lst.split('/').pop() + (geschrieben ? ' liegt im Projektordner' : ' wurde heruntergeladen') + ' – mit ENTER "D:…" einlesen. Lesbare Fassung mit {hex} für Sonderzeichen: ' + name + '-string.txt', 'ok');
+    konsole('📄 BASIC/TBXL-String: ' + l.zeilen + T(' Zeilen, ', ' lines, ') + l.bytes + T(' Bytes Maschinencode, ', ' bytes of machine code, ') + (l.direkt ? T('relokierbar – Start direkt mit X=USR(ADR(M1$))', 'relocatable – start directly with X=USR(ADR(M1$))') : T('wird an seine Adresse kopiert, Start mit X=USR(', 'copied to its address, start with X=USR(') + l.start + ')') + '. ' + lst.split('/').pop() + (geschrieben ? T(' liegt im Projektordner', ' is in the project folder') : T(' wurde heruntergeladen', ' was downloaded')) + T(' – mit ENTER "D:…" einlesen. Lesbare Fassung mit {hex} für Sonderzeichen: ', ' – read it in with ENTER "D:…". Readable version with {hex} for special characters: ') + name + '-string.txt', 'ok');
   } else if (ziel === 'basic') {
     const lst = basis + '.lst';
     let geschrieben = false;
@@ -41136,7 +41177,7 @@ async function einbauen(ziel, autostart) {
   } else {
     const datei = basis + (ziel === 'actionblock' ? '-codeblock.act' : '-eingebaut.' + (ziel === 'c' ? 'c' : ziel === 'action' ? 'act' : 'pas'));
     await dateiUebernehmen(datei, l.text);
-    konsole('📄 ' + datei.split('/').pop() + ': ' + l.bytes + ' Bytes Maschinencode als ' + (ziel === 'c' ? 'C' : ziel === 'action' ? 'Action!' : ziel === 'actionblock' ? 'Action!-Codeblock' : 'Pascal') + (ziel === 'actionblock' ? ', Aufruf als PROC' : '-Felder, Start mit jsr ' + l.start) + '. Zum Ausprobieren als Hauptdatei festlegen (★) und F5.', 'ok');
+    konsole('📄 ' + datei.split('/').pop() + ': ' + l.bytes + T(' Bytes Maschinencode als ', ' bytes of machine code as ') + (ziel === 'c' ? 'C' : ziel === 'action' ? 'Action!' : ziel === 'actionblock' ? T('Action!-Codeblock', 'Action! code block') : 'Pascal') + (ziel === 'actionblock' ? T(', Aufruf als PROC', ', called as a PROC') : T('-Felder, Start mit jsr ', ' arrays, start with jsr ') + l.start) + T('. Zum Ausprobieren als Hauptdatei festlegen (★) und F5.', '. To try it, set it as the main file (★) and press F5.'), 'ok');
   }
   l.warnungen.forEach(w => konsole('⚠ ' + w, 'info'));
   untenTab('konsole');
@@ -41279,6 +41320,7 @@ window.ErisStudio = { VERSION, haltAdresse, eintragUmziehen, ablageSetzen, einfu
 //   .rmt  Raster-Music-Tracker-Modul: Infos und Abspielen im Emulator
 // ---------------------------------------------------------------------
 (function () {
+const T_ = (de, en) => (window.ErisSprache && ErisSprache.T) ? ErisSprache.T(de, en) : de;   // Meldungen deutsch/englisch
 'use strict';
 const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; };
 const merk = {
@@ -41372,7 +41414,7 @@ function zeigeFont(b, name) {
   knopf(l2, '⧉ Als .by-Zeilen kopieren', 'MADS-Quelltext mit allen Zeichen in die Zwischenablage', () => {
     const z = [];
     for (let n = 0; n < anzahl; n++) z.push('\t.by ' + Array.from(font.subarray(n * 8, n * 8 + 8)).join(',') + '\t; Zeichen ' + n);
-    navigator.clipboard.writeText(z.join('\n') + '\n').then(() => meldung('📋 ' + anzahl + ' Zeichen als .by-Zeilen kopiert', 'ok'), () => meldung('Zwischenablage nicht erlaubt', 'err'));
+    navigator.clipboard.writeText(z.join('\n') + '\n').then(() => meldung(T_('📋 ' + anzahl + ' Zeichen als .by-Zeilen kopiert', '📋 ' + anzahl + ' characters copied as .by lines'), 'ok'), () => meldung(T_('Zwischenablage nicht erlaubt', 'Clipboard not allowed'), 'err'));
   });
   knopf(l2, '⬇ Als PNG', 'Raster als Bild speichern', () => alsPng(cv, name.replace(/\.[^.]*$/, '') + '.png'));
 }
@@ -41486,7 +41528,7 @@ function zeigeBild(b, name) {
   const l2 = leiste(d);
   if (fm.farben) knopf(l2, '↺ Farben aus der Datei', 'Die in der Datei gespeicherten Farben wiederherstellen', () => { farben = fm.farben.slice(); farbFelder(); male(); });
   knopf(l2, '⧉ Farben als .by kopieren', 'Die vier Farben in der Reihenfolge 712, 708, 709, 710 kopieren', () => {
-    navigator.clipboard.writeText('\t.by ' + farben.join(',') + '\t; 712 (BAK), 708, 709, 710\n').then(() => meldung('📋 Farben kopiert', 'ok'), () => meldung('Zwischenablage nicht erlaubt', 'err'));
+    navigator.clipboard.writeText('\t.by ' + farben.join(',') + '\t; 712 (BAK), 708, 709, 710\n').then(() => meldung(T_('📋 Farben kopiert', '📋 Colours copied'), 'ok'), () => meldung(T_('Zwischenablage nicht erlaubt', 'Clipboard not allowed'), 'err'));
   });
   knopf(l2, '⬇ Als PNG', 'Bild speichern', () => alsPng(cv, name.replace(/\.[^.]*$/, '') + '.png'));
 }
@@ -41633,7 +41675,7 @@ async function playerText() {
 }
 function playerWaehlen(fertig) {
   const i = document.createElement('input'); i.type = 'file'; i.accept = '.asm,.a65';
-  i.onchange = async () => { const f = i.files[0]; if (!f) return; const t = await f.text(); if (!/rmt_init/.test(t) || !/rmt_play/.test(t)) { meldung('⚠ ' + f.name + ' sieht nicht wie die RMT-Player-Routine aus (rmt_init/rmt_play fehlen)', 'err'); return; } merk.set('rmtPlayer', { name: f.name, text: t }); meldung('✓ RMT-Player ' + f.name + ' gemerkt', 'ok'); fertig && fertig(); };
+  i.onchange = async () => { const f = i.files[0]; if (!f) return; const t = await f.text(); if (!/rmt_init/.test(t) || !/rmt_play/.test(t)) { meldung(T_('⚠ ' + f.name + ' sieht nicht wie die RMT-Player-Routine aus (rmt_init/rmt_play fehlen)', '⚠ ' + f.name + ' does not look like the RMT player routine (rmt_init/rmt_play missing)'), 'err'); return; } merk.set('rmtPlayer', { name: f.name, text: t }); meldung('✓ RMT-Player ' + f.name + ' gemerkt', 'ok'); fertig && fertig(); };
   i.click();
 }
 async function rmtAbspielen(r, name, hinweis, zeile) {
@@ -41643,7 +41685,7 @@ async function rmtAbspielen(r, name, hinweis, zeile) {
   let quelle;
   try { quelle = rmtProgramm(r, name, zeile); } catch (e) { meldung('RMT: ' + e.message, 'err'); return; }
   const erg = ErisAsm.assemble(n => /rmtplayer\.asm$/i.test(n) ? p.text : quelle, 'rmtabspielen.asm');
-  if (!erg.ok) { meldung('RMT-Player ließ sich nicht bauen: ' + erg.fehler.slice(0, 3).map(f => (f.zeile ? 'Zeile ' + f.zeile + ': ' : '') + (f.text || f.meldung || f)).join(' · '), 'err'); return; }
+  if (!erg.ok) { meldung(T_('RMT-Player ließ sich nicht bauen: ', 'The RMT player could not be built: ') + erg.fehler.slice(0, 3).map(f => (f.zeile ? T_('Zeile ', 'line ') + f.zeile + ': ' : '') + (f.text || f.meldung || f)).join(' · '), 'err'); return; }
   hinweis.textContent = '▶ Spielt im Emulator – Player: ' + p.herkunft; hinweis.className = 'ansichtzeile';
   ErisStudio.starten(new Uint8Array(erg.xex), name.replace(/\.rmt$/i, '') + ' (RMT)', true);
   return true;
@@ -41669,7 +41711,7 @@ function zeigeRmt(b, name) {
     await rmtAbspielen(r, name, hinweis);
     if (window.ErisEmu) ErisEmu.aufnahmeStart();
     if (window.ErisWerkstatt) { ErisWerkstatt.MU.ansicht = 'sap'; ErisWerkstatt.oeffnen('musik'); }
-    meldung('⏺ Aufnahme läuft – wenn der Song einmal durch ist: „⏹ Aufnahme beenden“', 'ok');
+    meldung(T_('⏺ Aufnahme läuft – wenn der Song einmal durch ist: „⏹ Aufnahme beenden“', '⏺ Recording – once the song has played through: “⏹ Stop recording”'), 'ok');
   });
   knopf(l, '■ Stopp', 'Emulator anhalten', () => { if (window.ErisEmu && ErisEmu.pause) ErisEmu.pause(); else if (window.ErisEmu && ErisEmu.emu) ErisEmu.emu.angehalten = true; });
   knopf(l, 'Player-Datei wählen …', 'rmt_player.asm / rmtplayr.a65 auswählen (wird gemerkt)', () => playerWaehlen(() => playerText().then(p => { if (p) { hinweis.textContent = 'Player: ' + p.herkunft; hinweis.className = 'ansichtzeile'; } })));
@@ -47711,8 +47753,10 @@ function pruefen(r) {
   const osAus = alle.some(x => { if (!SCHREIBT.has(x.befehl) && x.befehl !== 'sta') return false; const ziel = schreibZiel(x.befehl, x.operand); const a = wertVon(ziel); return (a === 0xD301 || a === 0xD40E || /^portb$/i.test(ziel)) && /#\$?(0|\$fe|\$fc|254|252)\b/i.test(x.operand + ' ' + (alle[alle.indexOf(x) - 1] || {}).operand); });
   const nmiVektor = alle.some(x => SCHREIBT.has(x.befehl) && [0xFFFA, 0xFFFB].includes(wertVon(schreibZiel(x.befehl, x.operand))));   // eigener NMI-Vektor (OS-ROM aus)
 
+  // Steckmodul (OPT h- oder „; AUSGABE: CAR8“): startet über den Modulkopf bei $BFFA, BASIC ist dann ohnehin weg
+  const istModul = !!(window.ErisAtr && ErisAtr.romErkennen && ErisAtr.romErkennen(r)) || dateien.some(f => /^\s*;\s*AUSGABE\s*:\s*(CAR8|CAR16|XEGS32)\b/im.test((f.d && f.d.text) || f.text || ''));
   // ---- 1. run / ini
-  if (r.ok && segs.length && !segs.some(s => s.start <= 0x2E1 && s.ende > 0x2E0) && !segs.some(s => s.start <= 0x2E3 && s.ende > 0x2E2))
+  if (r.ok && !istModul && segs.length && !segs.some(s => s.start <= 0x2E1 && s.ende > 0x2E0) && !segs.some(s => s.start <= 0x2E3 && s.ende > 0x2E2))
     melde('warn', hauptF, 1, TL('Kein run und kein ini – das Programm wird geladen, aber nicht gestartet.', 'No run and no ini – the program is loaded but never started.'), TL('Am Ende der Datei: run start (Label deines Programmanfangs).', 'At the end of the file: run start (the label where your program begins).'));
 
   // ---- 2. Vektoren finden: DLI, VBI
@@ -47849,7 +47893,7 @@ function pruefen(r) {
   // (Vorschlag Captain Crumble, AtariAge: Baustein zum Abschalten anbieten)
   const basicAusDa = alle.some(x => { if (!SCHREIBT.has(x.befehl)) return false; const ziel = schreibZiel(x.befehl, x.operand); const a = wertVon(ziel); return a === 0xD301 || a === 0x3F8 || /^(portb|basicf)$/i.test(ziel); }) || alle.some(x => x.befehl === 'basicoff') || dateien.some(f => /^\s*basicoff\s*(;.*)?$/im.test((f.d && f.d.text) || f.text || ''));
   const basicBereich = bereiche.find(s => s.bis >= 0xA000 && s.von <= 0xBFFF);
-  if (basicBereich && !basicAusDa && !(typeof r.datei === 'string' && /\.(atr|bin|rom|car)$/i.test(r.datei))) {   // nicht bei Modulen/rohen Disketten
+  if (basicBereich && !basicAusDa && !istModul) {   // nicht bei Modulen/rohen Disketten
     const [f, n] = ortVon(Math.max(basicBereich.von, 0xA000));
     melde('hinweis', f, n,
       TL('Das Programm lädt nach ' + h4(Math.max(basicBereich.von, 0xA000)) + '–' + h4(Math.min(basicBereich.bis, 0xBFFF)) + ' – dort liegt beim Booten das BASIC-ROM.', 'The program loads into ' + h4(Math.max(basicBereich.von, 0xA000)) + '–' + h4(Math.min(basicBereich.bis, 0xBFFF)) + ' – that is where the BASIC ROM sits at boot.'),
@@ -48355,7 +48399,7 @@ function zeichneBaustein(b) {
       }
     });
     ed.focus();
-    S.status('Baustein „' + b.titel + '“ eingefügt' + (namen.length ? ' (+ ' + namen.length + ' Namen)' : ''));
+    S.status(TH('Baustein „' + b.titel + '“ eingefügt', 'Snippet “' + (window.ErisSprache && ErisSprache.t ? ErisSprache.t(b.titel) : b.titel) + '” inserted') + (namen.length ? ' (+ ' + namen.length + TH(' Namen)', ' names)') : ''));
   };
 }
 
