@@ -1204,6 +1204,7 @@ html.ohneGl #griffGl { visibility: hidden !important; width: 0 !important; }
     <button class="knopf" id="k6502" title="6502-Befehlsreferenz (F1 auf einem Befehl im Editor)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H20v17H6.5A2.5 2.5 0 0 0 4 21.5z"/><path d="M4 21.5A2.5 2.5 0 0 1 6.5 19H20v3H6.5M8 7h8M8 11h6"/></svg></button>
     <button class="knopf" id="kKarte" title="Speicherkarte: alle Speicherstellen, Suche nach Hex, Dezimal oder Name (⌘⇧M / Strg+Umschalt+M)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/></svg></button>
     <button class="knopf" id="kEmu" title="Emulator ein-/ausblenden"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>Emulator</button>
+    <button class="knopf" id="kErisBefehle" title="Eris-Befehle: Übersicht über basicoff, dlion, vbion, pmon, wait … mit Beispielen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></button>
     <button class="knopf" id="kGalerie" title="Beispiel-Galerie: kleine fertige Programme zum Ausprobieren (DLI, Feinscrolling, Player, Musik in Bank 4, Grundgerüst)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/></svg></button>
     <button class="knopf" id="kWerkstatt" title="Werkstatt: Zeichensatz, Landschaft, Sprites, HIP/CIN-Grafik, Musik"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>Werkstatt</button>
     <button class="knopf" id="kHell" title="Hell / Dunkel umschalten"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><span>Hell</span></button>
@@ -12502,7 +12503,9 @@ window.ErisWoerter = {
 "Grafik 160×192, 4 Farben (ANTIC E)": "Graphics 160×192, 4 colours (ANTIC E)",
 "Grafik 320×192 (GR.8)": "Graphics 320×192 (GR.8)",
 "Text 4 Farben (ANTIC 4)": "Text 4 colours (ANTIC 4)",
-"Spielfeld + Statuszeile": "Playfield + status line"
+"Spielfeld + Statuszeile": "Playfield + status line",
+"Eris-Befehle: Übersicht über basicoff, dlion, vbion, pmon, wait … mit Beispielen": "Eris commands: overview of basicoff, dlion, vbion, pmon, wait … with examples",
+"Eris-Befehle": "Eris commands"
 },
 "muster": [
 [
@@ -26615,6 +26618,120 @@ kap('helferneu', 'Pomocnik: kreator projektu, ulepszanie, objaśnianie 🧭', 'P
 
 
 // ============================================================================
+//  Eris Studio – Übersicht der Eris-Sonderbefehle (basicoff, dlion, pmon, wait …)
+//  Eine Liste für beides: das Fenster hinter dem Knopf „Befehle“ in der Leiste
+//  und das Hilfe-Kapitel „Eris-Befehle“ (deutsch und englisch).
+// ============================================================================
+(() => {
+const T = (de, en) => (window.ErisSprache && ErisSprache.T) ? ErisSprache.T(de, en) : de;
+const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; };
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+// je Befehl: Schreibweise, Text [de, en], verändert, Beispiel [de, en], Einfügen (Zeile für den Editor)
+const GRUPPEN = [
+  { titel: ['BASIC ab- und einschalten', 'Switching BASIC off and on'], befehle: [
+    { s: 'basicoff', t: ['Schaltet BASIC ab: PORTB Bit 1, BASICF und RAMTOP. Vor dem ersten org läuft er schon beim Laden (eigenes Segment bei $0600 mit INI, öffnet E: neu) – dann ist $A000–$BFFF freies RAM, ohne dass man OPTION festhalten muss. Nach einem org steht der Code genau an dieser Stelle.', 'Switches BASIC off: PORTB bit 1, BASICF and RAMTOP. Before the first org it already runs while loading (its own segment at $0600 with INI, reopens E:) – then $A000–$BFFF is free RAM without holding OPTION. After an org the code goes exactly at this spot.'],
+      r: 'A, X, Y', b: ['\tbasicoff\t\t; allererste Zeile, vor dem org\n\torg $2000', '\tbasicoff\t\t; very first line, before the org\n\torg $2000'], e: '\tbasicoff' },
+    { s: 'basicon', t: ['Schaltet BASIC wieder ein (PORTB Bit 1 = 0, BASICF = 0, RAMTOP = $A0) und öffnet E: neu, damit der Bildschirm nicht im ROM liegt.', 'Switches BASIC back on (PORTB bit 1 = 0, BASICF = 0, RAMTOP = $A0) and reopens E:, so the screen is not in ROM.'],
+      r: 'A, X, Y', b: ['\tbasicon\t\t\t; zurück zu BASIC', '\tbasicon\t\t\t; back to BASIC'], e: '\tbasicon' },
+  ] },
+  { titel: ['Interrupts: DLI und VBI', 'Interrupts: DLI and VBI'], befehle: [
+    { s: 'dlion Routine', t: ['Hängt deine DLI-Routine ein: NMIEN = $40 (DLIs aus), VDSLST setzen, dann NMIEN = $C0. Ohne Routine schaltet er nur ein. Gibt es die Routine noch nicht, legt Eris beim Enter ein Gerüst hinten bei den Unterprogrammen an (mit phr/plr und rti).', 'Installs your DLI routine: NMIEN = $40 (DLIs off), set VDSLST, then NMIEN = $C0. Without a routine it only switches on. If the routine does not exist yet, Eris adds a skeleton at the back with the subroutines when you press Enter (with phr/plr and rti).'],
+      r: 'A', b: ['\tdlion Farbwechsel\n...\n.proc Farbwechsel\n\tphr\t\t\t; A, X, Y retten\n\tlda #$34\n\tsta $D40A\t\t; WSYNC\n\tsta $D01A\t\t; COLBK\n\tplr\t\t\t; Y, X, A zurück\n\trti\n.endp', '\tdlion ColourChange\n...\n.proc ColourChange\n\tphr\t\t\t; save A, X, Y\n\tlda #$34\n\tsta $D40A\t\t; WSYNC\n\tsta $D01A\t\t; COLBK\n\tplr\t\t\t; restore Y, X, A\n\trti\n.endp'], e: '\tdlion MeinDli' },
+    { s: 'dlioff', t: ['Schaltet die DLIs aus, der VBI bleibt an (NMIEN = $40).', 'Switches DLIs off, the VBI stays on (NMIEN = $40).'],
+      r: 'A', b: ['\tdlioff', '\tdlioff'], e: '\tdlioff' },
+    { s: 'vbion Routine[,sofort]', t: ['Hängt deinen VBI über SETVBV ein – verzögert (endet mit jmp $E462) oder mit ,sofort als Sofort-VBI (endet mit jmp $E45F). A, X, Y rettet das Betriebssystem selbst. Fehlt die Routine, legt Eris ein Gerüst an.', 'Installs your VBI via SETVBV – deferred (ends with jmp $E462) or with ,sofort as immediate VBI (ends with jmp $E45F). The OS saves A, X, Y itself. If the routine is missing, Eris adds a skeleton.'],
+      r: 'A, X, Y', b: ['\tvbion Spielablauf\n...\n.proc Spielablauf\n\tinc Zaehler\n\tjmp $E462\t\t; XITVBV\n.endp', '\tvbion GameLoop\n...\n.proc GameLoop\n\tinc Counter\n\tjmp $E462\t\t; XITVBV\n.endp'], e: '\tvbion MeinVbi' },
+    { s: 'vbioff [sofort]', t: ['Hängt deinen VBI wieder aus (Vektor zurück auf $E462 bzw. $E45F).', 'Removes your VBI again (vector back to $E462 or $E45F).'],
+      r: 'A, X, Y', b: ['\tvbioff', '\tvbioff'], e: '\tvbioff' },
+  ] },
+  { titel: ['Player/Missiles', 'Player/Missiles'], befehle: [
+    { s: 'pmon [2]', t: ['Richtet Player/Missiles komplett ein: Eris legt den Speicher selbst an die nächste passende Grenze hinter dein Programm, setzt PMBASE, löscht ihn, stellt alle Positionen auf 0, schaltet die DMA ein und setzt GRACTL = 3. pmon = einzeilig (2 KB), pmon 2 = zweizeilig (1 KB). Danach gibt es die Namen Player0, Player1, Player2, Player3 und Missiles.', 'Sets up player/missiles completely: Eris places the memory itself on the next suitable boundary behind your program, sets PMBASE, clears it, sets all positions to 0, switches on the DMA and sets GRACTL = 3. pmon = single line (2 KB), pmon 2 = double line (1 KB). Afterwards the names Player0, Player1, Player2, Player3 and Missiles exist.'],
+      r: 'A, X', b: ['\tpmon\n\tldx #0\nKopieren\tlda Form,x\n\tsta Player0+60,x\n\tinx\n\tcpx #8\n\tbne Kopieren', '\tpmon\n\tldx #0\nCopy\tlda Shape,x\n\tsta Player0+60,x\n\tinx\n\tcpx #8\n\tbne Copy'], e: '\tpmon' },
+    { s: 'pmoff', t: ['Schaltet Player/Missiles wieder aus (GRACTL = 0, DMA aus, Positionen auf 0).', 'Switches player/missiles off again (GRACTL = 0, DMA off, positions to 0).'],
+      r: 'A, X', b: ['\tpmoff', '\tpmoff'], e: '\tpmoff' },
+  ] },
+  { titel: ['Warten', 'Waiting'], befehle: [
+    { s: 'wait n', t: ['Wartet n Bilder (1/50 s bei PAL). wait 50 = 1 Sekunde, wait 1 = bis zum nächsten Bild. n bis 65535, auch als Name oder Rechnung.', 'Waits n frames (1/50 s on PAL). wait 50 = 1 second, wait 1 = until the next frame. n up to 65535, also as a name or expression.'],
+      r: 'A', b: ['\twait 300\t\t; 6 Sekunden', '\twait 300\t\t; 6 seconds'], e: '\twait 50' },
+    { s: 'waitsec n', t: ['Wartet n Sekunden – 50 Bilder je Sekunde bei PAL, 60 bei NTSC (Eris fragt das selbst ab).', 'Waits n seconds – 50 frames per second on PAL, 60 on NTSC (Eris checks this itself).'],
+      r: 'A, X', b: ['\twaitsec 2', '\twaitsec 2'], e: '\twaitsec 1' },
+    { s: 'waitline n', t: ['Wartet, bis ANTIC die Bildzeile n erreicht (VCOUNT) – für Effekte mitten im Bild ohne DLI.', 'Waits until ANTIC reaches scan line n (VCOUNT) – for effects in the middle of the screen without a DLI.'],
+      r: 'A', b: ['\twaitline 100', '\twaitline 100'], e: '\twaitline 100' },
+    { s: 'waitkey', t: ['Wartet auf eine Taste. Danach steht der Tastencode in A, und die Taste ist wieder frei.', 'Waits for a key. Afterwards the key code is in A and the key is free again.'],
+      r: 'A, X', b: ['\twaitkey\n\tcmp #$21\t\t; Leertaste?', '\twaitkey\n\tcmp #$21\t\t; space bar?'], e: '\twaitkey' },
+    { s: 'waitfire [1-4]', t: ['Wartet auf den Feuerknopf von Joystick 1–4: erst loslassen, dann drücken, wieder loslassen – ideal für „Feuer drücken“ im Titelbild.', 'Waits for the fire button of joystick 1–4: release first, then press, release again – ideal for “press fire” on a title screen.'],
+      r: 'A', b: ['Titel\twaitfire\n\twaitsec 1\n\tjmp Spielstart', 'Title\twaitfire\n\twaitsec 1\n\tjmp GameStart'], e: '\twaitfire' },
+  ] },
+];
+// nützliche MADS-Befehle (die kennt auch der echte MADS)
+const MADS = [
+  ['mva #1 ziel', 'lda #1 / sta ziel', 'lda #1 / sta target'], ['mwa #adr ziel', ['16 Bit kopieren', '16-bit copy'], null],
+  ['phr / plr', ['A, X, Y retten / zurückholen', 'save / restore A, X, Y'], null], ['inw / dew adr', ['16 Bit +1 / −1', '16 bits +1 / −1'], null],
+  ['adw / sbw a b', ['16-Bit-Addition / -Subtraktion', '16-bit addition / subtraction'], null], ['jeq / jne ziel', ['lange Sprünge (ohne Reichweitengrenze)', 'long branches (no range limit)'], null],
+  ['lda:cmp:req $14', ['mehrere Befehle in einer Zeile, req = zurück, wenn gleich', 'several instructions in one line, req = back if equal'], null],
+];
+const de = () => !(window.ErisSprache && ErisSprache.englisch && ErisSprache.englisch());
+const L = p => de() ? p[0] : p[1];
+
+// ---------------------------------------------------------------- Hilfe-Kapitel (HTML)
+function hilfeHtml(sprache) {
+  const D = sprache === 'de', S = p => D ? p[0] : p[1];
+  let h = D
+    ? '<p><b>Eris-Befehle</b> sind Abkürzungen für Dinge, die man in fast jedem Programm braucht. Eris macht beim Bauen ganz normale 6502-Befehle daraus – du siehst sie im Disassembler und im Debugger.</p><ul><li>Befehle stehen <b>eingerückt</b> (wie <code>lda</code>) oder hinter einem Label. Ein Wort in Spalte 1 bleibt ein Label – ein altes Label <code>wait</code> funktioniert also weiter.</li><li><code>basicoff</code> gehört als <b>allererste Zeile</b> vor das erste <code>org</code>.</li><li>Zu <code>dlion Name</code> und <code>vbion Name</code> legt Eris beim Enter das passende Gerüst hinten bei den Unterprogrammen an.</li><li>Die Befehle verändern Register (steht jeweils dabei).</li><li><b>Echter MADS kennt sie nicht</b> – eine Datei mit Eris-Befehlen baut nur in Eris Studio.</li></ul><p>Die Übersicht gibt es auch als Fenster: Knopf <b>⚡</b> in der Leiste.</p>'
+    : '<p><b>Eris commands</b> are shortcuts for things almost every program needs. When building, Eris turns them into ordinary 6502 instructions – you can see them in the disassembler and the debugger.</p><ul><li>Commands are written <b>indented</b> (like <code>lda</code>) or after a label. A word in column 1 stays a label – so an old label <code>wait</code> still works.</li><li><code>basicoff</code> belongs on the <b>very first line</b>, before the first <code>org</code>.</li><li>For <code>dlion Name</code> and <code>vbion Name</code> Eris adds the matching skeleton at the back with the subroutines when you press Enter.</li><li>The commands change registers (listed with each one).</li><li><b>Real MADS does not know them</b> – a file with Eris commands only builds in Eris Studio.</li></ul><p>The overview is also available as a window: the <b>⚡</b> button in the toolbar.</p>';
+  for (const g of GRUPPEN) {
+    h += '<h3>' + esc(S(g.titel)) + '</h3><table>';
+    for (const b of g.befehle) h += '<tr><td><code>' + esc(b.s) + '</code></td><td>' + esc(S(b.t)) + ' <i>' + (D ? 'Verändert: ' : 'Changes: ') + b.r + '</i><pre>' + esc(S(b.b)) + '</pre></td></tr>';
+    h += '</table>';
+  }
+  h += '<h3>' + (D ? 'Alles zusammen' : 'All together') + '</h3><pre>' + esc(D
+    ? '\tbasicoff\t\t; BASIC aus, schon beim Laden\n\n\torg $2000\nZaehler\t.by 0\n\nStart\tdlion Farbwechsel\t; DLI einhängen\n\tvbion Spielablauf\t; VBI einhängen\n\tpmon\t\t\t; Player/Missiles fertig eingerichtet\nTitel\twaitfire\t\t; „Feuer drücken“\nHaupt\twait 1\t\t\t; auf das nächste Bild warten\n\tjmp Haupt\n\n.proc Farbwechsel\n\tphr\n\tlda #$34\n\tsta $D40A\n\tsta $D01A\n\tplr\n\trti\n.endp\n\n.proc Spielablauf\n\tinc Zaehler\n\tjmp $E462\n.endp\n\n\trun Start'
+    : '\tbasicoff\t\t; BASIC off, already while loading\n\n\torg $2000\nCounter\t.by 0\n\nStart\tdlion ColourChange\t; install DLI\n\tvbion GameLoop\t\t; install VBI\n\tpmon\t\t\t; player/missiles ready\nTitle\twaitfire\t\t; "press fire"\nMain\twait 1\t\t\t; wait for the next frame\n\tjmp Main\n\n.proc ColourChange\n\tphr\n\tlda #$34\n\tsta $D40A\n\tsta $D01A\n\tplr\n\trti\n.endp\n\n.proc GameLoop\n\tinc Counter\n\tjmp $E462\n.endp\n\n\trun Start') + '</pre>';
+  h += '<h3>' + (D ? 'Nützliche MADS-Befehle' : 'Useful MADS commands') + '</h3><p>' + (D ? 'Die kennt auch der echte MADS:' : 'Real MADS knows these too:') + '</p><table>';
+  for (const [s, t, t2] of MADS) h += '<tr><td><code>' + esc(s) + '</code></td><td>' + esc(Array.isArray(t) ? S(t) : (D ? t : t2)) + '</td></tr>';
+  return h + '</table>';
+}
+
+// ---------------------------------------------------------------- Fenster (Knopf ⚡ in der Leiste)
+let fenster = null;
+function oeffnen() {
+  if (fenster) { fenster.remove(); fenster = null; }   // neu aufbauen: Sprache könnte gewechselt haben
+  const f = fenster = el('div', 'eb-fenster'); f.dataset.fenster = 'erisbefehle'; f.dataset.roh = '1';
+  const kopf = el('div', 'eb-kopf'); const zu = el('button', 'eb-zu fensterzu', '✕'); zu.title = T('Schließen (Esc)', 'Close (Esc)'); zu.onclick = () => f.style.display = 'none';
+  const hilfe = el('button', 'knopf klein', T('? Hilfe-Kapitel', '? Help chapter')); hilfe.onclick = () => { f.style.display = 'none'; window.ErisHilfe && ErisHilfe.oeffnen('erisbefehle'); };
+  kopf.append(zu, el('b', null, '⚡ ' + T('Eris-Befehle', 'Eris commands')), hilfe);
+  const inh = el('div', 'eb-inhalt');
+  inh.appendChild(el('p', 'eb-klein', T('Abkürzungen, die Eris beim Bauen in normale 6502-Befehle umsetzt. Eingerückt schreiben wie lda – ein Wort in Spalte 1 bleibt ein Label. Echter MADS kennt sie nicht. „Einfügen“ setzt die Zeile an die Cursorstelle im Editor.', 'Shortcuts that Eris turns into ordinary 6502 instructions when building. Write them indented like lda – a word in column 1 stays a label. Real MADS does not know them. “Insert” puts the line at the cursor in the editor.')));
+  for (const g of GRUPPEN) {
+    inh.appendChild(el('div', 'eb-gruppe', L(g.titel)));
+    for (const b of g.befehle) {
+      const k = el('div', 'eb-karte');
+      const z = el('div', 'eb-zeile'); z.append(el('code', 'eb-befehl', b.s), el('span', 'eb-reg', T('verändert ', 'changes ') + b.r));
+      const ein = el('button', 'knopf klein', T('Einfügen', 'Insert')); ein.title = b.e.trim();
+      ein.onclick = () => { const S = window.ErisStudio; if (!S || !S.editor) return; const ed = S.editor, c = ed.getCursor(), zeile = ed.getLine(c.line) || '';
+        if (zeile.trim()) { ed.replaceRange('\n' + b.e, { line: c.line, ch: zeile.length }); ed.setCursor({ line: c.line + 1, ch: b.e.length }); }   // neue Zeile darunter
+        else { ed.replaceRange(b.e, { line: c.line, ch: 0 }, { line: c.line, ch: zeile.length }); ed.setCursor({ line: c.line, ch: b.e.length }); }   // leere Zeile füllen
+        ed.focus(); S.status && S.status(T('✓ eingefügt: ', '✓ inserted: ') + b.e.trim(), 'ok'); };
+      z.appendChild(ein);
+      k.append(z, el('div', 'eb-text', L(b.t)), el('pre', 'eb-bsp', L(b.b)));
+      inh.appendChild(k);
+    }
+  }
+  inh.appendChild(el('div', 'eb-gruppe', T('Nützliche MADS-Befehle (kennt auch der echte MADS)', 'Useful MADS commands (real MADS knows these too)')));
+  const tab = el('table', 'eb-tab');
+  for (const [s, t, t2] of MADS) { const tr = el('tr'); tr.append(el('td', null), el('td', null, Array.isArray(t) ? L(t) : (de() ? t : t2))); tr.firstChild.appendChild(el('code', null, s)); tab.appendChild(tr); }
+  inh.appendChild(tab);
+  f.append(kopf, inh); document.body.appendChild(f);
+  const st = el('style'); st.textContent = '.eb-fenster{position:fixed;top:64px;right:24px;width:min(560px,94vw);max-height:84vh;z-index:9150;background:var(--panel,#1e2129);color:var(--text,#ddd);border:1px solid rgba(128,128,128,.35);border-radius:10px;box-shadow:0 10px 40px rgba(0,0,0,.5);display:flex;flex-direction:column;font:13px var(--ui)}.eb-kopf{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid rgba(128,128,128,.2)}.eb-kopf b{flex:1}.eb-zu{background:none;border:0;color:inherit;font-size:16px;cursor:pointer;opacity:.7}.eb-inhalt{overflow:auto;padding:8px 14px 14px}.eb-klein{font-size:12px;opacity:.75;margin:4px 0 8px}.eb-gruppe{font-weight:700;margin:14px 0 4px;opacity:.9}.eb-karte{border:1px solid rgba(128,128,128,.25);border-left:3px solid #f0c060;border-radius:8px;padding:7px 10px;margin:6px 0}.eb-zeile{display:flex;align-items:center;gap:10px}.eb-befehl{font-weight:700;font-size:13px}.eb-reg{flex:1;font-size:11px;opacity:.6}.eb-text{font-size:12px;margin:4px 0;opacity:.9}.eb-bsp{margin:4px 0 0;padding:6px 8px;background:rgba(0,0,0,.25);border-radius:6px;font:12px var(--mono,monospace);white-space:pre;overflow:auto;tab-size:8}.eb-tab td{padding:3px 8px 3px 0;font-size:12px;vertical-align:top}';
+  f.appendChild(st);
+  f.tabIndex = -1; f.addEventListener('keydown', ev => { if (ev.key === 'Escape') { f.style.display = 'none'; ev.stopPropagation(); } });
+  f.focus();
+}
+window.ErisBefehle = { GRUPPEN, MADS, hilfeHtml, oeffnen };
+})();
+
+// ============================================================================
 //  Eris Studio – Help in English (same chapter ids as hilfe.js)
 // ============================================================================
 (() => {
@@ -26692,7 +26809,7 @@ kap('workspace', 'Eris Workspace and projects', G.start, `
 
 kap('oberflaeche', 'The interface', G.start, `
 <ul>
-<li><b>Top</b>: the toolbar – Open, New, Save, Build, Run, ATR, Embed, Fold, Search, Emulator, Workshop, Helper, Light/Dark. On the far left the <b>Eris Studio ▾</b> menu with help, language, zoom, legal notice and privacy.</li>
+<li><b>Top</b>: the toolbar – Open, New, Save, Build, Run, ATR, Embed, Fold, Search, Emulator, <b>⚡ Eris commands</b>, Gallery, Workshop, Helper, Light/Dark. On the far left the <b>Eris Studio ▾</b> menu with help, language, zoom, legal notice and privacy.</li>
 <li><b>Left</b>: the project tree and below it the <b>outline</b> of the current file (all labels and <code>.proc</code>s, with a filter box).</li>
 <li><b>Centre</b>: the editor with tabs for the open files.</li>
 <li><b>Bottom</b>: Problems (build errors, clickable), Console, Memory (memory map of the built program), Search (results from all files) and Symbols (see <a data-kap="symbole">Symbol browser</a>).</li>
@@ -26768,6 +26885,8 @@ kap('helfer', 'Helper (building blocks, check, explain, cycles)', G.prog, `
 <li><code>adc</code> without <code>clc</code>, <code>sbc</code> without <code>sec</code> · writing to a hardware register instead of the shadow register · writing to the OS zero page $00–$7F</li>
 <li><code>.by -1,2,3</code> (MADS treats the sign as an offset for all values) · unequal numbers of <code>pha</code>/<code>pla</code> in a <code>.proc</code></li>
 <li>data in hardware registers or ROM, areas written twice</li>
+<li>data for $A000–$BFFF without switching BASIC off – with the button <b>“➕ Insert basicoff”</b></li>
+<li><code>dlion Name</code> / <code>vbion Name</code> but the routine does not exist yet – with the button <b>“➕ Add skeleton”</b>. While typing, Eris already adds the skeleton when you press Enter: the DLI with <code>phr</code>/<code>plr</code> and <code>rti</code>, the VBI with <code>jmp $E462</code> (the OS saves A, X, Y there). See the chapter <a data-kap="erisbefehle">Eris commands</a>.</li>
 </ul>
 <p class="tipp">Hints (ℹ) are suggestions – some things are intentional. Write e.g. “ohne WSYNC” (without WSYNC) in a DLI's comment and the helper knows it is deliberate.</p>
 <h4>Explain</h4>
@@ -26791,7 +26910,7 @@ kap('bauen', 'Build, run, ATR', G.prog, `
 <li><b>Build</b> (${k(M + 'B')}) translates the <b>main file</b> (★) and everything it includes with <code>icl</code>/<code>ins</code>, and writes <i>name.xex</i> and <i>name.lab</i> (label list) next to the main file.</li>
 <li><b>Run</b> (${k('F5')}) builds and immediately starts the program in the emulator.</li>
 <li>Errors appear under <b>Problems</b> – a click jumps to the line. The editor also marks them red.</li>
-<li><b>ATR</b> creates a bootable disk <i>name.atr</i> with its own loader: it starts on every real Atari, in Altirra and in Eris Studio. Ideal for sharing or for FujiNet and SIO2SD.</li>
+<li><b>ATR</b> creates a bootable disk <i>name.atr</i> with its own loader: it starts on every real Atari, in Altirra and in Eris Studio. Ideal for sharing or for FujiNet and SIO2SD. The button opens a small menu: <b>“Disable BASIC on load”</b> prepends a tiny INI segment at $0600 (PORTB bit 1, BASICF, RAMTOP, reopens E:) – then $A000–$BFFF is free without holding OPTION at boot. Eris remembers the tick per main file. In the source the Eris command <code>basicoff</code> does the same.</li>
 <li>The <b>Memory</b> tab shows which areas the program occupies and warns about overlaps.</li>
 </ul>
 <p class="tipp">High-level files (.pas, .c, .bas, .act) are first translated into a readable <i>.asm</i> when building and then assembled – see <a data-kap="compiler">Compilers</a>.</p>`);
@@ -26828,6 +26947,7 @@ const G = { asm: 'Assembler', emu: 'Emulator', wz: 'Workshop', hl: 'High-level l
 const H = window.ErisHilfeEN = window.ErisHilfeEN || {};
 const kap = (id, titel, gruppe, html) => { H[id] = { titel, gruppe, html }; };
 
+if (window.ErisBefehle) kap('erisbefehle', 'Eris commands', G.asm, ErisBefehle.hilfeHtml('en'));
 kap('asmdirektiven', 'Directives', G.asm, `
 <table>
 <tr><td><code>org adr</code></td><td>Set address (<code>org adr,loadadr</code>: code for adr, stored at loadadr)</td></tr>
@@ -28083,7 +28203,7 @@ const HILFE = [
 
 { id: 'oberflaeche', titel: 'Die Oberfläche', gruppe: 'Erste Schritte', html: `
 <ul>
-<li><b>Oben</b> die Werkzeugleiste: Öffnen, Neu, Speichern, Bauen, Starten, ATR, Einbauen, Falten, Suchen, Emulator, Werkstatt, Hell/Dunkel. Ganz links das Menü <b>Eris Studio ▾</b> mit Hilfe, Impressum und Datenschutz.</li>
+<li><b>Oben</b> die Werkzeugleiste: Öffnen, Neu, Speichern, Bauen, Starten, ATR, Einbauen, Falten, Suchen, Emulator, <b>⚡ Eris-Befehle</b>, Galerie, Werkstatt, Hell/Dunkel. Ganz links das Menü <b>Eris Studio ▾</b> mit Hilfe, Impressum und Datenschutz.</li>
 <li><b>Links</b> der Projektbaum und darunter die <b>Gliederung</b> der aktuellen Datei (alle Labels und <code>.proc</code>s, mit Filterfeld).</li>
 <li><b>Mitte</b> der Editor mit Reitern für die offenen Dateien.</li>
 <li><b>Unten</b> Probleme (Fehler beim Bauen, anklickbar), Konsole, Speicher (Belegung des gebauten Programms), Suche (Ergebnisse aus allen Dateien) und Symbole (siehe <a data-kap="symbole">Symbol-Browser</a>).</li>
@@ -28159,6 +28279,8 @@ const HILFE = [
 <li><code>adc</code> ohne <code>clc</code>, <code>sbc</code> ohne <code>sec</code> · Schreiben ins Hardware-Register statt ins Schattenregister · Schreiben in die OS-Nullseite $00–$7F</li>
 <li><code>.by -1,2,3</code> (MADS rechnet das Vorzeichen als Versatz für alle Werte) · ungleich viele <code>pha</code>/<code>pla</code> in einem <code>.proc</code></li>
 <li>Daten in den Hardware-Registern oder im ROM, Bereiche, die zweimal beschrieben werden</li>
+<li>Daten für $A000–$BFFF, ohne dass BASIC abgeschaltet wird – mit Knopf <b>„➕ basicoff einfügen“</b></li>
+<li><code>dlion Name</code> / <code>vbion Name</code>, aber die Routine gibt es noch nicht – mit Knopf <b>„➕ Gerüst anlegen“</b>. Beim Tippen legt Eris das Gerüst schon beim Enter an: der DLI mit <code>phr</code>/<code>plr</code> und <code>rti</code>, der VBI mit <code>jmp $E462</code> (A, X, Y rettet dort das Betriebssystem). Siehe Kapitel <a data-kap="erisbefehle">Eris-Befehle</a>.</li>
 </ul>
 <p class="tipp">Hinweise (ℹ) sind Vorschläge – manches ist Absicht. Schreib z. B. in den Kommentar eines DLI „ohne WSYNC“, dann weiß der Helfer, dass es gewollt ist.</p>
 <h4>Erklären</h4>
@@ -28182,7 +28304,7 @@ const HILFE = [
 <li><b>Bauen</b> (${k(M + 'B')}) übersetzt die <b>Hauptdatei</b> (★) und alles, was sie mit <code>icl</code>/<code>ins</code> einbindet, und schreibt <i>name.xex</i> und <i>name.lab</i> (Labelliste) neben die Hauptdatei.</li>
 <li><b>Starten</b> (${k('F5')}) baut und startet das Programm sofort im Emulator.</li>
 <li>Fehler erscheinen unter <b>Probleme</b> – ein Klick springt in die Zeile. Der Editor markiert sie zusätzlich rot.</li>
-<li><b>ATR</b> erzeugt eine bootfähige Diskette <i>name.atr</i> mit eigenem Lader: Sie startet auf jedem echten Atari, in Altirra und in Eris Studio. Ideal zum Weitergeben oder für FujiNet und SIO2SD.</li>
+<li><b>ATR</b> erzeugt eine bootfähige Diskette <i>name.atr</i> mit eigenem Lader: Sie startet auf jedem echten Atari, in Altirra und in Eris Studio. Ideal zum Weitergeben oder für FujiNet und SIO2SD. Der Knopf öffnet ein kleines Menü: Mit <b>„BASIC beim Laden abschalten“</b> wird ein winziges INI-Segment bei $0600 vorangestellt (PORTB Bit 1, BASICF, RAMTOP, E: neu) – dann ist $A000–$BFFF frei, ohne dass man beim Booten OPTION festhalten muss. Das Häkchen merkt sich Eris je Hauptdatei. Im Quelltext geht dasselbe mit dem Eris-Befehl <code>basicoff</code>.</li>
 <li>Der Reiter <b>Speicher</b> zeigt, welche Bereiche das Programm belegt, und warnt bei Überschneidungen.</li>
 </ul>
 <p class="tipp">Hochsprachen-Dateien (.pas, .c, .bas, .act) werden beim Bauen zuerst in eine lesbare <i>.asm</i> übersetzt und dann assembliert – siehe <a data-kap="compiler">Compiler</a>.</p>` },
@@ -28284,6 +28406,7 @@ ende    jmp ende
         run start       ; Startadresse für das XEX</pre>
 <p><code>org adr</code> setzt die Adresse, <code>run adr</code> die Startadresse, <code>ini adr</code> eine Init-Routine, die schon während des Ladens aufgerufen wird.</p>` },
 
+{ id: 'erisbefehle', titel: 'Eris-Befehle', gruppe: 'Assembler', html: window.ErisBefehle ? ErisBefehle.hilfeHtml('de') : '' },
 { id: 'asmdirektiven', titel: 'Direktiven', gruppe: 'Assembler', html: `
 <table>
 <tr><td><code>org adr</code></td><td>Adresse setzen (<code>org adr,ladeadr</code>: Code für adr, abgelegt bei ladeadr)</td></tr>
@@ -40683,6 +40806,7 @@ document.documentElement.style.setProperty('--unten', speicher.get('untenHoehe',
 $('#kOrdner').onclick = ordnerOeffnen;
 $('#kNeu').onclick = neueDateiDialog;
 $('#kAtr').onclick = e => atrMenue(e.currentTarget);
+$('#kErisBefehle').onclick = () => window.ErisBefehle && ErisBefehle.oeffnen();
 $('#kEinbauen').onclick = e => einbauenMenue(e.currentTarget);
 $('#kNeuOrdner').onclick = () => neueDateiDialog();
 $('#kOrdnerNeu').onclick = () => neuerOrdnerDialog();
