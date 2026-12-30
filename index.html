@@ -1178,6 +1178,11 @@ html.ohneGl #griffGl { visibility: hidden !important; width: 0 !important; }
 
 /* Sonderzeichen im Editor: feste Zellenbreite, damit der Cursor dahinter stimmt */
 .ee-fest{display:inline-block;text-align:center;overflow:visible;white-space:pre;vertical-align:top;line-height:inherit}
+
+.paddialog{width:min(520px,92vw)}
+.paddialog .padstand{font:700 26px var(--mono,monospace);text-align:center;padding:10px;background:var(--bg3);border-radius:8px;margin:8px 0}
+.paddialog .padauf{min-height:2.6em;font-weight:600;color:var(--akzent)}
+.paddialog .padroh{white-space:pre-wrap;font:11px var(--mono,monospace);color:var(--text3);margin:6px 0 12px;min-height:2.8em}
 </style>
 </head>
 <body>
@@ -10656,6 +10661,7 @@ function quellenMenue(n, anker) {
     z.onclick = ev => { ev.stopPropagation(); quelleSetzen(n, k); joyAnzeigen(); m.remove(); canvas.focus(); };
     m.appendChild(z);
   }
+  { const z = el('div', 'joymenuepunkt'); z.innerHTML = '<span class="ico">🎯</span><b></b><small></small>'; z.children[1].textContent = TS('USB-Joystick anlernen …', 'Teach USB joystick …'); z.children[2].textContent = TS('testen und Richtungen/Feuer zuordnen', 'test it and assign directions and fire'); z.onclick = ev => { ev.stopPropagation(); m.remove(); padDialog(); }; m.appendChild(z); }
   document.body.appendChild(m);
   const r = anker.getBoundingClientRect();
   const h = m.offsetHeight, w = m.offsetWidth;
@@ -10780,21 +10786,143 @@ function tasteHoch(e) {
 }
 let padJoy = [0, 0], padFeuer = [0, 0], padStart = 0;
 window.addEventListener('gamepadconnected', e => { if (window.ErisStudio) ErisStudio.konsole(TS('USB-Joystick erkannt: ', 'USB joystick detected: ') + e.gamepad.id + (E.quelle.includes('gamepad') ? '' : TS(' – wirkt an Port ', ' – works on port ') + (Math.min(e.gamepad.index, 1) + 1) + TS(' zusätzlich zur Tastatur', ' in addition to the keyboard')), 'info'); });
-function gamepads() {
-  if (!navigator.getGamepads) return;
-  const pads = navigator.getGamepads(); let n = 0;
-  padJoy = [0, 0, 0, 0]; padFeuer = [0, 0, 0, 0];
-  for (const p of pads) {
-    if (!p || n > 3) continue;
-    const ax = p.axes[0] || 0, ay = p.axes[1] || 0, b = i => p.buttons[i] && p.buttons[i].pressed;
-    let r = 0;
-    if (ay < -0.4 || b(12)) r |= 1; if (ay > 0.4 || b(13)) r |= 2; if (ax < -0.4 || b(14)) r |= 4; if (ax > 0.4 || b(15)) r |= 8;
-    padJoy[n] = r; padFeuer[n] = b(0) || b(1) ? 1 : 0;
-    if (n === 0) { const st = b(9) ? 1 : 0; if (st !== padStart) { padStart = st; consol.start = st; } }
-    n++;
+// USB-Joysticks melden sich sehr verschieden. Angelernte Geräte (🎯 im Menü J1/J2) stehen unter ihrem Namen in PADS:
+//   { hoch|runter|links|rechts: { b: Knopf } oder { a: Achse, v: Wert, r: Ruhewert }, feuer: [Knöpfe] }
+let PADS = merk.get('padbelegung', {}) || {};
+const padHut = {};      // Steuerkreuz als Achse: in Ruhe steht sie außerhalb von -1..1 – so wird sie erkannt
+// Mac-App: Joysticks direkt von macOS holen (IOKit). Die Gamepad-Schnittstelle von WebKit übersieht manche ganz.
+const padNativ = { geht: !!(window.ErisNativ && ErisNativ.joystick), wartet: false, zuletzt: 0, liste: [], offen: 0, namen: '' };
+function padNativZerlegen(t) {
+  const z = String(t || '').split('\n'); if (!z[0].startsWith('ok')) return null; padNativ.offen = parseInt(z[0].slice(3), 10) || 0;
+  return z.slice(1).filter(x => x[0] === 'J').map(x => {
+    const [platz, name, teile] = x.split('\t'), axes = [], huete = [], buttons = [];
+    for (const q of (teile || '').split(';')) {
+      if (!q) continue; const f = q.split(','), se = +f[0], nu = +f[1], v0 = f[4] === '-' ? null : +f[4]; let mn = +f[2], mx = +f[3], v = v0; if (mx <= mn) { mx = mn < 0 ? -mn - 1 : mn + 255; if (v !== null && v < mn) v &= 255; }
+      if (se === 9) { buttons.push({ pressed: !!v, value: v ? 1 : 0 }); continue; }
+      if (se === 1 && nu >= 0x90) { buttons.push({ pressed: !!v, value: v ? 1 : 0 }); continue; }
+      if (se === 1 && nu === 0x39) { huete.push(v === null || v < mn || v > mx ? 9 / 7 : (v - mn) * (mx - mn === 3 ? 4 : 2) / 7 - 1); continue; }
+      axes.push(v === null ? 0 : Math.max(-1, Math.min(1, (v - mn) / (mx - mn) * 2 - 1)));
+    }
+    return { id: name || 'USB-Joystick', index: 100 + (+platz.slice(1)), connected: true, mapping: '', axes: axes.concat(huete), buttons };
+  }).filter(p => p.axes.length || p.buttons.length);
+}
+function padNativHolen() {
+  const n = padNativ, jetzt = performance.now(); if (!n.geht || n.wartet || jetzt - n.zuletzt < (n.liste.length ? 6 : 700)) return;
+  n.wartet = true; n.zuletzt = jetzt;
+  ErisNativ.joystick().then(t => {
+    const l = padNativZerlegen(t); n.wartet = false; if (!l) { n.geht = false; return; }      // ältere App ohne diesen Zugang
+    n.liste = l; const namen = l.map(p => p.index + p.id).join('|');
+    if (namen !== n.namen) { n.namen = namen; if (l.length && window.ErisStudio) ErisStudio.konsole(TS('USB-Joystick erkannt: ', 'USB joystick detected: ') + l.map(p => p.id).join(', ') + TS(' – Belegung prüfen oder anlernen: Klick auf J1 → 🎯', ' – check or teach the mapping: click J1 → 🎯'), 'info'); }
+  }, () => { n.wartet = false; n.geht = false; });
+}
+function padListe() {
+  if (padNativ.geht) { padNativHolen(); if (padNativ.liste.length) return padNativ.liste; }
+  try { return navigator.getGamepads ? Array.from(navigator.getGamepads() || []).filter(p => p && p.connected !== false && (p.buttons.length || p.axes.length)) : []; }
+  catch (e) { return []; }      // z. B. in einer eingebetteten Vorschau gesperrt
+}
+const padKnopf = (p, i) => { const k = p.buttons[i]; return !!(k && (k.pressed || k.value > 0.5)); };
+// Steuerkreuz-Achse: -1 = hoch, dann im Uhrzeigersinn in Schritten von 2/7
+function hutRichtung(v) { const w = (v + 1) * 3.5, i = Math.round(w); return v < -1.05 || v > 1.05 || Math.abs(w - i) > 0.12 ? 0 : [1, 9, 8, 10, 2, 6, 4, 5][i]; }
+function padWerte(p) {
+  const m = PADS[p.id]; let r = 0, f = 0;
+  if (m) {
+    [['hoch', 1], ['runter', 2], ['links', 4], ['rechts', 8]].forEach(([k, bit]) => {
+      const q = m[k]; if (!q) return;
+      if (q.b !== undefined) { if (padKnopf(p, q.b)) r |= bit; return; }
+      const x = p.axes[q.a]; if (x === undefined) return;
+      if (Math.abs(q.r) > 1.05) { if (hutRichtung(x) & hutRichtung(q.v)) r |= bit; }
+      else if ((x - q.r) * Math.sign(q.v - q.r) > Math.abs(q.v - q.r) / 2) r |= bit;
+    });
+    f = (m.feuer || []).some(i => padKnopf(p, i)) ? 1 : 0;
+    return [r, f];
   }
+  const ax = p.axes[0] || 0, ay = p.axes[1] || 0, kreuz = p.mapping === 'standard' || p.buttons.length >= 16;
+  if (ay < -0.4) r |= 1; if (ay > 0.4) r |= 2; if (ax < -0.4) r |= 4; if (ax > 0.4) r |= 8;
+  if (kreuz) for (let i = 0; i < 4; i++) if (padKnopf(p, 12 + i)) r |= 1 << i;
+  if (p.mapping !== 'standard') p.axes.forEach((v, i) => { if (Math.abs(v) > 1.05) padHut[p.id + i] = true; else if (padHut[p.id + i]) r |= hutRichtung(v); });
+  // Feuer: beim genormten Gamepad die beiden unteren Knöpfe, beim einfachen Joystick jeder der ersten acht
+  for (let i = 0; i < (p.mapping === 'standard' ? 2 : 8); i++) if (padKnopf(p, i)) f = 1;
+  return [r, f];
+}
+function gamepads() {
+  if (!navigator.getGamepads && !padNativ.geht) return;
+  padJoy = [0, 0, 0, 0]; padFeuer = [0, 0, 0, 0];
+  padListe().slice(0, 4).forEach((p, n) => {
+    [padJoy[n], padFeuer[n]] = padWerte(p);
+    if (n === 0) { const m = PADS[p.id], st = padKnopf(p, 9) && !(m && (m.feuer || []).includes(9)) ? 1 : 0; if (st !== padStart) { padStart = st; consol.start = st; } }
+  });
   eingabeSenden();
 }
+// Anlernen und Testen: zeigt alles, was das Gerät meldet, und merkt sich Richtung für Richtung
+function padDialog() {
+  const s = el('div', 'schleier'), d = el('div', 'dialog paddialog'); s.style.zIndex = 140;
+  d.appendChild(el('h3', null, TS('USB-Joystick anlernen und testen', 'Teach and test USB joystick')));
+  const info = el('p'), wahl = el('select', 'emuwahl'), stand = el('div', 'padstand'), roh = el('div', 'padroh'), auf = el('div', 'padauf');
+  const R = [['hoch', TS('Joystick nach OBEN drücken und loslassen', 'Push the joystick UP and let go')], ['runter', TS('Joystick nach UNTEN drücken und loslassen', 'Push the joystick DOWN and let go')],
+    ['links', TS('Joystick nach LINKS drücken und loslassen', 'Push the joystick LEFT and let go')], ['rechts', TS('Joystick nach RECHTS drücken und loslassen', 'Push the joystick RIGHT and let go')],
+    ['feuer', TS('Jetzt jeden FEUERKNOPF einmal drücken, dann auf „Speichern“ klicken', 'Now press every FIRE button once, then click “Save”')]];
+  let ziel = null, schritt = -1, neu = null, ruhe = null, treffer = null, still = 0, raf = 0, name = '';
+  const an = el('button', 'knopf haupt', TS('🎯 Anlernen', '🎯 Teach')), std = el('button', 'knopf', TS('Belegung löschen', 'Clear mapping')), zuK = el('button', 'knopf', TS('Schließen', 'Close'));
+  const nimm = p => ({ a: Array.from(p.axes), b: p.buttons.map((_, i) => padKnopf(p, i)) });
+  const beginn = i => { schritt = i; treffer = null; still = 0; const p = padListe().find(x => x.index === ziel); if (p && i <= 0) ruhe = nimm(p); auf.textContent = i < 0 ? '' : (i + 1) + '/5  ' + R[i][1]; an.textContent = i < 0 ? TS('🎯 Anlernen', '🎯 Teach') : i === 4 ? TS('Speichern', 'Save') : TS('Abbrechen', 'Cancel'); };
+  an.onclick = () => {
+    if (schritt < 0) { neu = { feuer: [] }; beginn(0); }
+    else if (schritt === 4) { if (!neu.feuer.length) { auf.textContent = TS('Noch kein Feuerknopf erkannt – bitte einmal drücken', 'No fire button detected yet – please press it once'); return; } PADS[name] = neu; merk.set('padbelegung', PADS); beginn(-1); auf.textContent = TS('✓ Gespeichert. Probier ihn gleich hier aus: Oben müssen Pfeile und Feuer erscheinen.', '✓ Saved. Try it right here: arrows and fire must show up above.'); }
+    else beginn(-1);
+  };
+  std.onclick = () => { delete PADS[name]; merk.set('padbelegung', PADS); beginn(-1); };
+  const zu = () => { cancelAnimationFrame(raf); window.removeEventListener('keydown', taste, true); s.remove(); if (canvas) canvas.focus(); };
+  const taste = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); zu(); } };
+  window.addEventListener('keydown', taste, true); zuK.onclick = zu; wahl.onchange = () => { ziel = +wahl.value; beginn(-1); };
+  // Mac-App: solange kein Joystick da ist, alles auflisten, was der Mac an Eingabegeräten sieht
+  let geraeteZeit = 0;
+  const geraeteZeigen = () => {
+    if (!padNativ.geht || !ErisNativ.eingabeGeraete) { roh.textContent = ''; return; }
+    const t = performance.now(); if (geraeteZeit && t - geraeteZeit < 1500) return; geraeteZeit = t;
+    ErisNativ.eingabeGeraete().then(x => {
+      if (padListe().length || !s.isConnected) return;
+      const art = { '1,2': TS('Maus', 'mouse'), '1,1': TS('Zeiger', 'pointer'), '1,6': TS('Tastatur', 'keyboard'), '1,4': 'Joystick', '1,5': 'Gamepad', '1,8': 'Joystick' }, z = new Set();
+      for (const q of String(x || '').split('\n')) { const [n, a, w] = q.split('\t'); if (!n || /^(SPI|FIFO|Virtual|I2C)$/i.test(w || '') || /^Apple Internal/i.test(n)) continue; z.add('• ' + n + (w ? ' (' + w + (art[a] ? ', ' + art[a] : ', ' + a) + ')' : '')); }
+      roh.textContent = TS('Diese Geräte sieht der Mac gerade:', 'The Mac currently sees these devices:') + '\n' + ([...z].join('\n') || TS('• keine externen Geräte', '• no external devices')) + (padNativ.offen ? '\n' + TS('Fehlernummer beim Öffnen: ', 'Error number when opening: ') + (padNativ.offen >>> 0).toString(16) : '');
+    }, () => { });
+  };
+  const runde = () => {
+    if (!s.isConnected) return; raf = requestAnimationFrame(runde);
+    const L = padListe(); let gesperrt = !navigator.getGamepads && !padNativ.geht; try { if (navigator.getGamepads) navigator.getGamepads(); } catch (e) { gesperrt = !padNativ.geht; }
+    const p = L.find(x => x.index === ziel) || L[0]; an.disabled = std.disabled = !p; wahl.style.display = L.length > 1 ? '' : 'none';
+    if (!p) {
+      ziel = null; if (schritt >= 0) beginn(-1); stand.textContent = '–'; geraeteZeigen();
+      info.textContent = gesperrt ? TS('Hier ist der Zugriff auf Joysticks gesperrt (eingebettete Vorschau). Bitte Eris Studio als App oder die Webversion im Browser benutzen.', 'Access to joysticks is blocked here (embedded preview). Please use the Eris Studio app or the web version in a browser.')
+        : padNativ.geht ? TS('Noch kein Joystick zu sehen. Bitte einstecken. Fragt der Mac, ob das Zubehör verbunden werden darf, auf „Erlauben“ klicken.', 'No joystick visible yet. Please plug it in. If the Mac asks whether the accessory may connect, click “Allow”.')
+        : TS('Noch kein Joystick zu sehen. Einstecken und dann einmal den Feuerknopf drücken – erst dadurch wird er sichtbar.', 'No joystick visible yet. Plug it in and then press the fire button once – only then it becomes visible.');
+      return;
+    }
+    if (ziel !== p.index) { ziel = p.index; name = p.id; beginn(-1); }
+    name = p.id; const sig = L.map(x => x.index + x.id).join('|'); if (wahl.__s !== sig) { wahl.__s = sig; wahl.innerHTML = ''; for (const x of L) { const o = el('option', null, x.id); o.value = x.index; wahl.appendChild(o); } } wahl.value = p.index;
+    info.textContent = p.id + (PADS[p.id] ? TS(' – angelernt', ' – taught') : TS(' – Standardbelegung', ' – default mapping'));
+    const [r, f] = padWerte(p); stand.textContent = ((r & 1 ? '↑' : '') + (r & 2 ? '↓' : '') + (r & 4 ? '←' : '') + (r & 8 ? '→' : '') || '·') + '   ' + TS('Feuer', 'Fire') + ' ' + (f ? '●' : '○');
+    const jetzt = nimm(p), kn = jetzt.b.map((x, i) => x ? i : -1).filter(i => i >= 0);
+    roh.textContent = TS('Achsen: ', 'Axes: ') + (jetzt.a.map((v, i) => i + ':' + v.toFixed(2)).join('  ') || '–') + '\n' + TS('Gedrückte Knöpfe: ', 'Pressed buttons: ') + (kn.join(', ') || '–') + ' / ' + jetzt.b.length;
+    if (schritt < 0) return;
+    if (schritt === 4) { const richt = ['hoch', 'runter', 'links', 'rechts'].map(k => neu[k] && neu[k].b); for (const i of kn) if (!neu.feuer.includes(i) && !richt.includes(i)) { neu.feuer.push(i); auf.textContent = '5/5  ' + R[4][1] + '  (' + TS('erkannt: ', 'detected: ') + neu.feuer.length + ')'; } return; }
+    if (!treffer) {      // warten, bis sich ein Knopf oder eine Achse deutlich gegenüber der Ruhelage ändert
+      const b = jetzt.b.findIndex((x, i) => x && !ruhe.b[i]); if (b >= 0) { treffer = { b }; return; }
+      let a = -1, mx = 0.5; jetzt.a.forEach((v, i) => { const u = Math.abs(v - ruhe.a[i]); if (u > mx && Math.abs(v) <= 1.05) { mx = u; a = i; } }); if (a >= 0) treffer = { a, v: jetzt.a[a], r: ruhe.a[a] };
+      jetzt.a.forEach((v, i) => { if (Math.abs(v) > 1.05) ruhe.a[i] = v; });
+      return;
+    }
+    let los;      // erst weiter, wenn der Joystick wieder in Ruhe ist
+    if (treffer.b !== undefined) los = !jetzt.b[treffer.b];
+    else { const v = jetzt.a[treffer.a]; if (Math.abs(v - treffer.r) > Math.abs(treffer.v - treffer.r) && Math.sign(v - treffer.r) === Math.sign(treffer.v - treffer.r) && Math.abs(v) <= 1.05) treffer.v = v; los = Math.abs(v) > 1.05 || Math.abs(v - treffer.r) < 0.25; if (los && Math.abs(v) > 1.05) treffer.r = v; }
+    if (!los) { still = 0; return; } if (++still < 6) return;
+    const gleich = ['hoch', 'runter', 'links', 'rechts'].slice(0, schritt).some(k => { const q = neu[k]; return treffer.b !== undefined ? q.b === treffer.b : q.a === treffer.a && Math.abs(q.v - treffer.v) < 0.12; });
+    if (gleich) { treffer = null; still = 0; auf.textContent = (schritt + 1) + '/5  ' + TS('Das war dieselbe Richtung wie vorhin. ', 'That was the same direction as before. ') + R[schritt][1]; return; }
+    neu[R[schritt][0]] = treffer; ruhe = jetzt; beginn(schritt + 1);
+  };
+  const kn = el('div', 'reihe'); kn.append(std, zuK, an);
+  d.append(info, wahl, stand, auf, roh, kn); s.appendChild(d); document.body.appendChild(s); runde();
+}
+E.padDialog = padDialog;
 
 // ------------------------------------------------------------------ Debugger
 function dbgZeichnen() {
@@ -11194,7 +11322,7 @@ function einstellungen() {
     sel.onchange = () => { quelleSetzen(n, sel.value); joyAnzeigen(); };
     l.appendChild(sel); d.appendChild(l);
   }
-  { const r = el('div', 'reihe'); const b = el('button', 'knopf', '⌨ Joystick-Tasten …'); b.onclick = () => joyTastenDialog(); r.appendChild(b); d.appendChild(r); }
+  { const r = el('div', 'reihe'); const b = el('button', 'knopf', '⌨ Joystick-Tasten …'); b.onclick = () => joyTastenDialog(); const b2 = el('button', 'knopf', TS('🎯 USB-Joystick anlernen …', '🎯 Teach USB joystick …')); b2.onclick = () => padDialog(); r.append(b, b2); d.appendChild(r); }
   const p = el('p'); p.innerHTML = 'Betriebssystem: <b>' + ((emu.alt ? rom800 : eigenesRom) ? 'eigenes ROM geladen' : 'Eris-OS (frei, eingebaut)') + '</b><br>Du kannst ein Original-OS-ROM laden – 16 KB (z. B. ATARIXL.ROM) für XL/XE, 10 KB (OS-B, z. B. ATARIOSB.ROM) für 400/800. Es wird nur im Browser gespeichert.';
   d.appendChild(p);
   // Zustand speichern / laden (Spielstand, oder um einen Fehler genau zu zeigen)
@@ -28396,6 +28524,7 @@ kap('emulator', 'Emulator', G.emu, `
 <tr><td>START / SELECT / OPTION</td><td>${k('F2')} / ${k('F3')} / ${k('F4')}</td></tr>
 <tr><td>HELP (XL/XE)</td><td>${k('F6')} or the HELP button below the picture</td></tr>
 <tr><td>Other controllers</td><td>Click <b>J1</b>/<b>J2</b> under the screen: keyboard, mouse/trackpad, paddle, USB joystick/gamepad</td></tr>
+<tr><td>USB joystick does not work properly</td><td>Click <b>J1</b> → <b>🎯 Teach USB joystick</b>: press up, down, left, right and fire one after the other. Eris Studio remembers this for that joystick. Press fire once first so that it becomes visible.</td></tr>
 </table>
 <p>All other keys go to the Atari keyboard while the screen is clicked.</p>
 <h4>Toolbar</h4>
@@ -29987,6 +30116,7 @@ hallo   jsr printf
 <tr><td>START / SELECT / OPTION</td><td>${k('F2')} / ${k('F3')} / ${k('F4')}</td></tr>
 <tr><td>HELP (XL/XE)</td><td>${k('F6')} oder Knopf HELP unter dem Bild</td></tr>
 <tr><td>Andere Steuerung</td><td>Klick auf <b>J1</b>/<b>J2</b> unter dem Bild: Tastatur, Maus/Trackpad, Paddle, USB-Joystick/Gamepad</td></tr>
+<tr><td>USB-Joystick geht nicht richtig</td><td>Klick auf <b>J1</b> → <b>🎯 USB-Joystick anlernen</b>: hoch, runter, links, rechts und Feuer nacheinander drücken. Eris Studio merkt sich das für diesen Joystick. Vorher einmal Feuer drücken, damit er sichtbar wird.</td></tr>
 </table>
 <p>Alle übrigen Tasten gehen an die Atari-Tastatur, wenn das Bild angeklickt ist.</p>
 <h4>Leiste</h4>
