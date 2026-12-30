@@ -29793,7 +29793,41 @@ function romErkennen(r, endung) {
   if (wunsch && d.length >= 2048 && d.length % 2048 === 0) return { endung: name, kb: d.length / 1024 };   // z. B. Bank-Module: im Quelltext so gewünscht
   return null;
 }
-const API = { romErkennen, atrBauen, basicAusVorschalten, BASIC_AUS_QUELLE, basicLader, hochspracheLader, stringLader, xexSegmente, befehlsLaenge };
+// Speicherkarte eines Steckmoduls: jedes Stück mit seiner Bank (Nummer = Lage in der Datei, bei XEGS/MegaCart/Atarimax
+// zugleich der Wert für $D500 bzw. $D5xx), Modulkopf als eigenes Stück, dazu je Bank die längste Füllstrecke. (Idee: ascrnet, AtariAge)
+function modulKarte(r, rm) {
+  rm = rm || romErkennen(r); if (!rm || rm.unvollstaendig || rm.endung === '.car') return null;
+  const d = r.datei, segs = (r.asm && r.asm.segs || []).filter(s => s.ende > s.start); if (!segs.length) return null;
+  const einfach = !rm.bank; if (einfach && !(rm.typ === 1 || rm.typ === 2)) return null;
+  const gross = rm.bank || d.length, zahl = d.length / gross, letzte = zahl - 1;
+  const fest = rm.art === 'XEGS' ? letzte : -1;
+  const kopfBank = einfach ? 0 : rm.art === 'XEGS' ? letzte : rm.art === 'MegaCart' ? 0 : rm.art === 'Atarimax' ? (d[0x1FFC] === 0 ? 0 : letzte) : -1;
+  const kopf = kopfBank < 0 ? -1 : (kopfBank + 1) * gross - 6;
+  const stuecke = []; let o = 0, ende = null;
+  for (const s of segs) {
+    if (s.fuell && ende !== null && s.start > ende) o += s.start - ende;
+    const n = s.ende - s.start, q = s.q || {}, stellen = Object.keys(q).map(Number).sort((a, b) => a - b);
+    const quelleBei = i => { let e = null; for (const k of stellen) { if (k > i) break; e = q[k]; } return e; };
+    for (let i = 0; i < n;) {
+      const p = o + i, bank = Math.floor(p / gross); let bis = Math.min(o + n, (bank + 1) * gross);
+      if (kopf > p && kopf < bis) bis = kopf;
+      const laenge = bis - p;
+      stuecke.push({ von: s.start + i, bis: s.start + i + laenge - 1, laenge, modulBank: bank, fest: bank === fest, kopf: p === kopf, ort: quelleBei(i), stellen: stellen.filter(k => k >= i && k < i + laenge).map(k => ({ adr: s.start + k, f: q[k].f, n: q[k].n })) });
+      i += laenge;
+    }
+    o += n; ende = s.ende;
+  }
+  if (o !== d.length) return null;
+  const basis = b => einfach ? 0xC000 - gross : rm.art === 'Atarimax' || b === fest ? 0xA000 : 0x8000;
+  const baenke = [];
+  for (let b = 0; b < zahl; b++) {
+    const a = b * gross, e = b === kopfBank ? a + gross - 6 : a + gross; let best = 0, wo = 0;
+    for (let i = a; i < e;) { const w = d[i]; let j = i + 1; while (j < e && d[j] === w) j++; if ((w === 0xFF || w === 0) && j - i > best) { best = j - i; wo = i; } i = j; }
+    baenke.push({ nr: b, von: basis(b), bis: basis(b) + gross - 1, fest: b === fest, frei: best >= 16 ? { von: basis(b) + wo - a, bis: basis(b) + wo - a + best - 1, laenge: best } : null });
+  }
+  return { stuecke, baenke, gross, einfach, art: rm.art || 'Standard', kb: d.length / 1024, kopf: kopf < 0 ? null : { init: d[kopf + 4] | d[kopf + 5] << 8, start: d[kopf] | d[kopf + 1] << 8, optionen: d[kopf + 3] } };
+}
+const API = { romErkennen, modulKarte, atrBauen, basicAusVorschalten, BASIC_AUS_QUELLE, basicLader, hochspracheLader, stringLader, xexSegmente, befehlsLaenge };
 if (typeof module !== 'undefined' && module.exports) module.exports = API; else wurzel.ErisAtr = API;
 })(typeof window !== 'undefined' ? window : this);
 
@@ -40040,7 +40074,16 @@ function speicherkarte(r) {
   const sym = r.symbole || {};
   const labelIn = (von, bis) => { let best = null; for (const k in sym) { if (k.includes('.') || k.startsWith('?') || k.startsWith('@') || k.startsWith('__')) continue; const v = sym[k]; if (v >= von && v <= bis && r.quelle && r.quelle[v] && (!best || v < best.v)) best = { k, v }; } return best ? originalName(best.k) : ''; };
   const rm0 = window.ErisAtr && ErisAtr.romErkennen ? ErisAtr.romErkennen(r) : null, istModul = !!rm0;   // Steckmodul: Blöcke an gleicher Adresse sind verschiedene Bänke
-  const bloecke = r.bereiche.map((b, i) => {
+  const mk = rm0 && ErisAtr.modulKarte ? ErisAtr.modulKarte(r, rm0) : null, EN = !!(window.ErisSprache && ErisSprache.englisch()), zahl = n => n.toLocaleString(EN ? 'en-US' : 'de-DE');
+  // Label in einer Modulbank: in jeder Bank liegen andere Label an derselben Adresse – deshalb zählt, wo es im Quelltext steht
+  const labelModul = st => { let best = null; for (const k in sym) { if (k.includes('.') || k.startsWith('?') || k.startsWith('@') || k.startsWith('__')) continue; const v = sym[k]; if (v < st.von || v > st.bis || best && v >= best.v) continue;
+    const o = (r.orte || {})[k], i = st.stellen.findIndex(x => x.adr >= v); if (!o || i < 0) continue; const s2 = st.stellen[i], vor = i ? st.stellen[i - 1] : st.davor;
+    if (s2.f === o.f && o.n <= s2.n && s2.n - o.n < 40 && (!vor || vor.f !== o.f || o.n >= vor.n)) best = { k, v }; } return best ? originalName(best.k) : ''; };
+  if (mk) mk.stuecke.forEach((b, i) => { const v = i ? mk.stuecke[i - 1] : null; b.davor = v ? v.stellen[v.stellen.length - 1] || v.davor : null; });
+  const bloecke = mk ? mk.stuecke.map((b, i) => {
+    const h = b.kopf ? T('Modulkopf', 'Cartridge header') + ': Start ' + hex4(mk.kopf.start) + ', ' + T('Optionen', 'options') + ' $' + mk.kopf.optionen.toString(16).toUpperCase().padStart(2, '0') + ', Init ' + hex4(mk.kopf.init) : T('Steckmodul-ROM', 'Cartridge ROM') + (mk.einfach ? '' : ' · ' + (b.fest ? T('feste Bank', 'fixed bank') : 'Bank ' + b.modulBank));
+    return { ...b, i, bank: 0, os: false, label: b.kopf ? '' : labelModul(b), quelle: b.ort, ort: b.ort ? b.ort.f.split('/').pop() + ':' + b.ort.n : '', hinweise: [h], rot: false };
+  }) : r.bereiche.map((b, i) => {
     const q = pb.find(x => x.von === b.von && x.bis === b.bis) || { portb: 0xFF };
     const bank = bankVon(b, q.portb);
     const os = b.von >= 0xC000 && !(q.portb & 1);
@@ -40048,7 +40091,7 @@ function speicherkarte(r) {
     return { ...b, i, bank, os, label: labelIn(b.von, b.bis), ort: qu ? qu.f.split('/').pop() + ':' + qu.n : '', hinweise: [], rot: false };
   });
   const sys = b => b.von >= 0x2E0 && b.bis <= 0x2E3;
-  for (const b of bloecke) {
+  if (!mk) for (const b of bloecke) {
     if (sys(b)) { b.hinweise.push(b.von === 0x2E0 ? 'RUN-Adresse' : 'INI-Adresse'); continue; }
     if (b.von < 0x80) b.hinweise.push('OS-Zero-Page – überschreibt Systemvariablen');
     else if (b.von < 0x100) b.hinweise.push('Zero Page $80–$FF');
@@ -40070,10 +40113,15 @@ function speicherkarte(r) {
   // Kopf
   const kopf = el('div', 'skkopf');
   const summe = bloecke.filter(b => !sys(b)).reduce((t, b) => t + b.laenge, 0);
-  kopf.innerHTML = '<b>' + summe.toLocaleString('de-DE') + ' Bytes</b> in ' + bloecke.filter(b => !sys(b)).length + ' Blöcken' + (banken.length ? ' · Zusatzbänke: ' + banken.join(', ') : '') + (roteDa ? ' · <span style="color:#e5534b">⚠ Überschneidungen!</span>' : '');
+  if (mk) kopf.innerHTML = '<b>' + T('Steckmodul', 'Cartridge') + ' ' + mk.art + ' ' + mk.kb + ' KB</b>' + (mk.einfach ? '' : ' · ' + mk.baenke.length + ' ' + T('Bänke zu', 'banks of') + ' ' + mk.gross / 1024 + ' KB');
+  else kopf.innerHTML = '<b>' + zahl(summe) + ' Bytes</b> in ' + bloecke.filter(b => !sys(b)).length + ' Blöcken' + (banken.length ? ' · Zusatzbänke: ' + banken.join(', ') : '') + (roteDa ? ' · <span style="color:#e5534b">⚠ Überschneidungen!</span>' : '');
   s.appendChild(kopf);
   // Grafik: eine Spur Hauptspeicher (64 KB), je benutzte Zusatzbank eine Spur (16 KB, $4000–$7FFF)
   const spuren = [{ name: 'Bank 0 (64 KB)', von: 0, bis: 0xFFFF, bank: 0 }, ...banken.map(n => ({ name: 'Bank ' + n + ' ($4000–$7FFF)', von: 0x4000, bis: 0x7FFF, bank: n }))];
+  if (mk && !mk.einfach) {   // Modul: oben der Adressraum mit der festen Bank, darunter je umschaltbarer Bank eine Spur
+    spuren[0].name = T('Adressraum 64 KB', '64 KB address space'); spuren[0].modul = -1;
+    for (const b of mk.baenke.filter(b => !b.fest).slice(0, 16)) spuren.push({ name: 'Bank ' + b.nr + ' (' + hex4(b.von) + '–' + hex4(b.bis) + ')', von: b.von, bis: b.bis, bank: 0, modul: b.nr });
+  }
   const c = el('canvas'); c.id = 'speicherkarte'; c.style.height = (34 + spuren.length * 30) + 'px'; s.appendChild(c);
   const tip = el('div', 'sktipp'); s.appendChild(tip);
   const flaechen = [];
@@ -40081,7 +40129,7 @@ function speicherkarte(r) {
     if (!c.clientWidth) return;
     flaechen.length = 0;
     const dpr = devicePixelRatio, w = c.clientWidth * dpr, h = c.clientHeight * dpr; c.width = w; c.height = h;
-    const g = c.getContext('2d'), L = 118 * dpr, B = w - L - 6 * dpr, sh = 22 * dpr, abst = 30 * dpr;
+    const g = c.getContext('2d'), L = 118 * dpr * (mk && !mk.einfach ? 1.25 : 1), B = w - L - 6 * dpr, sh = 22 * dpr, abst = 30 * dpr;
     g.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--bg0') || '#1e222b'; g.fillRect(0, 0, w, h);
     g.font = (11 * dpr) + 'px sans-serif'; g.textBaseline = 'middle';
     const zonen = [[0x0000, 0x00FF, '#3b2f4a'], [0x0100, 0x01FF, '#2f3b4a'], [0x0200, 0x06FF, '#33363d'], [0x0700, 0x1FFF, '#2d3a33'], [0x4000, 0x7FFF, '#26313a'], [0xA000, 0xBFFF, '#3a3626'], [0xC000, 0xCFFF, '#3a2f2f'], [0xD000, 0xD7FF, '#5a2c2c'], [0xD800, 0xFFFF, '#3a2f2f']];
@@ -40089,14 +40137,16 @@ function speicherkarte(r) {
       const y = 6 * dpr + n * abst, X = a => L + (a - sp.von) / (sp.bis - sp.von + 1) * B;
       g.fillStyle = '#888'; g.fillText(sp.name, 4 * dpr, y + sh / 2);
       g.fillStyle = '#2a2e36'; g.fillRect(L, y, B, sh);
-      if (sp.bank === 0) for (const [a, b2, f] of zonen) { g.fillStyle = f; g.fillRect(X(a), y, X(b2 + 1) - X(a), sh); }
+      if (sp.bank === 0 && !(sp.modul >= 0)) for (const [a, b2, f] of zonen) { g.fillStyle = f; g.fillRect(X(a), y, X(b2 + 1) - X(a), sh); }
       for (const b of bloecke) {
-        if (sys(b) || b.bank !== sp.bank) continue;
+        if (sys(b) || b.bank !== sp.bank || sp.modul !== undefined && (sp.modul < 0 ? !b.fest : b.modulBank !== sp.modul)) continue;
         const x0 = X(Math.max(b.von, sp.von)), x1 = X(Math.min(b.bis, sp.bis) + 1);
-        g.fillStyle = b.rot ? '#e5534b' : b.bank ? '#c678dd' : b.os ? '#e8a33d' : '#4fb3c8';
+        g.fillStyle = b.rot ? '#e5534b' : b.kopf ? '#e8a33d' : b.bank || sp.modul >= 0 ? '#c678dd' : b.os ? '#e8a33d' : '#4fb3c8';
         g.fillRect(x0, y + 3 * dpr, Math.max(1.5 * dpr, x1 - x0), sh - 6 * dpr);
         flaechen.push({ x0: x0 / dpr, x1: Math.max(x0 + 3 * dpr, x1) / dpr, y0: y / dpr, y1: (y + sh) / dpr, b });
       }
+      // Füllbytes im Modul abdunkeln: dort ist noch Platz
+      if (mk) for (const b of mk.baenke) if (b.frei && (mk.einfach || (sp.modul < 0 ? b.fest : b.nr === sp.modul))) { g.fillStyle = 'rgba(20,22,28,.62)'; g.fillRect(X(b.frei.von), y + 3 * dpr, X(b.frei.bis + 1) - X(b.frei.von), sh - 6 * dpr); }
     });
     // Skala
     const y = 6 * dpr + spuren.length * abst; g.fillStyle = '#888';
@@ -40112,16 +40162,21 @@ function speicherkarte(r) {
     tip.textContent = hex4(b.von) + '–' + hex4(b.bis) + ' (' + b.laenge + ' Bytes)' + (b.label ? '  ' + b.label : '') + (b.hinweise.length ? '\n' + b.hinweise.join(' · ') : '');
   };
   c.onmouseleave = () => tip.style.display = 'none';
-  c.onclick = ev => { const rr = c.getBoundingClientRect(), x = ev.clientX - rr.left, y = ev.clientY - rr.top; const f = flaechen.find(f => x >= f.x0 && x <= f.x1 && y >= f.y0 && y <= f.y1); if (f && r.quelle && r.quelle[f.b.von]) gehZuQuelle(r.quelle[f.b.von]); };
+  c.onclick = ev => { const rr = c.getBoundingClientRect(), x = ev.clientX - rr.left, y = ev.clientY - rr.top; const f = flaechen.find(f => x >= f.x0 && x <= f.x1 && y >= f.y0 && y <= f.y1); const zq = f && (f.b.quelle || r.quelle && r.quelle[f.b.von]); if (zq) gehZuQuelle(zq); };
   const leg = el('div', 'skleg');
-  leg.innerHTML = '<span style="background:#4fb3c8"></span>dein Programm <span style="background:#c678dd"></span>Zusatzbank <span style="background:#e8a33d"></span>RAM unter OS <span style="background:#e5534b"></span>Überschneidung / Gefahr &nbsp; Hintergrund: Zero Page, Stapel, OS-Bereich, DOS, Bankfenster, BASIC, OS-ROM, Hardware';
+  if (mk) leg.innerHTML = '<span style="background:#4fb3c8"></span>' + (mk.einfach ? T('Modul-ROM', 'cartridge ROM') : (mk.baenke.some(b => b.fest) ? T('feste Bank', 'fixed bank') : T('Modul-ROM', 'cartridge ROM')) + ' <span style="background:#c678dd"></span>' + T('umschaltbare Bank', 'switchable bank')) + ' <span style="background:#e8a33d"></span>' + T('Modulkopf', 'cartridge header') + ' &nbsp; ' + T('abgedunkelt: Füllbytes, noch frei', 'dimmed: filler bytes, still free');
+  else leg.innerHTML = '<span style="background:#4fb3c8"></span>dein Programm <span style="background:#c678dd"></span>Zusatzbank <span style="background:#e8a33d"></span>RAM unter OS <span style="background:#e5534b"></span>Überschneidung / Gefahr &nbsp; Hintergrund: Zero Page, Stapel, OS-Bereich, DOS, Bankfenster, BASIC, OS-ROM, Hardware';
   s.appendChild(leg);
   // freie Bereiche zwischen $2000 und $BFFF (Bank 0)
   const belegt = bloecke.filter(b => !sys(b) && !b.bank).map(b => [b.von, b.bis]).sort((a, b) => a[0] - b[0]);
   const frei = []; let p = 0x2000;
   for (const [a, b2] of belegt) { if (b2 < 0x2000) continue; if (a > p) frei.push([p, Math.min(a, 0xC000) - 1]); p = Math.max(p, b2 + 1); if (p >= 0xC000) break; }
   if (p < 0xC000) frei.push([p, 0xBFFF]);
-  const gross = frei.filter(f => f[1] >= f[0]).sort((a, b) => (b[1] - b[0]) - (a[1] - a[0])).slice(0, 3);
+  if (mk) {
+    const f = mk.baenke.filter(b => b.frei), nm = b => mk.einfach ? '' : b.fest ? T('feste Bank ', 'fixed bank ') : 'Bank ' + b.nr + ' ';
+    if (f.length) s.appendChild(el('div', 'skfrei', T('Noch frei im Modul (längste Strecke mit $FF oder $00): ', 'Still free in the cartridge (longest run of $FF or $00): ') + f.slice(0, 16).map(b => nm(b) + hex4(b.frei.von) + '–' + hex4(b.frei.bis) + ' (' + zahl(b.frei.laenge) + ' Bytes)').join(' · ') + (f.length > 16 ? ' …' : '')));
+  }
+  const gross = mk ? [] : frei.filter(f => f[1] >= f[0]).sort((a, b) => (b[1] - b[0]) - (a[1] - a[0])).slice(0, 3);
   if (gross.length) { const en = window.ErisSprache && ErisSprache.englisch(), liste = gross.map(f => hex4(f[0]) + '–' + hex4(f[1]) + ' (' + (f[1] - f[0] + 1).toLocaleString(en ? 'en-US' : 'de-DE') + ' Bytes)').join(' · ');
     s.appendChild(el('div', 'skfrei', ErisSprache.T('Größte freie Bereiche in $2000–$BFFF: ' + liste + '  – beachte: Bildschirm und Displayliste des OS liegen unter RAMTOP, BASIC belegt $A000–$BFFF.', 'Largest free areas in $2000–$BFFF: ' + liste + '  – note: the OS screen and display list sit below RAMTOP, BASIC occupies $A000–$BFFF.'))); }
   // Tabelle
@@ -40129,8 +40184,8 @@ function speicherkarte(r) {
   tab.innerHTML = '<tr><th>Von</th><th>Bis</th><th>Länge</th><th>Bank</th><th>Inhalt</th><th>Quelle</th><th>Hinweis</th></tr>';
   for (const b of bloecke) {
     const tr = el('tr'); if (b.rot) tr.className = 'segrot';
-    tr.innerHTML = '<td>' + hex4(b.von) + '</td><td>' + hex4(b.bis) + '</td><td>' + b.laenge + '</td><td>' + (sys(b) ? '' : b.bank || (b.os ? 'unter OS' : '0')) + '</td><td>' + esc(b.label) + '</td><td style="color:var(--text3)">' + esc(b.ort) + '</td><td>' + esc(b.hinweise.join(' · ')) + '</td>';
-    if (r.quelle && r.quelle[b.von]) { tr.style.cursor = 'pointer'; tr.onclick = () => gehZuQuelle(r.quelle[b.von]); }
+    tr.innerHTML = '<td>' + hex4(b.von) + '</td><td>' + hex4(b.bis) + '</td><td>' + b.laenge + '</td><td>' + (b.modulBank !== undefined ? (mk.einfach ? '–' : b.modulBank + (b.fest ? ' · ' + T('fest', 'fixed') : '')) : sys(b) ? '' : b.bank || (b.os ? 'unter OS' : '0')) + '</td><td>' + esc(b.label) + '</td><td style="color:var(--text3)">' + esc(b.ort) + '</td><td>' + esc(b.hinweise.join(' · ')) + '</td>';
+    const zq = b.quelle || r.quelle && r.quelle[b.von]; if (zq) { tr.style.cursor = 'pointer'; tr.onclick = () => gehZuQuelle(zq); }
     tab.appendChild(tr);
   }
   s.appendChild(tab);
