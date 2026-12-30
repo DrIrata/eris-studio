@@ -1175,6 +1175,9 @@ html.ohneGl #griffGl { visibility: hidden !important; width: 0 !important; }
 #probleme .varauto { display: inline-flex; align-items: center; gap: 4px; color: var(--text2); font-size: 12px; cursor: pointer; }
 #probleme .varknopf { margin-left: 8px; padding: 1px 8px; }
 #probleme .varhinweis { margin-left: 8px; color: #e8c35a; font-size: 12px; }
+
+/* Sonderzeichen im Editor: feste Zellenbreite, damit der Cursor dahinter stimmt */
+.ee-fest{display:inline-block;text-align:center;overflow:visible;white-space:pre;vertical-align:top;line-height:inherit}
 </style>
 </head>
 <body>
@@ -1448,6 +1451,7 @@ html.ohneGl #griffGl { visibility: hidden !important; width: 0 !important; }
       const neu = String(text).replace(/\r\n?/g, '\n').split('\n');
       const weg = this.getRange(von, bis).split('\n');
       const c = { from: von, to: bis, text: neu, removed: weg, origin: herkunft || '' };
+      if (vgl(von, bis) === 0 && neu.length === 1 && neu[0] === '' && herkunft !== 'setValue') return c;   // nichts durch nichts ersetzt: kein Undo-Schritt, Datei bleibt „sauber“
       const selVor = [kopie(this.anker), kopie(this.kopf)], genVor = this.gen;
       this.anwenden(c);
       if (herkunft !== 'undo' && herkunft !== 'redo') this.merken(c, selVor, genVor);
@@ -1484,8 +1488,11 @@ html.ohneGl #griffGl { visibility: hidden !important; width: 0 !important; }
       const ch = this.chronik, jetzt = Date.now(), art = c.origin;
       const ed = this.ed;
       const inOp = ed && ed.opTiefe > 0 && ch.opNr === ed.opNr;
+      const vorige = ch.getan.length ? ch.getan[ch.getan.length - 1].aend : null, lz = vorige && vorige[vorige.length - 1];
+      // direkt anschließend? Tippen hinter dem letzten Zeichen, Löschen davor (⌫) oder an derselben Stelle (Entf)
+      const anschluss = lz && (art === '+input' ? vgl(c.from, lz.to) === 0 : vgl(c.to, lz.from) === 0 || vgl(c.from, lz.from) === 0);
       const zusammen = ch.offen && ch.getan.length && (inOp ||
-        ((art === '+input' || art === '+delete') && art === ch.art && jetzt - ch.zeit < 1200 && !(art === '+input' && c.text.length > 1)));
+        ((art === '+input' || art === '+delete') && art === ch.art && anschluss && jetzt - ch.zeit < 1200 && !(art === '+input' && c.text.length > 1)));
       const ein = { from: c.from, to: endeVon(c.from, c.text), text: c.text, removed: c.removed };
       if (zusammen) {
         const e = ch.getan[ch.getan.length - 1];
@@ -1514,7 +1521,8 @@ html.ohneGl #griffGl { visibility: hidden !important; width: 0 !important; }
       if (this.ed) { this.ed.auswahlGeaendert(true); }
     }
     clearHistory() { this.chronik = { getan: [], rueck: [], zeit: 0, art: null, offen: false }; }
-    setValue(t) { this.replaceRange(t, P(0, 0), P(this.zeilen.length, 0), 'setValue'); this.clearHistory(); this.anker = P(0, 0); this.kopf = P(0, 0); }
+    setValue(t) { for (const m of this.marken) m.weg = true; this.marken = [];   // Marken gehören zum alten Text
+      this.replaceRange(t, P(0, 0), P(this.zeilen.length, 0), 'setValue'); this.clearHistory(); this.anker = P(0, 0); this.kopf = P(0, 0); }
     // ---------- Marken
     markText(von, bis, opt) {
       const m = new Marke(this, this.clip(von), this.clip(bis), opt);
@@ -1605,7 +1613,9 @@ html.ohneGl #griffGl { visibility: hidden !important; width: 0 !important; }
   function tastenNamen(e) {
     const mods = (shift) => (shift && e.shiftKey ? 'Shift-' : '') + (e.metaKey ? 'Cmd-' : '') + (e.ctrlKey ? 'Ctrl-' : '') + (e.altKey ? 'Alt-' : '');
     let basis = CODENAMEN[e.code] || e.code;
-    if (/^Key[A-Z]$/.test(e.code)) basis = e.code.slice(3);
+    // Buchstaben nach der Belegung der Tastatur (e.key), nicht nach der Lage der Taste: auf QWERTZ liegt Z auf „KeyY“ –
+    // sonst wäre ⌘Z dort „Wiederholen“. Liefert die Taste keinen lateinischen Buchstaben (Kyrillisch, ⌥-Zeichen), zählt die Lage.
+    if (/^Key[A-Z]$/.test(e.code)) basis = /^[a-zA-Z]$/.test(e.key || '') ? e.key.toUpperCase() : e.code.slice(3);
     else if (/^Digit\d$/.test(e.code)) basis = e.code.slice(5);
     else if (/^Numpad\d$/.test(e.code)) basis = e.code.slice(6);
     const namen = [normName(mods(true) + basis)];
@@ -1664,7 +1674,7 @@ html.ohneGl #griffGl { visibility: hidden !important; width: 0 !important; }
       this.ta.addEventListener('paste', e => { e.preventDefault(); if (this.opt.readOnly) return; const t = (e.clipboardData || window.clipboardData).getData('text/plain'); if (t) this.operation(() => this.replaceSelection(t, 'end', 'paste')); });
       this.ta.addEventListener('copy', () => { });
       this.ta.addEventListener('cut', () => { if (this.opt.readOnly) return; setTimeout(() => this.operation(() => this.replaceSelection('', 'end', '+delete')), 0); });
-      this.ta.addEventListener('focus', () => { w.classList.add('ee-focused'); this.blinken(); this.emit('focus', this); });
+      this.ta.addEventListener('focus', () => { w.classList.add('ee-focused'); this.taFuellen(); this.blinken(); this.emit('focus', this); });
       this.ta.addEventListener('blur', () => { w.classList.remove('ee-focused'); this.emit('blur', this); });
       w.addEventListener('mousedown', e => { if (e.target === w) e.preventDefault(); });
       if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => this.planeZeichnen()).observe(w);
@@ -1737,6 +1747,7 @@ html.ohneGl #griffGl { visibility: hidden !important; width: 0 !important; }
       this.zeichnen();
       this.scroller.scrollTop = d.oben || 0; this.scroller.scrollLeft = d.links || 0;
       this.zeichnen();
+      this.zielSpalte = null; this.taFuellen();   // sonst hielte das Eingabefeld noch die Auswahl des alten Dokuments
       if (alt) this.emit('swapDoc', this, alt);
       return alt;
     }
@@ -1760,7 +1771,7 @@ html.ohneGl #griffGl { visibility: hidden !important; width: 0 !important; }
     removeLineClass(z, w, k) { return this.doc.removeLineClass(z, w, k); }
     setGutterMarker(z, r, e) { return this.doc.setGutterMarker(z, r, e); }
     clearGutter(r) { return this.doc.clearGutter(r); }
-    undo() { this.operation(() => this.doc.undo()); this.opScroll = true; this.scrollCursor(); }
+    undo() { this.operation(() => this.doc.undo()); this.scrollCursor(); }
     redo() { this.operation(() => this.doc.redo()); this.scrollCursor(); }
     setOption(k, v) { this.opt[k] = v; if (k === 'gutters') { this.messen(); this.neuZeichnen(); } }
     getOption(k) { return this.opt[k]; }
@@ -1956,8 +1967,21 @@ html.ohneGl #griffGl { visibility: hidden !important; width: 0 !important; }
         let kl = stil ? stil.split(' ').map(x => 'tok-' + x).join(' ') : '', css = '';
         for (const x of ms) if (x.a <= a && x.b >= b) { if (x.m.className) kl += ' ' + x.m.className; if (x.m.css) css += x.m.css + ';'; }
         const stueck = text.slice(a, b);
-        if (!kl && !css) el.appendChild(document.createTextNode(stueck));
-        else { const sp = document.createElement('span'); if (kl) sp.className = kl.trim(); if (css) sp.style.cssText = css; sp.textContent = stueck; el.appendChild(sp); }
+        if (!kl && !css) this.fuelle(el, stueck);
+        else { const sp = document.createElement('span'); if (kl) sp.className = kl.trim(); if (css) sp.style.cssText = css; this.fuelle(sp, stueck); el.appendChild(sp); }
+      }
+    }
+    // Text einsetzen. Sonderzeichen (→ ✓ ⌘ Emoji …) kommen oft aus einer Ersatzschrift mit anderer Breite – dann stünde
+    // alles dahinter neben dem Cursor. Sie bekommen deshalb ein Kästchen in genau der Breite, mit der der Cursor rechnet.
+    fuelle(el, t) {
+      if (!/[^\x00-\u024f]/.test(t)) { el.appendChild(document.createTextNode(t)); return; }
+      const teile = t.split(/([^\x00-\u024f]+)/);
+      for (let i = 0; i < teile.length; i++) {
+        if (!teile[i]) continue;
+        if (i % 2 === 0) { el.appendChild(document.createTextNode(teile[i])); continue; }
+        for (const z of teile[i]) {   // Zeichen für Zeichen (Emoji = 2 Einheiten = 2 Spalten)
+          const k = document.createElement('span'); k.className = 'ee-fest'; k.style.width = (z.length * this.zw) + 'px'; k.textContent = z; el.appendChild(k);
+        }
       }
     }
     blinken() {
@@ -37896,7 +37920,8 @@ editor.on('cursorActivity', cm => {
 });
 
 function kommentarUmschalten(cm) {
-  const von = cm.getCursor('from').line, bis = cm.getCursor('to').line;
+  const von = cm.getCursor('from').line, zu = cm.getCursor('to');
+  const bis = zu.ch === 0 && zu.line > von ? zu.line - 1 : zu.line;   // endet die Auswahl am Zeilenanfang, gehört diese Zeile nicht mehr dazu
   let alleKommentiert = true;
   for (let l = von; l <= bis; l++) if (cm.getLine(l).trim() && !/^\s*;/.test(cm.getLine(l))) alleKommentiert = false;
   cm.operation(() => {
