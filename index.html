@@ -2286,8 +2286,8 @@ function liste(a) {
     const c = a[i];
     if (q) { cur += c; if (c === q) q = null; continue; }
     if (c === '"' || c === "'") { q = c; cur += c; continue; }
-    if (c === '(' || c === '[') tiefe++;
-    if (c === ')' || c === ']') tiefe--;
+    if (c === '(' || c === '[' || c === '{') tiefe++;
+    if (c === ')' || c === ']' || c === '}') tiefe--;
     if (c === ',' && tiefe === 0) { out.push(cur.trim()); cur = ''; continue; }
     cur += c;
   }
@@ -2389,7 +2389,7 @@ class Assembler {
         this.fehler.push({ datei: this.haupt, zeile: 0, text: 'interner Fehler: ' + (e && e.message || e) });
         break;
       }
-      const jetzt = JSON.stringify(this.sym) + JSON.stringify(this.lang) + JSON.stringify(this.wahl);
+      const jetzt = JSON.stringify(this.sym) + JSON.stringify(this.lang) + JSON.stringify(this.wahl) + JSON.stringify(this.bankSym);
       if (this.letzter) break;
       this.stabil = (jetzt === vorher);
       vorher = jetzt;
@@ -2398,11 +2398,13 @@ class Assembler {
   }
 
   durchlauf(zeilen) {
-    this.segs = []; this.inis = []; this.run = null; this.kopf = true;
-    this.pc = 0; this.ladepc = null; this.scope = [];
+    this.segs = []; this.inis = []; this.run = null; this.kopf = true; this.stumm = false; this.optR = false; this.regWert = {};
+    this.pc = 0; this.ladepc = null; this.scope = []; this.makroIdx = []; this.using = {}; this.bankNr = 0; this.segmentDef = {}; this.segmentAus = null; this.makroAus = false; this.ohneOrg = null; this.felder = this.felder || {}; this.feld = null; this.wiederTiefe = 0;
+    if (this.pas === 1) { this.bankSym = {}; this.bankVon = {}; }
+    this.bankJetzt = {}; this.seiten = [];
     this.wenn = [];           // Stapel: {aktiv, erledigt, eltern}
     this.makros = this.makros || {};
-    if (this.pas === 1) this.makros = {};
+    if (this.pas === 1) { this.makros = {}; this.makroKurz = {}; }
     this.definiert = new Set();
     this.fehler = []; this.warnungen = []; this.ausgaben = [];
     this.quelle = {};         // Adresse -> {f, n}
@@ -2421,11 +2423,60 @@ class Assembler {
     this.varOffen = []; this.befehlsStart = new Set();
     this.block(zeilen, null);
     // .var-Variablen hinter dem Programm anlegen
-    for (const v of this.varOffen) {
-      this.definiert.add(v.k); this.sym[v.k] = this.pc;
-      const w = v.init === null ? 0 : (this.wert(v.init) || 0);
-      for (let b = 0; b < v.gr; b++) this.emit([(w >>> (8 * b)) & 255]);
+    this.varAblegen(-1);
+  }
+  // .var-Variablen ablegen, die zum Block „besitzer“ gehören (-1 = außerhalb aller Blöcke): am Ende von .proc/.local bzw. vor org/run
+  varAblegen(besitzer) {
+    const jetzt = this.varOffen.filter(v => v.besitzer === besitzer); if (!jetzt.length) return;
+    this.varOffen = this.varOffen.filter(v => v.besitzer !== besitzer);
+    for (const v of jetzt) {
+      this.definiert.add(v.k); this.sym[v.k] = this.pc; this.ortMerken(v.z, v.k); this.felderSetzen(v.k, v.st, this.pc);
+      if (v.st) { this.pc += v.gr * v.mal; if (this.ladepc !== null) { this.ladepc += v.gr * v.mal; this.neuesSegment(); } continue; }
+      const w = v.init === null ? 0 : (this.wert(v.init) || 0), bytes = [];
+      for (let c = 0; c < v.mal; c++) for (let b = 0; b < v.gr; b++) bytes.push(b < 4 ? (w >>> (8 * b)) & 255 : 0);
+      this.emit(bytes);
     }
+  }
+  felderSetzen(k, st, adr) {
+    if (!st) return;
+    for (const { f, off } of st.felder) { this.sym[k + '.' + f] = adr + off; this.definiert.add(k + '.' + f); }
+    this.felder[k] = { gr: st.groesse, st };
+  }
+  // Größe eines Typnamens: .byte … .dword, eigene .struct oder .enum. Liefert { gr, st } oder null
+  typVon(t) {
+    t = String(t || '').toLowerCase(); const g = { '.byte': 1, '.word': 2, '.long': 3, '.dword': 4 }[t]; if (g) return { gr: g, st: null };
+    const suche = o => { if (!o) return null; const sc = this.scope.map(x => x.toLowerCase()); for (let i = sc.length; i >= 0; i--) { const k = sc.slice(0, i).concat([t]).join('.'); if (k in o) return o[k]; } return null; };
+    const st = suche(this.strukturen); if (st) return { gr: st.groesse, st };
+    const en = suche(this.enumGroesse); return en ? { gr: en, st: null } : null;
+  }
+  // Variablenliste von .var/.zpvar: „a,b=5 .byte = $a000“, „.word x y“, „p :4 .byte“, „v punkt“, „punkt v“
+  varListe(z, arg) {
+    const stuecke = []; const re = /\s*,?\s*(?::\s*([^\s,]+)|(\.(?:byte|word|long|dword)\b)|(=)\s*([^,]+)$|([A-Za-z_@?][\w@?.]*)(?:\s*=\s*((?:'[^']*'|"[^"]*"|[^\s,'"])+))?)/iy;
+    const t = arg.trim(); let i = 0;
+    while (i < t.length && t.slice(i).trim()) { re.lastIndex = i; const q = re.exec(t); if (!q || re.lastIndex === i) throw new AsmFehler('.var: Name erwartet'); i = re.lastIndex; stuecke.push(q); }
+    const istTyp = q => q[2] ? this.typVon(q[2]) : q[5] ? this.typVon(q[5]) : null;
+    const typen = stuecke.map(istTyp), vorn = !!typen[0] && (!!stuecke[0][2] || stuecke.length > 1 && !typen[stuecke.length - 1]);
+    const namen = []; let adr = null, offen = [], typ = vorn ? typen[0] : null;
+    stuecke.forEach((q, n) => {
+      if (q[1] !== undefined) { const mal = this.wertMuss(z, q[1]); for (const v of offen) v.mal = mal; return; }
+      if (q[3]) { adr = q[4].trim(); return; }
+      if (typen[n] && (vorn ? n === 0 || q[2] : offen.length)) {
+        if (q[6] !== undefined) adr = q[6];
+        if (vorn) typ = typen[n]; else for (const v of offen) v.typ = typen[n];
+        offen = []; return;
+      }
+      if (!q[5]) throw new AsmFehler('.var: Name erwartet');
+      const v = { n: q[5], init: q[6] !== undefined ? q[6] : null, mal: 1, typ: typ || { gr: 1, st: null } }; namen.push(v); offen.push(v);
+    });
+    return { namen, adr };
+  }
+  // Name im umgebenden .proc/.local, ohne die Ebenen von Makro-Aufrufen (.def, .var, .zpvar)
+  vollOhneMakro(n) { return this.scope.filter((x, i) => !this.makroIdx.includes(i)).concat([n]).join('.').toLowerCase(); }
+  // Makro suchen: „name“ im eigenen Bereich und darüber, „bereich.name“ von außen
+  makroVon(mn) {
+    if (!mn) return null; const sc = this.scope.map(x => x.toLowerCase());
+    for (let i = sc.length; i >= 0; i--) { const k = sc.slice(0, i).concat([mn]).join('.'); if (this.makros[k]) return this.makros[k]; }
+    return (this.makroKurz && this.makroKurz[mn]) || null;
   }
 
   meldeFehler(z, msg) {
@@ -2438,12 +2489,12 @@ class Assembler {
   }
 
   aktiv() { return this.wenn.every(w => w.aktiv); }
-  istBedingung(mn) { return ['.if','ift','.ifdef','.ifndef','.elseif','eli','.else','els','.endif','eif'].includes(mn); }
+  istBedingung(mn) { return ['.if','ift','.ifdef','.ifndef','.elseif','.elif','eli','.else','els','.endif','eif'].includes(mn); }
   zerlegeSicher(t) { try { return this.zerlege(t); } catch (e) { return null; } }
 
   // Verarbeitet eine Liste von Zeilen; ersatz = Funktion für Makro/Rept-Ersetzung
   block(zeilen, ersatz) {
-    for (let i = 0; i < zeilen.length && !this.ende; i++) {
+    for (let i = 0; i < zeilen.length && !this.ende && !this.makroAus; i++) {
       let z = zeilen[i];
       if (ersatz) z = { t: ersatz(z.t), f: z.f, n: z.n };
       const stuecke = this.teile(z.t);
@@ -2454,6 +2505,7 @@ class Assembler {
         continue;
       }
       this.z = z;
+      if (this.feld && this.aktiv()) { const roh = ohneKommentar(z.t).trim(); if (roh[0] !== '.') { if (roh) try { this.feldZeile(z, roh); } catch (e) { this.meldeFehler(z, e.message); } continue; } }
       let p;
       try { p = this.zerlege(z.t); } catch (e) { if (this.aktiv()) this.meldeFehler(z, e.message); continue; }
       if (!p) continue;
@@ -2472,7 +2524,8 @@ class Assembler {
           const roh = ohneKommentar(zeilen[j].t).trim();
           if (!roh) continue;
           if (/^\.(ende|eend|endenum)\b/i.test(roh)) break;
-          for (const teil of roh.split(',')) {
+          for (const teil of liste(roh)) {
+            if (!teil.trim()) continue;
             const em = teil.trim().match(/^([A-Za-z_?][\w?]*)\s*(?:=\s*(.+))?$/);
             if (!em) { this.meldeFehler(zeilen[j], 'Eintrag in .enum nicht lesbar'); continue; }
             if (em[2] !== undefined) { const v = this.wert(em[2]); w = v === undefined ? 0 : v; } else w++;
@@ -2483,6 +2536,7 @@ class Assembler {
         if (j >= zeilen.length) { this.meldeFehler(z, 'fehlendes .ende'); return; }
         this.aufzaehlungen = this.aufzaehlungen || new Set();
         this.aufzaehlungen.add(name.toLowerCase());
+        { const mx = Math.max(0, w, ...Object.keys(this.sym).filter(q => q.startsWith(kn + '.')).map(q => this.sym[q] || 0)); (this.enumGroesse = this.enumGroesse || {})[kn] = this.laengen[kn] = mx < 256 ? 1 : mx < 65536 ? 2 : mx < 16777216 ? 3 : 4; }
         i = j;
         continue;
       }
@@ -2490,32 +2544,37 @@ class Assembler {
       if (mn === '.struct') {
         const name = (p.label || p.arg.split(/[\s,]/)[0] || '').trim();
         let j = i + 1, off = 0; const felder = [];
-        const GR = { '.byte': 1, '.word': 2, '.long': 3, '.dword': 4 };
         for (; j < zeilen.length; j++) {
           const roh = ohneKommentar(zeilen[j].t).trim();
           if (!roh) continue;
           if (/^\.(ends|ende|endstruct)\b/i.test(roh)) break;
-          const fm = roh.match(/^([\w\s,]+?)\s+(\.byte|\.word|\.long|\.dword)\b/i);
-          if (!fm) { this.meldeFehler(zeilen[j], 'Feld in .struct nicht lesbar'); continue; }
-          for (const f of fm[1].split(/[\s,]+/).filter(Boolean)) { felder.push({ f: f.toLowerCase(), off }); off += GR[fm[2].toLowerCase()]; }
+          if (/^\.(array|enda|aend)\b/i.test(roh)) continue;
+          let vl; try { vl = this.varListe(zeilen[j], roh); } catch (e) { vl = null; }
+          if (!vl || !vl.namen.length || !/\.(byte|word|long|dword)\b/i.test(roh) && !roh.split(/[\s,]+/).some(x => this.typVon(x))) { if (this.pas > 1) this.meldeFehler(zeilen[j], 'Feld in .struct nicht lesbar'); continue; }
+          for (const f of vl.namen) { felder.push({ f: f.n.toLowerCase(), off }); if (f.typ.st) for (const u of f.typ.st.felder) felder.push({ f: f.n.toLowerCase() + '.' + u.f, off: off + u.off }); off += f.typ.gr * f.mal; }
         }
         if (j >= zeilen.length) { this.meldeFehler(z, 'fehlendes .ends'); return; }
         const kn = this.voll(name);
         this.strukturen = this.strukturen || {};
-        this.strukturen[name.toLowerCase()] = { groesse: off, felder };
+        this.strukturen[kn] = { groesse: off, felder };
         for (const { f, off: o } of felder) { this.sym[kn + '.' + f] = o; this.konstanten.add(kn + '.' + f); this.definiert.add(kn + '.' + f); this.ortMerken(z, kn + '.' + f); }
         this.laengen[kn] = off;
         i = j;
         continue;
       }
-      if (p.label && mn && this.strukturen && this.strukturen[mn.toLowerCase()] && !p.arg) {
-        const st = this.strukturen[mn.toLowerCase()];
-        this.setze(z, p.label, this.pc);
-        const kn = this.voll(p.label);
-        for (const { f, off } of st.felder) { this.sym[kn + '.' + f] = this.pc + off; this.definiert.add(kn + '.' + f); }
-        this.pc += st.groesse; if (this.ladepc !== null) this.ladepc += st.groesse;
-        this.neuesSegment();
-        continue;
+      // „name struktur“ bzw. „name dta struktur [n] (werte) (werte)“: Platz für n+1 Einträge, mit Werten werden sie ausgegeben
+      { const dm = mn === 'dta' && this.strukturen && p.arg.match(/^([A-Za-z_@?][\w@?.]*)\s*\[(.*?)\]\s*(.*)$/), tn = dm ? dm[1] : mn && !p.arg && p.label ? mn : null;
+        const ty = tn && /^[A-Za-z_@?]/.test(tn) && this.strukturen ? this.typVon(tn) : null;
+        if (ty && ty.st) {
+          const st = ty.st, anz = dm ? this.wertMuss(z, dm[2]) + 1 : 1;
+          if (p.label) { this.setze(z, p.label, this.pc); this.felderSetzen(this.voll(p.label), st, this.pc); }
+          const gruppen = dm ? [...dm[3].matchAll(/\(([^()]*(?:\([^()]*\)[^()]*)*)\)/g)].map(g => liste(g[1])) : [];
+          if (gruppen.length) {
+            const enden = st.felder.filter(f => !st.felder.some(g => g !== f && g.f.startsWith(f.f + '.')));
+            for (let q = 0; q < anz; q++) { const w = gruppen[Math.min(q, gruppen.length - 1)]; enden.forEach((f, fi) => { const gr = (fi + 1 < enden.length ? enden[fi + 1].off : st.groesse) - f.off, v = w[fi] === undefined ? 0 : this.wertMuss(z, w[fi]); for (let b = 0; b < gr; b++) this.emit([b < 4 ? (v >>> (8 * b)) & 255 : 0]); }); }
+          } else { this.pc += st.groesse * anz; if (this.ladepc !== null) { this.ladepc += st.groesse * anz; this.neuesSegment(); } }
+          continue;
+        }
       }
 
       // ---- Blöcke, die Zeilen sammeln
@@ -2530,13 +2589,14 @@ class Assembler {
           if (enden.includes(q.mn) && --tiefe === 0) break;
         }
         if (j >= zeilen.length) { this.meldeFehler(z, 'fehlendes ' + ende); return; }
-        const koerper = zeilen.slice(i + 1, j);
+        const koerper = mn === '.rept' && ersatz && ersatz.makro ? zeilen.slice(i + 1, j).map(q => ({ t: ersatz(q.t), f: q.f, n: q.n })) : zeilen.slice(i + 1, j);
         if (mn === '.macro') {
           let rest = p.arg;
           let name = p.label;
           if (!name) { const mm = rest.match(/^([A-Za-z_@?][\w@?.]*)\s*,?\s*(.*)$/); name = mm ? mm[1] : ''; rest = mm ? mm[2] : ''; }
-          const params = rest.split(/[\s,]+/).filter(x => /^[A-Za-z_][\w]*$/.test(x));
-          this.makros[name.toLowerCase()] = { koerper, params, ort: { f: z.f, n: z.n } };
+          let trenner = null; { const tq = rest.match(/(['"])(.)\1\s*$/); if (tq) { trenner = tq[2]; rest = rest.slice(0, tq.index); } }   // eigenes Trennzeichen
+          const params = rest.replace(/^\s*[(\[]|[)\]]\s*$/g, ' ').split(/[\s,]+/).filter(x => /^[A-Za-z_@?][\w@?]*$/.test(x));
+          this.makros[this.vollOhneMakro(name)] = this.makroKurz[name.toLowerCase()] = { name, koerper, params, trenner, ort: { f: z.f, n: z.n } };
         } else {
           if (p.label) this.setze(z, p.label, this.pc);
           // .rept anzahl [, param1, param2 ...]  – Parameter als :1 :2 ..., '#' = Zähler
@@ -2544,10 +2604,12 @@ class Assembler {
           const tm = p.arg.match(/^(\S+?)(?:\s*,\s*|\s+)(.+)$/);
           if (tm) { anzahlText = tm[1]; params = tm[2].split(/\s*,\s*|\s+/).filter(Boolean); }
           const n = this.wertMuss(z, anzahlText);
+          this.wiederTiefe++;
           for (let k = 0; k < n; k++) {
             const pw = params.map(x => { try { const v = this.wert(x.replace(/#/g, String(k))); return v === undefined ? x : String(v); } catch (e) { return x; } });
-            this.block(koerper, t => { const vorn = (t.match(/^\s+:\d+(?=\s)/) || [''])[0]; return this.zaehler(vorn + t.slice(vorn.length).replace(/:(\d)/g, (m, d) => pw[d - 1] !== undefined ? pw[d - 1] : m), k); });
+            this.block(koerper, t => { const vorn = (t.match(/^\s+:\d+(?=\s)/) || [''])[0]; return this.zaehler(vorn + t.slice(vorn.length).replace(/(?:%%|:)(\d)/g, (m, d) => pw[d - 1] !== undefined ? pw[d - 1] : m), k); });
           }
+          this.wiederTiefe--;
         }
         i = j;
         continue;
@@ -2569,10 +2631,12 @@ class Assembler {
 
   // '#' in einer Zeile durch den Zähler ersetzen – ausser als Immediate-Zeichen eines Befehls
   zaehler(t, k) {
+    if (/^\s*(?:[A-Za-z_@?][\w@?.]*:?\s+)?:(?!=)[^\s:]+\s/.test(t)) return t;      // „:n befehl #“ zählt selbst
+    if (/\.r\b/i.test(t)) t = t.replace(/(^|[^\w.@?])\.r(?![\w.])/gi, '$1#');
     const m = t.match(/^(\s*(?:[A-Za-z_@?][\w@?.]*:?)?\s+)([A-Za-z]{3}(?:\.[zbwa])?)(\s+)#(.*)$/);
     if (m && MNEMONICS.has(m[2].toLowerCase().slice(0, 3)))
-      return m[1] + m[2] + m[3] + '#' + m[4].replace(/#/g, String(k));
-    return t.replace(/#/g, String(k));
+      return m[1] + m[2] + m[3] + '#' + m[4].replace(/#(?!(?:if|while|else|end|cycle)\b)/gi, String(k));
+    return t.replace(/#(?!(?:if|while|else|end|cycle)\b)/gi, String(k));
   }
 
   // Bedingung auswerten; ein Fehler darin wird gemeldet und zählt als „falsch“
@@ -2595,7 +2659,7 @@ class Assembler {
       this.wenn.push({ aktiv: eltern && v, erledigt: v, eltern });
       return true;
     }
-    if (mn === '.elseif' || mn === 'eli') {
+    if (mn === '.elseif' || mn === '.elif' || mn === 'eli') {
       const w = this.wenn[this.wenn.length - 1];
       if (!w) { this.meldeFehler(z, '.elseif ohne .if'); return true; }
       if (w.erledigt || !w.eltern) w.aktiv = false;
@@ -2622,6 +2686,7 @@ class Assembler {
     let t = ohneKommentar(roh).replace(/\s+$/, '');
     if (!t.trim()) return null;
     let label = null;
+    if (/\.nowarn\s/i.test(t)) t = t.replace(/^(\s*[A-Za-z_@?][\w@?.]*:?)?\s*\.nowarn\s+/i, (m, l) => (l || '') + ' ');   // .nowarn: nur Warnungen aus, Befehl gilt normal
     t = t.replace(/^\d+\s+/, ' ');                    // Zeilennummer (alte Quellen)
     if (!/^\s/.test(t) && t[0] !== '.' && t[0] !== ':' && t[0] !== '#') {
       const m = t.match(/^([A-Za-z_@?][\w@?.]*|@)(:(?!=))?(.*)$/);
@@ -2639,6 +2704,8 @@ class Assembler {
       const m = t.match(/^([A-Za-z_?][\w@?.]*)\s*(:=|=|\+=|-=)\s*(.*)$/);
       if (m && !MNEMONICS.has(m[1].toLowerCase())) return { label, mn: null, arg: '', rep: null, danach: { label: m[1], mn: m[2] === '=' ? '=' : m[2], arg: m[3].trim(), rep: null } };
     }
+    { const m = label ? t.match(/^()(\+\+|--)$/) : t.match(/^([A-Za-z_?][\w@?.]*)\s*(\+\+|--)$/);      // ?zähler ++
+      if (m) return { label: label || m[1], mn: m[2][0] + '=', arg: '1', rep: null }; }
     if (label) {
       const m = t.match(/^(\+=|-=)\s*(.*)$/);
       if (m) return { label, mn: m[1], arg: m[2].trim(), rep: null };
@@ -2658,7 +2725,7 @@ class Assembler {
     if (/^\*\s*=/.test(t)) return { label, mn: '*=', arg: t.replace(/^\*\s*=\s*/, ''), rep };
     m = t.match(/^([a-z]{3}(?:\.[zbwa])?)(\(.*)$/i);
     if (m && MNEMONICS.has(m[1].toLowerCase().slice(0, 3))) t = m[1] + ' ' + m[2];
-    m = t.match(/^(\S+)\s*(.*)$/);
+    m = t.match(/^(\.(?:local|proc|array|zpvar|var|by|byte|word|get|put|sav|sb|cb|fl|wo|he|pages))(?=[,\[=+'"(])(.*)$/i) || t.match(/^(\S+)\s*(.*)$/);
     let mn = m[1].toLowerCase(), arg = m[2].trim();
     if (mn === 'equ') return { label, mn: '=', arg, rep: null };
     if (mn === '.set') return { label, mn: ':=', arg, rep: null };
@@ -2688,10 +2755,12 @@ class Assembler {
     if (n === '@') { this.anonJetzt.push(v); return; }
     const k = this.voll(n);
     if (n[0] === '?') { this.definiert.add(k); this.sym[k] = v; return; }
+    if (this.bankNr || this.bankVon[k]) { (this.bankSym[this.bankNr] = this.bankSym[this.bankNr] || {})[k] = v; }      // lmb: gleicher Name in verschiedenen Bänken ist erlaubt
     if (this.definiert.has(k)) {
-      if (this.sym[k] !== v || true) this.meldeFehler(z, 'Label doppelt definiert: ' + n);
+      if ((this.bankJetzt[k] || 0) === this.bankNr) this.meldeFehler(z, 'Label doppelt definiert: ' + n);
     }
     this.definiert.add(k);
+    if (this.bankNr || this.bankVon[k]) { this.bankVon[k] = this.bankNr; this.bankJetzt[k] = this.bankNr; }
     this.sym[k] = v;
     if (this.ladepc === null && !this.kopf && v === this.pc) (this.ohneOrg = this.ohneOrg || new Set()).add(k);   // Label in rohen Bytes ohne org
     this.ortMerken(z, k);
@@ -2714,13 +2783,20 @@ class Assembler {
     return false;
   }
   hole(n) {
-    n = n.toLowerCase();
+    n = n.toLowerCase(); let alt = null;
     const sc = this.scope.map(s => s.toLowerCase());
     for (let i = sc.length; i >= 0; i--) {
       const k = sc.slice(0, i).concat([n]).join('.');
       if (this.letzter && this.ohneOrg && this.ohneOrg.has(k)) throw new AsmFehler('Label ohne Adresse (org fehlt davor): ' + n);
+      if (this.bankNr && this.bankSym[this.bankNr] && k in this.bankSym[this.bankNr]) { this.adressBezug = true; if (this.letzter) this.genutzt.add(k); return this.bankSym[this.bankNr][k]; }
+      if (this.bankNr && this.bankVon[k] && this.bankVon[k] !== this.bankNr) continue;
+      if (n[0] === '?' && i > 0 && k in this.sym && !this.definiert.has(k)) { alt = alt || k; continue; }      // ?zähler: noch nicht in diesem Durchlauf gesetzt – erst außen suchen
       if (k in this.sym && this.sym[k] !== undefined) { if (!this.konstanten.has(k)) this.adressBezug = true; if (this.letzter) this.genutzt.add(k); return this.sym[k]; }
+      // .use bereich: Namen dieses Bereichs gelten hier mit
+      const us = this.using[sc.slice(0, i).join('.')];
+      if (us) for (let q = us.length - 1; q >= 0; q--) for (let j = i; j >= 0; j--) { const ku = sc.slice(0, j).concat([us[q], n]).join('.'); if (ku in this.sym && this.sym[ku] !== undefined) { this.adressBezug = !this.konstanten.has(ku); if (this.letzter) this.genutzt.add(ku); return this.sym[ku]; } }
     }
+    if (alt !== null && this.sym[alt] !== undefined) return this.sym[alt];
     // Namen von „pmon“: Player0…3, Missiles (und intern __pmSpeicher), wenn das Programm sie nicht selbst definiert hat
     if (this.pmArt && !n.includes('.')) {
       const ab = this.pmArt === 2 ? { __pmspeicher: 0, missiles: 0x180, player0: 0x200, player1: 0x280, player2: 0x300, player3: 0x380 }
@@ -2768,7 +2844,7 @@ class Assembler {
 
   // ---------------------------------------------------------- Ausdrücke
   tokens(e) {
-    const re = /\s*(:[A-Za-z_@?][\w@?.]*|\.\d+(?![\w])|@[-+][0-9]?(?![\w@?])|\$[0-9a-fA-F]+|%[01]+|\d+|'(?:[^']|'')'|"[^"]"|\.(?:adr|len|sizeof|hi|lo|def|and|or|not|mod|xor|get|wget|lget|dget|byte|word|long|dword)\b|[A-Za-z_@?][\w@?.]*|<<|>>|<=|>=|<>|!=|==|&&|\|\||[-+*/%&|^()<>\[\]~!=])/iy;
+    const re = /\s*(:[A-Za-z_@?][\w@?.]*|\.\d+(?![\w])|@[-+][0-9]?(?![\w@?])|\$[0-9a-fA-F]+|0x[0-9a-fA-F]+|%[01]+|\d+|'(?:[^']|'')'|"[^"]"|\{[^{}]*\}|\.filesize\s*\(?\s*(?:'[^']*'|"[^"]*")\s*\)?|\.(?:zpvar|adr|len|sizeof|hi|lo|def|and|or|not|mod|xor|get|wget|lget|dget|byte|word|long|dword)\b|[A-Za-z_@?][\w@?.]*|<<|>>|<=|>=|<>|!=|==|&&|\|\||\.[A-Za-z_]\w*|[-+*/%&|^()<>\[\]~!=])/iy;
     const out = []; let m; re.lastIndex = 0;
     while (re.lastIndex < e.length) {
       const pos = re.lastIndex;
@@ -2808,38 +2884,47 @@ class Assembler {
     return false;
   }
   pk() { return this.i < this.t.length ? this.t[this.i] : null; }
-  // Rangfolge wie MADS: Bit-Operatoren (& | ^ << >>) binden enger als * / %, diese enger als + -
-  ausdruck(stufe) {
-    const S = [['||', '.or'], ['&&', '.and'], ['=', '==', '<>', '!=', '<', '>', '<=', '>='],
-               ['+', '-'], ['*', '/', '%', '.mod'], ['&', '|', '^', '.xor', '<<', '>>']];
-    if (stufe >= S.length) return this.unaer();
-    let v = this.ausdruck(stufe + 1);
-    while (this.pk() !== null && S[stufe].includes(this.pk().toLowerCase())) {
-      const op = this.t[this.i++].toLowerCase();
-      const w = this.ausdruck(stufe + 1);
-      switch (op) {
-        case '||': case '.or': v = (v || w) ? 1 : 0; break;
-        case '.and': v = (v && w) ? 1 : 0; break;
-        case '&&': v = (v && w) ? 1 : 0; break;
-        case '|': v = v | w; break;
-        case '^': case '.xor': v = v ^ w; break;
-        case '&': v = v & w; break;
-        case '=': case '==': v = v === w ? 1 : 0; break;
-        case '<>': case '!=': v = v !== w ? 1 : 0; break;
-        case '<': v = v < w ? 1 : 0; break;
-        case '>': v = v > w ? 1 : 0; break;
-        case '<=': v = v <= w ? 1 : 0; break;
-        case '>=': v = v >= w ? 1 : 0; break;
-        case '<<': v = v << w; break;
-        case '>>': v = v >> w; break;
-        case '+': v = v + w; break;
-        case '-': v = v - w; break;
-        case '*': v = v * w; break;
-        case '/': v = w ? Math.trunc(v / w) : 0; break;
-        case '%': case '.mod': v = w ? v % w : 0; break;
-      }
+  // Rechnet in derselben Reihenfolge wie MADS: erst << >>, dann & | ^, dann * / %, dann + -, dann Vergleiche, && und ||.
+  // Bei gleichrangigen Zeichen fasst MADS paarweise von links zusammen: 2*9/2*3 = (2*9)/(2*3) = 3. Klammern [ ] machen es eindeutig.
+  ausdruck() {
+    const ART = { '<<': 0, '>>': 0.5, '&': 1, '|': 2, '^': 3, '.xor': 3, '*': 4, '/': 4, '%': 4, '.mod': 4, '+': 5, '=': 6, '==': 6, '<>': 7, '!=': 7, '<=': 8, '<': 9, '>=': 10, '>': 11, '&&': 12, '.and': 12, '||': 13, '.or': 13 };
+    let st = [{ op: '+', v: this.unaer() }];
+    for (let t = this.pk(); t !== null; t = this.pk()) {
+      const op = t.toLowerCase(); if (op !== '-' && ART[op] === undefined) break;
+      this.i++; const w = this.unaer(); st.push(op === '-' ? { op: '+', v: -w } : { op, v: w });
     }
-    return v;
+    if (st.length === 1) return st[0].v;
+    const stufen = [...new Set(st.slice(1).map(x => ART[x.op]))].sort((a, b) => a - b);
+    for (const stufe of stufen) for (let da = true; da;) {
+      da = false; const neu = [];
+      for (let i = 0; i < st.length; i++) {
+        const a = st[i], b = st[i + 1];
+        if (b && ART[b.op] === stufe) { neu.push({ op: a.op, v: this.rechne(b.op, a.v, b.v) }); i++; da = true; } else neu.push(a);
+      }
+      st = neu;
+    }
+    return st.reduce((x, y) => x + y.v, 0);
+  }
+  rechne(op, v, w) {
+    const gross = Math.abs(v) > 0x7FFFFFFF || Math.abs(w) > 0x7FFFFFFF, B = f => Number(BigInt.asIntN(64, f(BigInt(Math.trunc(v)), BigInt(Math.trunc(w)))));
+    switch (op) {
+      case '||': case '.or': return (v || w) ? 1 : 0;
+      case '&&': case '.and': return (v && w) ? 1 : 0;
+      case '|': return gross ? B((a, b) => a | b) : v | w;
+      case '^': case '.xor': return gross ? B((a, b) => a ^ b) : v ^ w;
+      case '&': return gross ? B((a, b) => a & b) : v & w;
+      case '=': case '==': return v === w ? 1 : 0;
+      case '<>': case '!=': return v !== w ? 1 : 0;
+      case '<': return v < w ? 1 : 0;
+      case '>': return v > w ? 1 : 0;
+      case '<=': return v <= w ? 1 : 0;
+      case '>=': return v >= w ? 1 : 0;
+      case '<<': return v * Math.pow(2, w);
+      case '>>': return Math.floor(v / Math.pow(2, w));
+      case '+': return v + w;
+      case '*': return v * w;
+      default: if (!w) { if (this.letzter) throw new AsmFehler('Division durch 0'); return 0; } return op === '/' ? Math.trunc(v / w) : v % w;
+    }
   }
   unaer() {
     const t = this.pk();
@@ -2851,6 +2936,7 @@ class Assembler {
     if (t === '~') { this.i++; return ~this.unaer(); }
     const tl = t ? t.toLowerCase() : t;
     if (tl === '.not') { this.i++; return this.unaer() ? 0 : 1; }
+    if (tl === '=') { this.i++; const n = this.pk(); this.i++; const sc = this.scope.map(x => x.toLowerCase()); for (let i = sc.length; i >= 0; i--) { const k = sc.slice(0, i).concat([String(n).toLowerCase()]).join('.'); if (k in this.sym) return this.bankVon[k] || 0; } if (this.letzter) throw new AsmFehler('unbekanntes Label: ' + n); return 0; }   // =label: Bank des Labels
     if (tl === '.hi') { this.i++; return (this.unaer() >> 8) & 255; }
     if (tl === '.lo') { this.i++; return this.unaer() & 255; }
     if (tl === '.adr') {
@@ -2913,6 +2999,10 @@ class Assembler {
       this.i++; return v;
     }
     if (t === '*') return this.pc;
+    if (t[0] === '{') return this.opcodeVon(t.slice(1, -1));
+    if (/^\.filesize/i.test(t)) return this.bindatei(t.match(/['"](.*)['"]/)[1]).length;
+    if (/^\.zpvar$/i.test(t)) return this.zpvarAdr === undefined ? 0x80 : this.zpvarAdr;
+    if (t[0] === '.' && /^\.[a-z_]/i.test(t)) throw new AsmFehler('Ausdruck nicht lesbar: ' + t);
     if (/^@[-+]/.test(t)) return this.anonym(t);
     if (/^\.\d/.test(t)) return parseInt(t.slice(1), 10);
     if (t[0] === ':') {   // :label = globales Label
@@ -2930,10 +3020,34 @@ class Assembler {
       if (this.pk() === '*' && (nx === undefined || nx === ')' || nx === ']')) { this.i++; c |= 0x80; }
       return c;
     }
+    if (/^0x/i.test(t)) return parseInt(t.slice(2), 16);
     if (/^\d/.test(t)) return parseInt(t, 10);
-    const v = this.hole(t);
+    let v;
+    if (this.pk() === '[' && (v = this.feldVon(t))) {      // tab[2] bzw. punkte[3].y: Element eines .array oder einer .struct-Liste
+      this.i++; const ix = this.ausdruck(0); this.i++;
+      let off = ix * v.gr; const nx = this.pk();
+      if (v.st && nx && nx[0] === '.') { const f = v.st.felder.find(q => '.' + q.f === nx.toLowerCase()); if (!f) throw new AsmFehler('unbekanntes Feld: ' + nx); this.i++; off += f.off; }
+      const b = this.hole(t); if (b === undefined) { this.unbekannt = true; return 0x1000; } return b + off;
+    }
+    v = this.hole(t);
     if (v === undefined) { this.unbekannt = true; return 0x1000; }
     return v;
+  }
+
+  feldVon(n) {
+    n = n.toLowerCase(); const sc = this.scope.map(x => x.toLowerCase());
+    for (let i = sc.length; i >= 0; i--) { const k = sc.slice(0, i).concat([n]).join('.'); if (k in this.sym || k in this.felder) return this.felder[k] || null; }
+    return null;
+  }
+  // {lda $12,x} = Befehlsbyte dieses Befehls (MADS); * steht für eine normale Adresse: {jmp*}
+  opcodeVon(t) {
+    const m = t.trim().match(/^([a-z]{3})(\.[a-z])?\s*(.*)$/i); if (!m) throw new AsmFehler('Befehl in { } erwartet: ' + t);
+    let a = m[3].trim(); if (a === '*') a = 'a:$1000'; else if (/^[az]:$/i.test(a) || a === '#') a += '0'; else a = a.replace(/^([az]:)?\s*(?=,)/i, (x, y) => (y || '') + '0');
+    const merk = {}; for (const k of ['segs', 'pc', 'ladepc', 'kopf', 't', 'i', 'unbekannt', 'adressBezug', 'bck0', 'bck1', 'ueberspringe', 'inBefehl', 'rnr', 'letzter', 'z', 'befehlsStart']) merk[k] = this[k];
+    this.segs = [{ start: 0, ende: 0, daten: [], pcEnde: 0 }]; this.pc = 0x1000; this.ladepc = 0x1000; this.inBefehl = true; this.ueberspringe = null; this.letzter = false; this.z = { f: '{}', n: 0, t };
+    const wahl = this.wahl, lang = this.lang; this.wahl = {}; this.lang = {};
+    try { if (BR[m[1].toLowerCase()] !== undefined) return BR[m[1].toLowerCase()]; if (/^jsr$/i.test(m[1])) return 0x20; if (/^jmp$/i.test(m[1]) && !a) return 0x4C; this.befehl(this.z, (m[1] + (m[2] || '')).toLowerCase(), a); const d = this.segs[this.segs.length - 1].daten; if (!d.length) throw new AsmFehler('Befehl in { } erwartet: ' + t); return d[0]; }
+    finally { Object.assign(this, merk); this.wahl = wahl; this.lang = lang; }
   }
 
   // ---------------------------------------------------------- Ausgabe
@@ -2956,6 +3070,8 @@ class Assembler {
     // opt h-/h+ gilt je Block: Der Blockkopf entsteht mit dem ersten Byte nach org. Nach h- mitten im Block geht es roh weiter,
     // nach h+ kommt der nächste Kopf erst beim nächsten org (alles wie MADS)
     if (!this.kopf && s.roh === false && s.daten.length || s.ohneAdr) this.segs.push(s = { start: this.ladepc, ende: this.ladepc, daten: [], pcEnde: this.pc });
+    if (s.daten.length && !!s.still !== this.stumm) this.segs.push(s = { start: this.ladepc, ende: this.ladepc, daten: [], pcEnde: this.pc, roh: s.roh });
+    if (!s.daten.length) s.still = this.stumm;
     if (s.roh === undefined && bs.length) s.roh = !this.kopf;
     if (s && !s.daten.length && s.fuell === undefined) s.fuell = !!this.fuellen;   // opt f+/f- gilt je Block (wie MADS)
     if (this.letzter && this.z) { this.quelle[this.pc] = { f: this.z.f, n: this.z.n }; (s.q = s.q || {})[s.daten.length] = { f: this.z.f, n: this.z.n, pc: this.pc }; }
@@ -2972,27 +3088,34 @@ class Assembler {
     return v;
   }
 
+  // eine Wertezeile in .array: „1,2“, „"TEXT"“, „[5] = 1“, „[3]:[7] = 9,11“
+  feldZeile(z, roh) {
+    const f = this.feld, m = roh.match(/^((?:\[[^\]]+\]\s*:?\s*)+)=\s*(.+)$/), w = [];
+    for (const x of liste(m ? m[2] : roh)) { if (x === '') continue; const s = this.zeichenkette(x); if (s) w.push(...s); else w.push(this.wertMuss(z, x)); }
+    const orte = m ? [...m[1].matchAll(/\[([^\]]+)\]/g)].map(q => this.wertMuss(z, q[1])) : [f.pos];
+    for (const o of orte) { w.forEach((v, i) => { if (f.n !== null && o + i >= f.n && this.letzter) throw new AsmFehler('.array: mehr Werte als Plätze'); f.werte[o + i] = v; }); f.pos = o + w.length; f.max = Math.max(f.max, f.pos); }
+  }
+
   // ---------------------------------------------------------- eine Zeile
   zeile(z, p) {
     let { label, mn, arg, rep } = p;
-    // .array name [anzahl] .typ … .enda (MADS): Werte zeilenweise, Rest mit 0; auch [i] = wert
-    if (this.feld) {
-      if ((mn || '').toLowerCase() === '.enda' || (mn || '').toLowerCase() === '.aend') {
-        const f = this.feld; this.feld = null;
-        for (let i = 0; i < f.n; i++) { const v = f.werte[i] || 0; for (let b = 0; b < f.gr; b++) this.emit([(v >>> (8 * b)) & 255]); }
-        return;
-      }
-      const roh = ((label || '') + ' ' + (mn || '') + ' ' + (arg || '')).trim();
-      const mi = roh.match(/^\[(.+?)\]\s*=\s*(.+)$/);
-      if (mi) { let i = this.wertMuss(z, mi[1]); for (const x of liste(mi[2])) this.feld.werte[i++] = this.wertMuss(z, x); this.feld.pos = i; return; }
-      for (const x of liste(roh)) if (x !== '') this.feld.werte[this.feld.pos++] = this.wertMuss(z, x);
+    // .array name [anzahl] .typ = vorgabe … .enda (MADS)
+    if (this.feld && ['.enda', '.aend', '.end'].includes((mn || '').toLowerCase())) {
+      const f = this.feld; this.feld = null; const n = f.n === null ? f.max : f.n, b = [];
+      for (let i = 0; i < n; i++) { const v = f.werte[i] === undefined ? f.vorgabe : f.werte[i]; for (let q = 0; q < f.gr; q++) b.push((v >>> (8 * q)) & 255); }
+      if (b.length) this.emit(b);
+      if (f.k) this.laengen[f.k] = b.length;
       return;
     }
     if ((mn || '').toLowerCase() === '.array') {
-      const m = arg.match(/^([A-Za-z_@?][\w@?]*)?\s*\[(.*?)\]\s*(?:\.(byte|word|long|dword))?/i);
+      let t = arg.trim(), n0 = label, m;
+      if (!n0) { m = t.match(/^([A-Za-z_@?][\w@?]*)\s*/); if (!m) throw new AsmFehler('.array: Name fehlt'); n0 = m[1]; t = t.slice(m[0].length); }
+      m = t.match(/^(?:\[(.*?)\]|([^.=\s][^=\s]*))?\s*(\.(?:byte|word|long|dword))?\s*(?:=\s*(.+))?$/i);
       if (!m) throw new AsmFehler('.array: name [anzahl] .typ erwartet');
-      const n0 = m[1] || label; if (n0) this.setze(z, n0, this.pc);
-      this.feld = { n: this.wertMuss(z, m[2]), gr: { byte: 1, word: 2, long: 3, dword: 4 }[(m[3] || 'byte').toLowerCase()], werte: [], pos: 0 };
+      const nt = m[1] !== undefined ? m[1].trim() : m[2], gr = (this.typVon(m[3]) || { gr: 1 }).gr;
+      this.setze(z, n0, this.pc); const k = this.voll(n0); this.felder[k] = { gr, st: null };
+      this.feld = { k, n: nt ? this.wertMuss(z, nt) : null, gr, werte: [], pos: 0, max: 0, vorgabe: m[4] !== undefined ? this.wertMuss(z, m[4]) : 0 };
+      if (this.feld.n !== null) this.laengen[k] = this.feld.n * gr;
       return;
     }
     if (p.danach) { if (label) this.setze(z, label, this.pc); this.zeile(z, p.danach); return; }
@@ -3018,37 +3141,38 @@ class Assembler {
       return;
     }
     if (mn === '.proc' || mn === '.local') {
-      let name = label || arg.split(/[\s,(]/)[0];
-      // .proc name(.byte x).reg – Parameter in Registern (MADS)
-      const pm = mn === '.proc' && /\((.*)\)\s*\.reg\b/i.exec(arg);
+      // .proc name [,adresse] [(.byte a .word b)] [.reg|.var]   ·   .local [name] [,adresse]   ·   .local +name (Bereich weiterführen)
+      let rest = arg, name = label, dazu = false;
+      if (mn === '.local' && rest[0] === '+') { dazu = true; rest = rest.slice(1).trim(); }
+      if (!name) { const nm = rest.match(/^([A-Za-z_@?][\w@?.]*)\s*/); if (nm) { name = nm[1]; rest = rest.slice(nm[0].length); } }
+      const pm = mn === '.proc' && /\(\s*(\..*)\)\s*(\.reg|\.var)?\s*$/i.exec(rest);
       if (pm) {
-        const liste = []; let typ = '.byte';
-        for (const t of pm[1].split(/[\s,]+/).filter(Boolean)) { if (t[0] === '.') typ = t.toLowerCase(); else liste.push({ typ, regs: t.toLowerCase() }); }
+        const lst = []; let typ = '.byte';
+        for (const t of pm[1].split(/[\s,]+/).filter(Boolean)) { if (t[0] === '.') typ = t.toLowerCase(); else lst.push({ typ, regs: t.toLowerCase(), n: t }); }
+        lst.art = (pm[2] || '').toLowerCase(); rest = rest.slice(0, pm.index);
         this.procParams = this.procParams || {};
-        this.procParams[(this.scope.concat([name]).join('.')).toLowerCase()] = liste;
+        this.procParams[(this.scope.concat([name]).join('.')).toLowerCase()] = lst;
       }
+      const am = rest.match(/^,\s*(.+?)\s*$/), neuAdr = am ? this.wertMuss(z, am[1]) : null;
       if (!name) name = '__lokal' + (++this.lokalnr);
-      const kk = this.voll(name);
-      if (mn === '.local' && this.definiert.has(kk)) { /* .local darf wieder geöffnet werden */ }
-      else this.setze(z, name, this.pc);
-      this.scope.push(name);
-      this.blockstart.push({ name: this.scope.join('.').toLowerCase(), pc: this.pc });
+      const block = { proc: mn === '.proc', alt: null, zurueck: null };
+      if (dazu) {
+        const sc = this.scope.map(x => x.toLowerCase()), n = name.toLowerCase(); let k = n;
+        for (let i = sc.length; i >= 0; i--) { const q = sc.slice(0, i).concat([n]).join('.'); if (this.definiert.has(q)) { k = q; break; } }
+        block.alt = { scope: this.scope, makroIdx: this.makroIdx }; this.scope = k.split('.'); this.makroIdx = [];
+      } else {
+        if (neuAdr !== null) { block.zurueck = { ab: this.pc, neu: neuAdr }; this.pc = neuAdr; }       // andere Zieladresse, abgelegt wird hier weiter
+        const kk = this.voll(name);
+        if (mn === '.local' && this.definiert.has(kk)) { /* .local darf wieder geöffnet werden */ }
+        else this.setze(z, name, this.pc);
+        this.scope.push(name);
+      }
+      block.name = this.scope.join('.').toLowerCase(); block.pc = this.pc; block.dazu = dazu;
+      this.blockstart.push(block);
       return;
     }
-    // MADS: ein anonymes Label „@“ vor einem Befehl gilt erst nach dessen Operand
-    // (in der Zeile selbst zeigt @- auf das vorige, @+ auf dieses)
-    // Ausnahme Makroaufruf („@  FoundGround“): das @ markiert den Anfang des Makros und zählt sofort –
-    // ein @+ im Makro ohne eigenes folgendes @ zeigt dann (wie bei MADS) auf das nächste @ HINTER dem Aufruf.
-    if (label === '@' && mn && !mn.startsWith('.') && this.makros[mn.toLowerCase()]) {
-      this.anonJetzt.push(this.pc);
-      this.zeileRest(z, p);
-      return;
-    }
-    if (label === '@' && mn && !mn.startsWith('.')) {
-      const anonPc = this.pc;
-      try { this.zeileRest(z, p); } finally { this.anonJetzt.push(anonPc); }
-      return;
-    }
+    if (label === '@' && mn && this.letzter && this.anonJetzt.length && /^@-\d?$/.test(arg)) this.meldeWarnung(z, arg + ' meint hier das @ in derselben Zeile (MADS seit 2021) – ältere Versionen wie MADS 2.0.9 sprangen zum @ davor');
+    // „@  bne @+“: das @ gilt ab hier – @- in derselben Zeile meint also dieses, @+ das nächste (wie MADS)
     if (label) this.setze(z, label, this.pc);
     if (!mn) return;
     this.zeileRest(z, p);
@@ -3057,11 +3181,15 @@ class Assembler {
     let { label, mn, arg, rep } = p;
     if (mn === '.endp' || mn === '.endl' || mn === '.end') {
       if (!this.scope.length) { if (mn === '.end') { this.meldeWarnung(z, '.end ohne offenen Block (.proc/.local …) – wird übergangen, wie bei MADS. Vermutlich ein .end zu viel oder ein auskommentiertes .proc davor.'); return; } throw new AsmFehler(mn + ' ohne passenden Anfang'); }
+      this.varAblegen(this.blockstart.length - 1);
       const b = this.blockstart.pop();
-      if (b) this.laengen[b.name] = this.pc - b.pc;
-      this.scope.pop(); return;
+      if (b && !b.dazu) this.laengen[b.name] = this.pc - b.pc;
+      if (b && b.zurueck) { this.pc = b.zurueck.ab + this.pc - b.zurueck.neu; const sg = this.segs[this.segs.length - 1]; if (sg && sg.ende === this.ladepc) sg.pcEnde = this.pc; }
+      if (b && b.alt) { this.scope = b.alt.scope; this.makroIdx = b.alt.makroIdx; } else this.scope.pop();
+      return;
     }
     // Hochsprachen-Konstrukte
+    mn = { '.while': '#while', '.test': '#if', '.endw': '#end', '.endt': '#end' }[mn] || mn;
     if (mn === '#if' || mn === '#while' || mn === '#else' || mn === '#end' || mn === '#cycle') { this.hochsprache(z, mn, arg); return; }
     // kombinierte Befehle: lda:sta adr
     if (mn.indexOf(':') > 0 && !rep) {
@@ -3080,29 +3208,31 @@ class Assembler {
       return;
     }
     if (rep !== null) {
-      const n = this.wertMuss(z, rep);
+      const n = this.wertMuss(z, rep); this.wiederTiefe++;
+      if (/\.r\b/i.test(arg)) arg = arg.replace(/(^|[^\w.@?])\.r(?![\w.])/gi, '$1#');
       for (let k = 0; k < n; k++) {
-        // '#' wird zum Zähler, ausser direkt als Immediate-Zeichen eines Befehls
-        let a = arg;
+        // '#' wird zum Zähler, ausser direkt als Immediate-Zeichen eines Befehls; %%1 und name:1 meinen ebenfalls den Zähler
+        let a = arg.replace(/%%1(?!\d)|(?<=[A-Za-z_?])\d*:1(?!\d)/g, x => x.replace(/%%1|:1/, String(k)));
         if (!(MNEMONICS.has(mn.slice(0, 3)) && /^#/.test(a))) a = a.replace(/#/g, String(k));
         else a = '#' + a.slice(1).replace(/#/g, String(k));
         this.zeile(z, { label: null, mn, arg: a, rep: null });
       }
+      this.wiederTiefe--;
       return;
     }
 
     // ---- Makro-Aufruf (Labels darin sind lokal)
-    if (this.makros[mn]) {
-      const mk = this.makros[mn];
-      let args = liste(arg);
-      if (args.length === 1) {
+    const mk = this.makroVon(mn);
+    if (mk) {
+      let args = mk.trenner && mk.trenner !== ',' && mk.trenner !== ' ' ? arg.split(mk.trenner).map(x => x.trim()) : liste(arg);
+      if (args.length === 1 && (!mk.trenner || mk.trenner === ' ')) {
         // MADS: Parameter dürfen auch durch Leerzeichen getrennt sein (Text in Anführungszeichen bleibt ganz)
         const teile = []; let cur = '', q = null, tiefe = 0;
         for (const c of args[0]) {
           if (q) { cur += c; if (c === q) q = null; continue; }
           if (c === '"' || (c === "'" && !/[A-Za-z0-9_]$/.test(cur))) { q = c; cur += c; continue; }
-          if (c === '(' || c === '[') tiefe++;
-          if (c === ')' || c === ']') tiefe--;
+          if (c === '(' || c === '[' || c === '{') tiefe++;
+          if (c === ')' || c === ']' || c === '}') tiefe--;
           if (/\s/.test(c) && tiefe === 0) { if (cur) teile.push(cur); cur = ''; continue; }
           cur += c;
         }
@@ -3110,35 +3240,40 @@ class Assembler {
         // Leerzeichen um Rechenzeichen gehören zum Ausdruck: nur trennen, wenn alle Teile für sich stehen
         if (teile.length > 1 && !teile.some(t => /^[-+*/&|^<>=]+$/.test(t))) args = teile;
       }
+      args = args.map(x => /^"[^"]*"$/.test(x) ? x.slice(1, -1) : x);       // "…" übergibt den Text ohne die Anführungszeichen
       const namen = mk.params.map(x => x.toLowerCase());
       // „:2 lda #:1“: das :n am Zeilenanfang ist die Wiederholung, kein Parameter (MADS) – nur der Rest wird ersetzt
-      const ersatz = t => { const vorn = (t.match(/^\s+:\d+(?=\s)/) || [''])[0]; return vorn + t.slice(vorn.length)
-        .replace(/(?:%%|:)(\d)/g, (m, d) => d === '0' ? String(args.length) : (args[d - 1] ?? ''))
-        .replace(/(?:%%|:)([A-Za-z_]\w*)/g, (m, n) => { const i = namen.indexOf(n.toLowerCase()); return i >= 0 ? (args[i] ?? '') : m; }); };
+      const ersatz = t => { let vorn = (t.match(/^\s+:\d+(?=\s)/) || [''])[0]; if (vorn && /^[A-Za-z_@.?]/.test(args[parseInt(vorn.trim().slice(1), 10) - 1] || '')) vorn = ''; return vorn + t.slice(vorn.length)
+        .replace(/(?:%%|:)(\d)/g, (m, d) => d === '0' ? String(args.length) : (args[d - 1] ?? '-1'))
+        .replace(/(?:%%|:)([A-Za-z_@?][\w@?]*)/g, (m, n) => { const i = namen.indexOf(n.toLowerCase()); return i >= 0 ? (args[i] ?? '-1') : m; }); };
       this.makroZaehler = this.makroZaehler || {};
       const nr = this.makroZaehler[mn] = (this.makroZaehler[mn] === undefined ? 0 : this.makroZaehler[mn] + 1);
-      this.scope.push(mn + nr);
+      this.scope.push(mn + nr); this.makroIdx = this.makroIdx.concat([this.scope.length - 1]);
+      ersatz.makro = true;
+      const wennTiefe = this.wenn.length, makroIdxAlt = this.makroIdx;
       // MADS: anonyme Labels (@, @+, @-) gelten nur innerhalb dieses Makro-Aufrufs
       const schluessel = mn + nr, aussenJetzt = this.anonJetzt, aussenVorher = this.anonVorher;
       this.anonMakroAlt = this.anonMakroAlt || {}; this.anonMakro = this.anonMakro || {};
       this.anonVorher = this.anonMakroAlt[schluessel] || []; this.anonJetzt = this.anonMakro[schluessel] = [];
       (this.anonAussen = this.anonAussen || []).push({ jetzt: aussenJetzt, vorher: aussenVorher });
       try { this.block(mk.koerper, ersatz); }
-      finally { this.scope.pop(); this.anonAussen.pop(); this.anonJetzt = aussenJetzt; this.anonVorher = aussenVorher; }
+      finally { if (this.makroAus) { this.makroAus = false; this.wenn.length = wennTiefe; } this.makroIdx = makroIdxAlt.slice(0, -1); this.scope.pop(); this.anonAussen.pop(); this.anonJetzt = aussenJetzt; this.anonVorher = aussenVorher; }
       return;
     }
 
     if (mn.startsWith('.put')) {
       // .put [index] = wert  – Byte im MADS-Puffer ändern
-      const pm = (mn.slice(4) + ' ' + arg).trim().match(/^\[(.*)\]\s*=\s*(.*)$/);
-      if (!pm) throw new AsmFehler('.put [index] = wert erwartet');
+      const roh = (mn.slice(4) + ' ' + arg).trim(), pm = roh.match(/^\[([^\]]*)\]\s*=\s*(.*)$/) || [roh, '0', roh];      // ohne [index]: ab 0
       const b = this.puffer || (this.puffer = new Uint8Array(65536));
-      b[this.wertMuss(z, pm[1]) & 0xFFFF] = this.wertMuss(z, pm[2]) & 255;
+      let ab = this.wertMuss(z, pm[1]); for (const x of liste(pm[2])) b[ab++ & 0xFFFF] = this.wertMuss(z, x) & 255;
       return;
     }
     switch (mn) {
       case 'org': case '*=': {
         let ar = arg;
+        if (!this.scope.length) this.varAblegen(-1);
+        // org [a($FFFA),…],adresse: eigene Bytes vor dem Blockkopf
+        { const km = ar.match(/^\[(.*)\]\s*,(.*)$/); if (km && /[(\s'",]|^\w+$/.test(km[1])) { const alt = this.segs.length; this.segs.push({ start: 0, ende: 0, daten: [], roh: true, ohneAdr: true }); const lp = this.ladepc, pc = this.pc, kf = this.kopf; this.ladepc = null; this.kopf = false; this.dta(z, km[1]); this.ladepc = lp; this.pc = pc; this.kopf = kf; void alt; ar = km[2].trim(); this.vorKopf = true; } }
         if (/^r:/i.test(ar)) {      // org r:adr  -> für adr übersetzen, an aktueller Stelle ablegen
           const v = this.wertMuss(z, ar.slice(2));
           const lade = this.ladepc;
@@ -3146,6 +3281,7 @@ class Assembler {
           this.neuesSegment(); return;
         }
         const a = liste(ar).map(x => this.wertMuss(z, x));
+        if (a.length === 1 && a[0] === this.pc && this.ladepc !== null && this.pc !== this.ladepc) return;   // org * im verschobenen Block: nichts zu tun
         this.pc = a[0]; this.ladepc = a.length > 1 ? a[1] : a[0];
         this.neuesSegment(); return;
       }
@@ -3160,9 +3296,10 @@ class Assembler {
         if ((mn === '.byte' || mn === '.db') && !teile.some(x => x !== '')) { this.emit([0]); return; }   // MADS: leeres .byte = ein Nullbyte
         for (const x of teile) {
           if (x === '') continue;
+          { const rh = this.reihe(z, x); if (rh) { this.emit(rh.map(v => v & 255)); continue; } }
           if (erste && versatzErlaubt && /^[+-]/.test(x)) { plus = this.wertMuss(z, x); erste = false; continue; }
           erste = false;
-          if (/^\.\d/.test(x)) break;                 // MADS bricht hier ab
+          if (/^\.\d/.test(x) || mn !== '.byte' && mn !== '.db' && /^\.[a-z]/i.test(x)) { this.meldeWarnung(z, mn + ': MADS liest ab „' + x + '“ nicht weiter, der Rest der Zeile fehlt im Programm – mit .byte statt ' + mn + ' klappt es'); break; }
           const kp = this.kettePlus(z, x, mn);
           if (kp) { this.emit(kp.map(c => (c + plus) & 255)); continue; }
           if (plus) {
@@ -3179,9 +3316,13 @@ class Assembler {
         }
         return;
       }
-      case '.wo': case '.word': case '.dw':
+      case '.wo': case '.word': case '.dw': case '.long': case '.dword':
+        if (!arg.trim() && mn !== '.wo') { this.emit(new Array({ '.long': 3, '.dword': 4 }[mn] || 2).fill(0)); return; }
+        if (mn === '.long' || mn === '.dword') { for (const x of this.datenliste(arg)) { const n = mn === '.long' ? 3 : 4; for (const v of this.reihe(z, x) || [x === '' ? 0 : this.wertMuss(z, x)]) this.emit([v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255].slice(0, n)); } return; }
         for (const x of this.datenliste(arg)) {
           if (x === '') { this.emit([0, 0]); continue; }
+          { const rh = this.reihe(z, x); if (rh) { for (const v of rh) this.emit([v & 255, (v >> 8) & 255]); continue; } }
+          if (mn === '.wo' && /^\.[a-z]/i.test(x)) { this.meldeWarnung(z, '.wo: MADS liest ab „' + x + '“ nicht weiter – mit .word statt .wo klappt es'); break; }
           const s = this.zeichenkette(x);
           if (s && x[0] === '"') { this.emit(s); continue; }
           const v = this.wertMuss(z, x); this.emit([v & 255, (v >> 8) & 255]);
@@ -3190,37 +3331,77 @@ class Assembler {
       case '.dbyte':    // Wort, höherwertiges Byte zuerst
         for (const x of this.datenliste(arg)) { const v = this.wertMuss(z, x); this.emit([(v >> 8) & 255, v & 255]); }
         return;
-      case '.long':     // 3 Bytes
-        for (const x of this.datenliste(arg)) { const v = this.wertMuss(z, x); this.emit([v & 255, (v >> 8) & 255, (v >> 16) & 255]); }
-        return;
-      case '.dword':    // 4 Bytes
-        for (const x of this.datenliste(arg)) { const v = this.wertMuss(z, x); this.emit([v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255]); }
-        return;
       case '.var': {
-        // .var a, b=5 .byte  oder  .var .word x, y   – Platz am Ende des Programms (MADS), mit Anfangswert
-        const tm = arg.match(/\.(byte|word|long|dword)\b/i);
-        const gr = tm ? { byte: 1, word: 2, long: 3, dword: 4 }[tm[1].toLowerCase()] : 1;
-        const rest = tm ? (arg.slice(0, tm.index) + ' ' + arg.slice(tm.index + tm[0].length)) : arg;
-        for (const teil of liste(rest.trim())) {
-          const m = teil.trim().match(/^([A-Za-z_@?][\w@?]*)\s*(?:=\s*(.+))?$/);
-          if (!m) { if (teil.trim()) throw new AsmFehler('.var: Name erwartet'); continue; }
-          this.varOffen.push({ k: this.voll(m[1]), gr, init: m[2] !== undefined ? m[2] : null, z });
+        // .var a, b=5 .byte  ·  .var .word x, y  ·  .var a :256 .byte  ·  .var a,b .byte = $a000  ·  .var p punkt
+        const vl = this.varListe(z, arg);
+        let adr = vl.adr !== null ? this.wertMuss(z, vl.adr) : null;
+        // gehört zum umgebenden .proc, sonst zum innersten .local
+        let besitzer = this.blockstart.length - 1; for (let i = besitzer; i >= 0; i--) if (this.blockstart[i].proc) { besitzer = i; break; }
+        for (const v of vl.namen) {
+          const k = this.vollOhneMakro(v.n);
+          if (this.definiert.has(k) || this.varOffen.some(q => q.k === k)) { this.meldeFehler(z, 'Label doppelt definiert: ' + v.n); continue; }
+          if (adr !== null) { this.definiert.add(k); this.sym[k] = adr; this.ortMerken(z, k); this.felderSetzen(k, v.typ.st, adr); adr += v.typ.gr * v.mal; continue; }
+          (this.varTyp = this.varTyp || {})[k] = v.typ.gr;
+          this.varOffen.push({ k, gr: v.typ.gr, st: v.typ.st, mal: v.mal, init: v.init, z, besitzer });
         }
         return;
       }
       case '.zpvar': {
         // .zpvar = $90 legt den Anfang fest; .zpvar a, b .byte / .word verteilt Zeropage-Adressen (MADS, Anfang $80)
-        let m = arg.match(/^=\s*(.+)$/);
+        const m = arg.match(/^=\s*(.+)$/);
         if (m) { this.zpvarAdr = this.wertMuss(z, m[1]); return; }
-        m = arg.match(/^(.*?)\s+\.(byte|word|long|dword)\s*$/i) || [null, arg, 'byte'];
-        const gr = { byte: 1, word: 2, long: 3, dword: 4 }[m[2].toLowerCase()];
-        for (const n of m[1].split(/[\s,]+/).filter(Boolean)) {
-          if (this.zpvarAdr === undefined) this.zpvarAdr = 0x80;
-          this.sym[this.voll(n)] = this.zpvarAdr; this.zpvarAdr += gr;
+        const vl = this.varListe(z, arg);
+        if (vl.adr !== null) this.zpvarAdr = this.wertMuss(z, vl.adr);
+        if (this.zpvarAdr === undefined) this.zpvarAdr = 0x80;
+        for (const v of vl.namen) {
+          const k = this.vollOhneMakro(v.n);
+          if (this.definiert.has(k)) { this.meldeFehler(z, 'Label doppelt definiert: ' + v.n); continue; }
+          this.definiert.add(k); this.sym[k] = this.zpvarAdr; this.ortMerken(z, k); this.felderSetzen(k, v.typ.st, this.zpvarAdr);
+          this.zpvarAdr += v.typ.gr * v.mal;
           if (this.zpvarAdr > 256) throw new AsmFehler('.zpvar: Zeropage voll');
         }
         return;
       }
+      case '.use': case '.using': {
+        const o = this.using[this.scope.join('.').toLowerCase()] = this.using[this.scope.join('.').toLowerCase()] || [];
+        for (const n of arg.split(/[\s,]+/).filter(Boolean)) o.push(n.toLowerCase());
+        return;
+      }
+      case '.pages': this.seiten.push({ von: this.pc >> 8, n: arg ? this.wertMuss(z, arg) : 1, z }); return;
+      case '.endpg': case '.pgend': {
+        const p0 = this.seiten.pop(); if (!p0) throw new AsmFehler('.endpg ohne .pages');
+        if (((this.pc - 1) >> 8) - p0.von >= p0.n) this.meldeWarnung(z, 'Der .pages-Block ab Zeile ' + p0.z.n + ' passt nicht in ' + p0.n + ' Speicherseite(n)');
+        return;
+      }
+      case '.exit': case '.exitm': if (this.makroIdx.length) this.makroAus = true; return;
+      case 'lmb': this.bankNr = this.wertMuss(z, arg.replace(/^#/, '')) & 255; return;
+      case 'nmb': this.bankNr = (this.bankNr + 1) & 255; return;
+      case 'rmb': this.bankNr = 0; return;
+      case '.segdef': {
+        const t = this.leerListe(arg); if (t.length < 3) throw new AsmFehler('.segdef: name adresse länge erwartet');
+        this.segmentDef[t[0].toLowerCase()] = { name: t[0], von: this.wertMuss(z, t[1]), n: this.wertMuss(z, t[2]), pc: null }; return;
+      }
+      case '.segment': case '.endseg': {
+        const jetzt = { pc: this.pc, ladepc: this.ladepc };
+        if (this.segmentAus) { const q = this.segmentAus.seg; q.pc = this.pc; if (this.pc - q.von > q.n) this.meldeFehler(z, 'Segment ' + q.name + ' ist zu groß'); }
+        if (mn === '.endseg') { if (!this.segmentAus) throw new AsmFehler('.endseg ohne .segment'); ({ pc: this.pc, ladepc: this.ladepc } = this.segmentAus.zurueck); this.segmentAus = null; this.neuesSegment(); return; }
+        const sg = this.segmentDef[arg.trim().toLowerCase()]; if (!sg) throw new AsmFehler('Segment nicht definiert: ' + arg);
+        this.segmentAus = { seg: sg, zurueck: this.segmentAus ? this.segmentAus.zurueck : jetzt };
+        this.pc = this.ladepc = sg.pc === null ? sg.von : sg.pc; this.neuesSegment(); return;
+      }
+      case '.cbm':
+        for (const x of this.leerListe(arg)) { const q = x.match(/^(["'])(.*)\1$/); if (!q) { this.emit([this.byteWert(z, x)]); continue; } this.emit(Array.from(q[2]).map(c => { const v = c.charCodeAt(0) & 255; return v >= 97 && v <= 122 ? v - 96 : v === 64 ? 0 : v; })); }
+        return;
+      case '.cb': {
+        let plus = 0, erste = true;
+        for (const x of this.leerListe(arg)) {
+          if (erste && /^\+/.test(x)) { plus = this.wertMuss(z, x); erste = false; continue; }
+          erste = false; const s = this.zeichenkette(x.replace(/^"(.*)"(\*?)$/, "'$1'$2"));
+          if (s) { s[s.length - 1] ^= 0x80; this.emit(s.map(c => (c + plus) & 255)); } else this.emit([(this.wertMuss(z, x) + plus) & 255]);
+        }
+        return;
+      }
+      case '.fl': for (const x of arg.split(/[\s,]+/).filter(Boolean)) this.emit(this.fliess(x)); return;
       case '.he':
         for (const x of arg.split(/[\s,]+/).filter(Boolean)) this.emit([parseInt(x, 16)]);
         return;
@@ -3240,13 +3421,13 @@ class Assembler {
         }
         return;
       }
-      case 'ert': {
+      case '.error': case 'ert': {
         const ea = liste(arg);
+        if (/^['"]/.test(arg)) { if (this.letzter) this.meldeFehler(z, ea.map(x => /^['"]/.test(x) ? x.slice(1, -1) : '$' + (this.wert(x) || 0).toString(16).toUpperCase()).join('')); return; }
         const v = this.wert(ea[0]);
         if (this.letzter && v) this.meldeFehler(z, ea[1] ? ea[1].replace(/^['"]|['"]$/g, '') : 'ert-Bedingung erfüllt: ' + arg);
         return;
       }
-      case '.error': if (this.letzter) this.meldeFehler(z, arg.replace(/^['"]|['"]$/g, '')); return;
       case '.print': case '.echo':
         if (this.letzter) this.ausgaben.push(liste(arg).map(x => {
           const s = /^['"]/.test(x) ? x.slice(1, -1) : null;
@@ -3257,6 +3438,7 @@ class Assembler {
       case 'ini': case 'run': {
         const v = this.wertMuss(z, arg), ziel = mn === 'ini' ? 0x2E2 : 0x2E0;
         if (!this.kopf) throw new AsmFehler(mn + ' geht nicht mit opt h- (die Datei hat dort keine Blockköpfe)');
+        if (!this.scope.length) this.varAblegen(-1);
         this.segs.push({ roh: false,  start: ziel, ende: ziel + 2, daten: [v & 255, (v >> 8) & 255], fest: true });
         if (this.ladepc !== null) this.neuesSegment();
         return;
@@ -3266,20 +3448,29 @@ class Assembler {
         if (/h\+/i.test(arg)) this.kopf = true;
         if (/f\+/i.test(arg)) this.fuellen = true;       // f+: Lücken zwischen den Blöcken mit $FF füllen (nur bei h-)
         if (/f-/i.test(arg)) this.fuellen = false;
+        if (/o-/i.test(arg)) this.stumm = true;          // o-: übersetzen, aber nichts in die Datei schreiben
+        if (/o\+/i.test(arg)) this.stumm = false;
+        if (/r\+/i.test(arg)) this.optR = true;          // r+: mva/mwa … laden denselben Wert nicht zweimal
+        if (/r-/i.test(arg)) this.optR = false;
         return;
       case 'end': case '.en': this.ende = true; return;
       case '.def': {
-        const m = arg.match(/^([A-Za-z_@?][\w@?.]*)\s*(?:=\s*(.*))?$/);
+        // .def name [= wert]: gilt im umgebenden .proc/.local (nicht nur im Makro), .def :name global, .def ?n++
+        const dz = arg.match(/^(:?[A-Za-z_@?][\w@?.]*)\s*(\+\+|--|\+=|-=)\s*(.*)$/);
+        const m = dz ? [arg, dz[1], '(' + dz[1].replace(':', '') + ')' + dz[2][0] + '(' + (dz[3] || '1') + ')'] : arg.match(/^(:?[A-Za-z_@?][\w@?.]*)\s*(?:=\s*(.*))?$/);
         if (!m) throw new AsmFehler('.def: Name fehlt');
-        const k = this.voll(m[1]);
+        const k = m[1][0] === ':' ? m[1].slice(1).toLowerCase() : this.vollOhneMakro(m[1]);
+        this.ortMerken(z, k);
+        if (m[1].replace(':', '')[0] === '?') { this.definiert.add(k); this.sym[k] = m[2] !== undefined ? this.wert(m[2]) : this.pc; return; }
         if (this.defZeilen.has(k)) throw new AsmFehler('.def: ' + m[1] + ' ist schon definiert');
         this.defZeilen.set(k, 1);
         this.definiert.add(k);
-        this.sym[k] = m[2] !== undefined ? this.wert(m[2]) : 1; return;
+        this.sym[k] = m[2] !== undefined ? this.wert(m[2]) : this.ladepc === null ? 1 : this.pc; return;
       }
       case 'icl': {
         const name = arg.replace(/^['"]|['"]$/g, '');
-        this.block(this.zeilenVon(name), null); return;
+        let q; if (!/\.[^./\\]*$/.test(name)) try { q = this.zeilenVon(name + '.asm'); } catch (e) { }     // MADS: ohne Endung ist .asm gemeint
+        this.block(q || this.zeilenVon(name), null); return;
       }
       case '.get': case '.sav': {
         // .get [index] 'datei' [,versatz [,länge]]  – Datei in den MADS-Puffer laden
@@ -3291,7 +3482,7 @@ class Assembler {
         if (mn === '.get') {
           const name = (a[0] || '').replace(/^['"]|['"]$/g, '');
           const d = this.bindatei(name);
-          const off = a[1] ? this.wertMuss(z, a[1]) : 0;
+          let off = a[1] ? this.wertMuss(z, a[1]) : 0; if (off < 0) off = Math.max(0, d.length + off);      // negativ: vom Dateiende aus
           const len = a[2] ? this.wertMuss(z, a[2]) : d.length - off;
           for (let q = 0; q < len && off + q < d.length; q++) b[(idx + q) & 0xFFFF] = d[off + q];
         } else {
@@ -3306,7 +3497,7 @@ class Assembler {
         const a = liste(arg);
         const name = a[0].replace(/^['"]|['"]$/g, '');
         let d = this.bindatei(name);
-        const off = a[1] ? this.wertMuss(z, a[1]) : 0;
+        let off = a[1] ? this.wertMuss(z, a[1]) : 0; if (off < 0) off = Math.max(0, d.length + off);      // negativ: vom Dateiende aus
         const len = a[2] ? this.wertMuss(z, a[2]) : d.length - off;
         this.emit(Array.from(d.slice(off, off + len))); return;
       }
@@ -3314,6 +3505,29 @@ class Assembler {
     this.befehl(z, mn, arg);
   }
 
+  // Werte an Kommas und Leerzeichen trennen (Texte und Klammern bleiben ganz)
+  leerListe(a) {
+    const out = []; for (const x of liste(a)) { let rest = x; for (;;) { const t = this.leerTeilen(rest); if (!t) { if (rest.trim()) out.push(rest.trim()); break; } out.push(t[0]); rest = t[1]; } } return out;
+  }
+  // sin(mitte,höhe,länge[,von,bis]), cos(…), rnd(von,bis,anzahl): Tabelle ausrechnen (MADS); sonst null
+  reihe(z, x) {
+    const m = x.match(/^(sin|cos|rnd)\s*\((.*)\)$/i); if (!m) return null;
+    const p = liste(m[2]).map(y => this.wertMuss(z, y)); if (p.length < 3) throw new AsmFehler(m[1] + ': drei oder fünf Werte erwartet');
+    const out = [], runde = v => { const u = Math.floor(v), d = v - u; return Math.abs(d - 0.5) < 1e-12 ? (u % 2 ? u + 1 : u) : Math.round(v); };   // wie Pascal: ,5 zur geraden Zahl
+    if (/^rnd$/i.test(m[1])) { for (let i = 0; i < p[2]; i++) out.push(p[0] + Math.floor(Math.random() * (p[1] - p[0] + 1))); return out; }
+    const f = /^cos$/i.test(m[1]) ? Math.cos : Math.sin, von = p.length > 3 ? p[3] : 0, bis = p.length > 4 ? p[4] : p[2] - 1;
+    for (let i = von; i <= bis; i++) out.push(p[0] + runde(p[1] * f(i * 2 * Math.PI / p[2])));
+    return out;
+  }
+  // Fließkommazahl im Atari-Format: 6 Bytes BCD
+  fliess(t) {
+    const m = t.trim().match(/^([+-]?)(\d*)(?:\.(\d*))?(?:e([+-]?\d+))?$/i); if (!m || !(m[2] || m[3])) throw new AsmFehler('Zahl erwartet: ' + t);
+    let z = (m[2] || '') + (m[3] || ''), k = (m[2] || '').length + parseInt(m[4] || '0', 10);      // Wert = 0,ziffern * 10^k
+    const l = z.match(/^0*/)[0].length; z = z.slice(l); k -= l; if (!z) return [0, 0, 0, 0, 0, 0];
+    if (((k % 2) + 2) % 2) { z = '0' + z; k++; }
+    z = (z + '0000000000').slice(0, 10); const e = 0x40 + k / 2 - 1;
+    return [(e & 0x7F) | (m[1] === '-' ? 0x80 : 0)].concat([0, 2, 4, 6, 8].map(i => parseInt(z.substr(i, 2), 16)));
+  }
   // Datenliste: Kommas, aber auch Leerzeichen zwischen zwei Werten trennen (MADS)
   datenliste(a) {
     const roh = liste(a);
@@ -3322,7 +3536,7 @@ class Assembler {
     for (const x of roh) {
       if (x === '') { out.push(''); continue; }
       if (/["']/.test(x) && !/^'.'$/.test(x)) { out.push(x); continue; }
-      const teile = x.split(/(?<=[\w)\]'])\s+(?=[\w$%(\['<>])/);
+      const teile = x.split(/(?<=[\w)\]'])(?<!\.(?:lo|hi|len|adr|not|and|or|xor|mod|def|sizeof))\s+(?!\.?(?:and|or|xor|mod)\b)(?=[\w$%(\['<>])/i);
       for (const t of teile) out.push(t.trim());
     }
     // leere Einträge zwischen Kommas: liste() verschluckt sie, darum direkt prüfen
@@ -3331,8 +3545,8 @@ class Assembler {
       for (const c of a) {
         if (q) { cur += c; if (c === q) q = null; continue; }
         if (c === '"') { q = c; cur += c; continue; }
-        if (c === '(' || c === '[') tiefe++;
-        if (c === ')' || c === ']') tiefe--;
+        if (c === '(' || c === '[' || c === '{') tiefe++;
+        if (c === ')' || c === ']' || c === '}') tiefe--;
         if (c === ',' && tiefe === 0) { roh2.push(cur.trim()); cur = ''; continue; }
         cur += c;
       }
@@ -3340,7 +3554,7 @@ class Assembler {
       const out2 = [];
       for (const x of roh2) {
         if (x === '' || /["']/.test(x)) { out2.push(x); continue; }
-        for (const t of x.split(/(?<=[\w)\]'])\s+(?=[\w$%(\['<>])/)) out2.push(t.trim());
+        for (const t of x.split(/(?<=[\w)\]'])(?<!\.(?:lo|hi|len|adr|not|and|or|xor|mod|def|sizeof))\s+(?!\.?(?:and|or|xor|mod)\b)(?=[\w$%(\['<>])/i)) out2.push(t.trim());
       }
       return out2;
     }
@@ -3357,12 +3571,12 @@ class Assembler {
       if (q) { if (c === q) q = null; continue; }
       if (c === "'" && a[i + 2] === "'") { i += 2; continue; }
       if (c === '"') { q = c; continue; }
-      if (c === '(' || c === '[') tiefe++;
-      if (c === ')' || c === ']') tiefe--;
+      if (c === '(' || c === '[' || c === '{') tiefe++;
+      if (c === ')' || c === ']' || c === '}') tiefe--;
       if (/\s/.test(c) && tiefe === 0) {
         const l = a.slice(0, i).replace(/\s+$/, ''), r = a.slice(i).replace(/^\s+/, '');
         if (!l || !r) continue;
-        if (/[-+*/&|^<>=,#(\[!~%]$/.test(l)) continue;
+        if (/[-+*/&|^<>=,#(\[!~%]$/.test(l) && !/,\s*[xy]\s*[-+]$/i.test(l)) continue;
         if (/^[-+*/&|^<>=,)\]%]/.test(r) && !/^[<>^][\w$(]/.test(r) || /^(\.and|\.or|\.not|\.mod)\b/i.test(r)) continue;
         if (/(\.and|\.or|\.not|\.len|\.adr|\.hi|\.lo|\.def)$/i.test(l)) continue;
         if (++gefunden >= anzahl) return l;
@@ -3377,8 +3591,9 @@ class Assembler {
   // (so landen +$40/+$80/+$C0 als Farbbits in ANTIC-Modus 6/7). MADS 1.9.9 rechnete andersherum.
   // .sb rechnet weiter erst ATASCII + Versatz, dann um.
   kettePlus(z, x, mn) {
-    const m = x.match(/^([cdCD])?(["'])(.*)\2(\*?)\s*([+-].+)$/);
+    const m = x.match(/^([cdCD])?(["'])((?:(?!\2).|\2\2)*)\2(?!\2)(\*?)\s*([+-].+)$/);
     if (!m) return null;
+    m[3] = m[3].split(m[2] + m[2]).join(m[2]);
     const n = this.wertMuss(z, '0' + m[5]);
     const art = m[1] ? m[1].toLowerCase() : (m[2] === '"' && mn !== '.by' && mn !== 'dtac' ? 'd' : 'c');
     const inv = m[4] ? 0x80 : 0;
@@ -3403,20 +3618,26 @@ class Assembler {
   }
 
   dta(z, arg) {
-    for (const x of liste(arg)) {
-      const m = x.match(/^([abhlvtefgABHLVTEFG])\((.*)\)$/);
+    for (let x of liste(arg)) {
+      x = x.replace(/^([abefghlmrtv])\s+\(/i, '$1(').replace(/^([cd])\s+(?=['"])/i, '$1');
+      { const rh = this.reihe(z, x); if (rh) { this.emit(rh.map(v => v & 255)); continue; } }
+      const m = x.match(/^([abefghlmrtv])\((.*)\)$/i);
       if (m) {
-        const typ = m[1].toLowerCase();
-        for (const y of liste(m[2])) {
-          const v = this.wertMuss(z, y);
-          if ((typ === 'a' || typ === 'v') && this.letzter && (v < -32768 || v > 0xFFFF)) throw new AsmFehler('Wert passt nicht in ein Wort: ' + y);
+        const typ = m[1].toLowerCase(), aus = v => {
           if (typ === 'a' || typ === 'v') this.emit([v & 255, (v >> 8) & 255]);
-          else if (typ === 'b') this.emit([this.byteWert(z, y)]);
-          else if (typ === 'l') this.emit([v & 255]);
+          else if (typ === 'b' || typ === 'l') this.emit([v & 255]);
           else if (typ === 'h') this.emit([(v >> 8) & 255]);
+          else if (typ === 'm') this.emit([(v >> 16) & 255]);                                        // m, g: 3. und 4. Byte
+          else if (typ === 'g') this.emit([(v >>> 24) & 255]);
           else if (typ === 't' || typ === 'e') this.emit([v & 255, (v >> 8) & 255, (v >> 16) & 255]);
-          else if (typ === 'f') this.emit([v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >> 24) & 255]);
-          else if (typ === 'g') this.emit([(v >> 24) & 255, (v >> 16) & 255, (v >> 8) & 255, v & 255]);
+          else if (typ === 'f') this.emit([v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255]);
+          else this.emit([(v >>> 24) & 255, (v >> 16) & 255, (v >> 8) & 255, v & 255]);               // r: 4 Bytes, höchstes zuerst
+        };
+        for (const y of liste(m[2])) {
+          const rh = this.reihe(z, y); if (rh) { rh.forEach(aus); continue; }
+          const v = typ === 'b' ? this.byteWert(z, y) : this.wertMuss(z, y);
+          if ((typ === 'a' || typ === 'v') && this.letzter && (v < -65535 || v > 0xFFFF)) throw new AsmFehler('Wert passt nicht in ein Wort: ' + y);
+          aus(v);
         }
         continue;
       }
@@ -3432,8 +3653,15 @@ class Assembler {
     this.imHll = true;
     try { this.hochspracheIntern(z, mn, arg); } finally { this.imHll = false; }
   }
+  // #cycle #n: Warteschleife ohne Nebenwirkung aus nop/cmp/pha/pla, dieselben Bytes wie MADS
+  zyklen(n) {
+    if (n < 2) throw new AsmFehler('#cycle: mindestens 2 Takte');
+    const B = { 2: [0xEA], 3: [0xC5, 0], 4: [0xEA, 0xEA], 5: [0xC5, 0, 0xEA], 6: [0xC1, 0], 7: [0x48, 0x68], 8: [0xC1, 0, 0xEA], 9: [0x48, 0x68, 0xEA], 10: [0x48, 0x68, 0xC5, 0] };
+    while (n > 0) { const k = n <= 10 ? n : n % 10 < 2 ? 2 : n % 10; this.emit(B[k]); n -= k; if (n === 1) break; }
+  }
   hochspracheIntern(z, mn, arg) {
     const L = n => '__hll.' + n;                 // interne Label
+    if (mn === '#cycle') { this.zyklen(this.wertMuss(z, arg.replace(/^#/, ''))); return; }
     const def = (n) => { this.sym[L(n).toLowerCase()] = this.pc; };
     if (mn === '#if' || mn === '#while') {
       const n = ++this.hllnr;
@@ -3456,13 +3684,6 @@ class Assembler {
       if (e.typ === '#while') { this.befehl(z, 'jmp', L('w' + e.n)); def('e' + e.n); return; }
       if (!e.sonst) def('e' + e.n);
       def('x' + e.n); return;
-    }
-    if (mn === '#cycle') {
-      let n = this.wertMuss(z, arg.replace(/^#/, ''));
-      // mit NOPs (2 Takte) und ggf. einem 3-Takt-Befehl auffüllen
-      if (n % 2) { this.emit([0xA5, 0x00]); n -= 3; }   // lda $00 = 3 Takte
-      while (n >= 2) { this.emit([0xEA]); n -= 2; }
-      return;
     }
   }
   // Bedingung übersetzen: falsch -> sprung nach 'sonst', wahr -> weiter (bzw. nach 'rumpf' bei .or)
@@ -3552,7 +3773,7 @@ class Assembler {
       this.befehl(z, 'lda', lo(links)); this.befehl(z, 'cmp', lo(rechts));
       seg.daten[pos] = (this.pc - start - 2) & 255;
       wortStart = true;
-    } else this.befehl(z, 'lda', links);
+    } else if (links !== '@') this.befehl(z, 'lda', links);
     const nullVergleich = (op === '=' || op === '<>') && /^#\s*(0+|\$0+)$/.test(rechts || '');
     if (op !== null && !nullVergleich && !wortStart) this.befehl(z, 'cmp', rechts);
     const B = (br, off) => this.emit([BR[br], off]);
@@ -3591,7 +3812,7 @@ class Assembler {
     const sprung = (wahrBr, falschBr) => this.befehl(z, 'j' + (springeWenn ? wahrBr : falschBr).slice(1), ziel);
     if (op === null) {                     // nur Wert prüfen: <> 0
       if (typ === '.word') { this.befehl(z, 'lda', links); this.befehl(z, 'ora', links + '+1'); }
-      else this.befehl(z, 'lda', links);
+      else if (links !== '@') this.befehl(z, 'lda', links);
       sprung('bne', 'beq'); return;
     }
     if (typ === '.word') {
@@ -3626,7 +3847,7 @@ class Assembler {
       return;
     }
     const l = links, r = rechts, o = op;
-    this.befehl(z, 'lda', l);
+    if (l !== '@') this.befehl(z, 'lda', l);
     if (!((o === '=' || o === '<>') && /^#\s*0+$/.test(r.replace(/\$0+$/, '0')))) this.befehl(z, 'cmp', r);
     this.vergleichSprung(z, o, springeWenn, ziel);
   }
@@ -3659,6 +3880,7 @@ class Assembler {
   // seq/sne … überspringen den ganzen folgenden Befehl (MADS)
   befehl(z, mn, a) {
     if (this.inBefehl) return this.befehlInnen(z, mn, a);
+    if (!/^m[vw][axy]$/.test(mn)) this.regWert = {};
     if (this.pc !== this.bck1) { this.bck0 = this.bck1; this.bck1 = this.pc; }   // Anfang der letzten beiden Befehle
     const ue = this.ueberspringe && !this.ueberspringe.anfang ? this.ueberspringe : null;
     const pc0 = this.pc, s0 = this.segs[this.segs.length - 1];
@@ -3670,15 +3892,28 @@ class Assembler {
       if (ue && this.pc > pc0 && this.segs[this.segs.length - 1] === s0) { ue.seg.daten[ue.pos] = (this.pc - ue.pc) & 255; if (this.ueberspringe === ue) this.ueberspringe = null; }
     }
   }
+  // Register laden und merken, welcher feste Wert drin steht; mit „opt r+“ entfällt ein lda mit demselben Wert
+  ladeR(z, r, q) {
+    const v = q[0] === '#' ? this.wert(q.slice(1)) : undefined, da = this.regWert[r];
+    if (this.optR && v !== undefined && da !== null && da !== undefined && da === (v & 255)) return;
+    this.befehl(z, 'ld' + r, q); this.regWert[r] = v === undefined ? null : v & 255;
+  }
   befehlInnen(z, mn, a) {
     let zwang = null;
-    let nOps = ['mva','mvx','mvy','mwa','mwx','mwy','cpb','cpw'].includes(mn) ? 2 : ['adw','sbw','adb','sbb'].includes(mn) ? 3 : 1;
+    let nOps = ['mva','mvx','mvy','mwa','mwx','mwy','cpb','cpw','cpl','cpd'].includes(mn) ? 2 : ['adw','sbw','adb','sbb'].includes(mn) ? 3 : 1;
     if (nOps === 1 && !OPS[mn] && !(mn in IMPL) && !(mn in BR) && /^[a-z_?][\w@?.]*$/i.test(mn) && this.istProc(mn)) { const pp = this.procParameter(mn); if (pp && pp.length > 1) nOps = pp.length; }   // .proc-Aufruf: setze #1 #$1234
+    // „lda adr: $ffff,x“ (MADS): das Label meint das Byte hinter dem Befehlscode – für Code, der sich selbst ändert
+    let opLabel = null;
+    if (nOps === 1 && OPS[mn.slice(0, 3)] && a) { const ml = a.match(/^([A-Za-z_@?][\w@?]*)\s*:\s*(?=\S)/); if (ml && !/^[az]$/i.test(ml[1])) { opLabel = ml[1]; a = a.slice(ml[0].length); } }
+    if (opLabel) this.setze(z, opLabel, this.pc + 1);
+    if (this.wiederTiefe && a && /^#(?=\s|$)/.test(a)) a = '#0' + a.slice(1);
     a = this.operand(a, nOps);
     const ms = mn.match(/^([a-z]{3})\.([zbwa])$/);
     if (ms) { mn = ms[1]; zwang = 'zb'.includes(ms[2]) ? 'zp' : 'abs'; }
     { const mz = a.match(/^([az]):(.+)$/i); if (mz) { zwang = mz[1].toLowerCase() === 'z' ? 'zp' : 'abs'; a = mz[2]; } }   // MADS: lda a:$80
 
+    if (mn === 'npo' && !a) { this.emit([0x1A]); return; }
+    if (mn === 'dop' && a && a[0] !== '#') { const im = a.match(/^(.*?)(\s*,\s*x)?$/i), v = this.wertMuss(z, im[1]); if (v >= 0 && v < 256) { this.emit([im[2] ? 0x54 : 0x44, v]); return; } }
     if (mn === 'npo' || mn === 'dop' || mn === 'skb' || mn === 'top' || mn === 'skw' || (mn === 'nop' && a && a.trim())) { mn = 'nop.'; }
     if (mn in IMPL) { this.emit([IMPL[mn]]); return; }
     if (mn === 'phr' || mn === 'plr') { /* unten */ }
@@ -3709,7 +3944,7 @@ class Assembler {
       case 'mva': case 'mvx': case 'mvy': {
         const r = mn[2] === 'a' ? 'a' : mn[2];
         const [q, ziel] = this.zweiOperanden(a);
-        this.befehl(z, 'ld' + r, q); this.befehl(z, 'st' + r, ziel); return;
+        this.ladeR(z, r, q); this.befehl(z, 'st' + r, ziel); return;
       }
       case 'mwa': case 'mwx': case 'mwy': {
         const r = mn[2] === 'a' ? 'a' : mn[2];
@@ -3725,12 +3960,12 @@ class Assembler {
           const nurZahl = !this.adressBezug;
           // beim ERSTEN Antreffen entscheiden (der Zähler rnr kann sich im 2. Durchlauf verschieben, wenn Makros erst später definiert sind)
           if (!(mk in this.wahl)) this.wahl[mk] = nurZahl && v !== undefined && (v & 255) === ((v >> 8) & 255);
-          this.befehl(z, 'ld' + r, '#<(' + q.slice(1) + ')'); this.befehl(z, 'st' + r, ziel);
+          this.ladeR(z, r, '#<(' + q.slice(1) + ')'); this.befehl(z, 'st' + r, ziel);
           zwischen();
-          if (!this.wahl[mk]) this.befehl(z, 'ld' + r, '#>(' + q.slice(1) + ')');
+          if (!this.wahl[mk]) this.ladeR(z, r, '#>(' + q.slice(1) + ')');
           this.befehl(z, 'st' + r, hoch(ziel));
         } else {
-          this.befehl(z, 'ld' + r, q); this.befehl(z, 'st' + r, ziel);
+          this.regWert[r] = null; this.befehl(z, 'ld' + r, q); this.befehl(z, 'st' + r, ziel);
           zwischen();
           this.befehl(z, 'ld' + r, hoch(q)); this.befehl(z, 'st' + r, hoch(ziel));
         }
@@ -3739,6 +3974,27 @@ class Assembler {
       case 'cpb': {    // lda a / cmp b
         const [q, ziel] = this.zweiOperanden(a);
         this.befehl(z, 'lda', q); this.befehl(z, 'cmp', ziel); return;
+      }
+      case 'cpl': case 'cpd': {      // 24/32 Bit vergleichen, höchstes Byte zuerst
+        const [q, ziel] = this.zweiOperanden(a), n = mn === 'cpl' ? 3 : 4, offen = [];
+        const by = (o, i) => o.startsWith('#') ? '#((' + o.slice(1) + ')>>' + 8 * i + ')&$FF' : i ? this.plusOp(o, i) : o;
+        const sg = this.segs[this.segs.length - 1];
+        for (let i = n - 1; i >= 0; i--) { this.befehl(z, 'lda', by(q, i)); this.befehl(z, 'cmp', by(ziel, i)); if (i) { this.emit([BR.bne, 0]); offen.push([sg.daten.length - 1, this.pc]); } }
+        for (const [p2, pc2] of offen) sg.daten[p2] = (this.pc - pc2) & 255;
+        return;
+      }
+      case 'inl': case 'ind': {      // 24/32 Bit hochzählen
+        const n = mn === 'inl' ? 3 : 4, offen = [], sg = this.segs[this.segs.length - 1];
+        for (let i = 0; i < n; i++) { this.befehl(z, 'inc', i ? this.plusOp(a, i) : a); if (i < n - 1) { this.emit([BR.bne, 0]); offen.push([sg.daten.length - 1, this.pc]); } }
+        for (const [p2, pc2] of offen) sg.daten[p2] = (this.pc - pc2) & 255;
+        return;
+      }
+      case 'del': case 'ded': {      // 24/32 Bit herunterzählen
+        const n = mn === 'del' ? 3 : 4, spr = [], ziele = [], sg = this.segs[this.segs.length - 1];
+        for (let i = 0; i < n - 1; i++) { this.befehl(z, 'lda', i ? this.plusOp(a, i) : a); this.emit([BR.bne, 0]); spr.push([sg.daten.length - 1, this.pc]); }
+        for (let i = n - 1; i >= 0; i--) { ziele[i] = this.pc; this.befehl(z, 'dec', i ? this.plusOp(a, i) : a); }
+        spr.forEach(([p2, pc2], i) => { sg.daten[p2] = (ziele[i] - pc2) & 255; });
+        return;
       }
       case 'cpw': {    // lda a+1 / cmp b+1 / bne weiter / lda a / cmp b
         const [q, ziel] = this.zweiOperanden(a);
@@ -3777,6 +4033,13 @@ class Assembler {
         const lo = x => x[0] === '#' ? '#<(' + x.slice(1) + ')' : x;
         const hi = x => x[0] === '#' ? '#>(' + x.slice(1) + ')' : x + '+1';
         const rech = mn === 'adw' ? 'adc' : 'sbc';
+        const indY = o => /^\(.*\)\s*,\s*y$/i.test(o.trim());
+        if ([ziel, wert, ziel2].some(indY)) {           // (zeiger),y: das zweite Byte bei Y+1
+          const h = o => o[0] === '#' ? hi(o) : indY(o) ? o : o + '+1';
+          this.emit([mn === 'adw' ? IMPL.clc : IMPL.sec]);
+          this.befehl(z, 'lda', ziel); this.befehl(z, rech, lo(wert)); this.befehl(z, 'sta', ziel2); this.emit([IMPL.iny]);
+          this.befehl(z, 'lda', h(ziel)); this.befehl(z, rech, h(wert)); this.befehl(z, 'sta', h(ziel2)); return;
+        }
         if (wert[0] === '#' && !ops[2]) {
           const v = this.wert(wert.slice(1));
           if (v !== undefined && v >= 0 && v < 256) {
@@ -3822,16 +4085,28 @@ class Assembler {
         // MADS: Name einer .proc als Befehl = Aufruf (jsr)
         if (this.istProc(mn)) {
           const pp = this.procParameter(mn);
-          if (pp && a) {
+          if (pp && pp.length && a) {
             // Werte in die Register laden: .byte r → ldr wert; .word rs → r = High, s = Low
             let werte = liste(a);
             // MADS erlaubt auch Leerzeichen als Trenner: setze #1 #$1234
             if (werte.length === 1 && pp.length > 1) { const w = []; let rest = werte[0]; for (;;) { const t = this.leerTeilen(rest); if (!t) { w.push(rest); break; } w.push(t[0]); rest = t[1]; } werte = w; }
+            if (!pp.art) throw new AsmFehler('.proc ' + mn + ': Parameter über den Software-Stack (ohne .reg/.var) kann Eris noch nicht');
+            const bereich = this.procName(mn);
             pp.forEach((q, i) => {
-              const w = werte[i]; if (w === undefined) return;
-              if (q.typ === '.byte') this.befehl(z, 'ld' + q.regs[0], w);
-              else if (w[0] === '#') { this.befehl(z, 'ld' + q.regs[0], '#>(' + w.slice(1) + ')'); this.befehl(z, 'ld' + q.regs[1], '#<(' + w.slice(1) + ')'); }
-              else { this.befehl(z, 'ld' + q.regs[0], w + '+1'); this.befehl(z, 'ld' + q.regs[1], w); }
+              let w = werte[i]; if (w === undefined) return;
+              w = w.replace(/^"(.*)"$/, '$1'); if (!w) return;
+              const n = { '.byte': 1, '.word': 2, '.long': 3, '.dword': 4 }[q.typ] || 1;
+              const by = k => w[0] === '#' ? (n === 1 ? w : '#((' + w.slice(1) + ')>>' + 8 * k + ')&$FF') : k ? this.plusOp(w, k) : w;
+              if (pp.art === '.var') {
+                const vm = q.n.match(/^(:?[\w@?.]+)(.*)$/), vn = vm[1].toLowerCase(), innen = bereich + '.' + vn;
+                const zl = (innen in this.sym ? ':' + innen : vm[1]) + vm[2];
+                if (w === '@') { this.befehl(z, 'sta', zl); return; }
+                const indY = /^\(.*\)\s*,\s*y$/i.test(w);
+                for (let k = 0; k < n; k++) { if (k && indY) this.emit([IMPL.iny]); if (!(k && n === 2 && w[0] === '#' && this.gleicheBytes(z, w))) this.befehl(z, 'lda', indY ? w : by(k)); this.befehl(z, 'sta', k ? this.plusOp(zl, k) : zl); }
+                return;
+              }
+              if (w === '@') return;
+              for (let k = n - 1; k >= 0; k--) this.befehl(z, 'ld' + (q.regs[n - 1 - k] || 'a'), by(k));
             });
           }
           this.befehl(z, 'jsr', mn); return;
@@ -3901,6 +4176,8 @@ class Assembler {
       this.emit([o[k], w & 255, (w >> 8) & 255]);
     }
   }
+  // Adresse eines Operanden um n erhöhen: „tab,x“ → „tab+n,x“
+  plusOp(o, n) { const m = o.match(/^(.*?)(\s*,\s*[xy])$/i); return m && !/^\(/.test(o) ? m[1] + '+' + n + m[2] : o + '+' + n; }
   klammerGanz(a) {
     let t = 0;
     for (let i = 0; i < a.length; i++) {
@@ -3915,6 +4192,10 @@ class Assembler {
     const sc = this.scope.map(s => s.toLowerCase());
     for (let i = sc.length; i >= 0; i--) { const k = sc.slice(0, i).concat([n]).join('.'); if (k in this.procParams) return this.procParams[k]; }
     return null;
+  }
+  procName(n) { n = n.toLowerCase(); const sc = this.scope.map(s => s.toLowerCase()); for (let i = sc.length; i >= 0; i--) { const k = sc.slice(0, i).concat([n]).join('.'); if (k in this.laengen) return k; } return n; }
+  gleicheBytes(z, w) {
+    const v = this.wert(w.slice(1)), mk = 'pv:' + z.f + ':' + z.n + ':' + w; if (!(mk in this.wahl)) this.wahl[mk] = !this.adressBezug && v !== undefined && (v & 255) === ((v >> 8) & 255); return this.wahl[mk];
   }
   istProc(n) {
     n = n.toLowerCase();
@@ -3939,13 +4220,13 @@ class Assembler {
     for (let i = 0; i < a.length; i++) {
       const c = a[i];
       if (q) { if (c === q) q = null; continue; }
-      if (c === "'" && a[i + 2] === "'") { i += 2; continue; }
+      if (c === "'") { const e = a.indexOf("'", i + 1); if (e > 0) i = e; continue; }
       if (c === '"') { q = c; continue; }
-      if (c === '(' || c === '[') tiefe++;
-      if (c === ')' || c === ']') tiefe--;
+      if (c === '(' || c === '[' || c === '{') tiefe++;
+      if (c === ')' || c === ']' || c === '}') tiefe--;
       if (/\s/.test(c) && tiefe === 0) {
         const l = a.slice(0, i).trim(), r = a.slice(i).trim();
-        if (l && r && !/[-+*/&|^<>=,]$/.test(l) && !/^[-+*/&|^=,]/.test(r)) return [l, r];
+        if (l && r && (!/[-+*/&|^<>=,]$/.test(l) || /,\s*[xy]\s*[-+]$/i.test(l)) && !/^[-+*/&|^=,]/.test(r)) return [l, r];
       }
     }
     return null;
@@ -3958,12 +4239,12 @@ class Assembler {
       if (q) { if (c === q) q = null; continue; }
       if (c === "'" && a[i + 2] === "'") { i += 2; continue; }
       if (c === '"') { q = c; continue; }
-      if (c === '(' || c === '[') tiefe++;
-      if (c === ')' || c === ']') tiefe--;
+      if (c === '(' || c === '[' || c === '{') tiefe++;
+      if (c === ')' || c === ']' || c === '}') tiefe--;
       if (/\s/.test(c) && tiefe === 0) {
         const l = a.slice(0, i).trim(), r = a.slice(i).trim();
         // "lda # 5"? nur trennen, wenn links ein vollständiger Operand steht
-        if (l && r && !/[-+*/&|^<>=,]$/.test(l) && !/^[-+*/&|^=,]/.test(r)) return [l, r];
+        if (l && r && (!/[-+*/&|^<>=,]$/.test(l) || /,\s*[xy]\s*[-+]$/i.test(l)) && !/^[-+*/&|^=,]/.test(r)) return [l, r];
       }
     }
     const l = liste(a);
@@ -3974,12 +4255,12 @@ class Assembler {
   // ---------------------------------------------------------- Ergebnis
   // Datei genau wie MADS: bei opt h- nur die Daten (ohne Blockköpfe, ohne run/ini), mit f+ Lücken mit $FF gefüllt
   ausgabeDatei() {
-    const voll = this.segs.filter(s => s.daten.length);
+    const voll = this.segs.filter(s => s.daten.length && !s.still);
     if (!voll.length || voll.every(s => !s.roh)) return this.xex();
     if (voll.some(s => !s.roh)) return this.strom();
     const out = []; let ende = null;
     for (const s of this.segs) {
-      if (!s.daten.length) continue;
+      if (!s.daten.length || s.still) continue;
       if (!s.ohneAdr && (s.fuell !== undefined ? s.fuell : this.fuellen) && ende !== null && s.start > ende) for (let a = ende; a < s.start; a++) out.push(0xFF);
       for (const b of s.daten) out.push(b);
       if (!s.ohneAdr) ende = s.ende;
@@ -3990,9 +4271,10 @@ class Assembler {
   // $FF $FF steht vor dem ersten Kopf – außer der erste org-Block ist roh
   strom() {
     const out = []; let ffff = false, ende = null;
-    for (const s of this.segs) {
-      if (!s.daten.length) continue;
+    for (const s of this.gefuellt()) {
+      if (!s.daten.length || s.still) continue;
       if (s.roh) {
+        if (s.hatteOrg) ffff = true;
         if (!s.ohneAdr) { if (s.fuell && ende !== null && s.start > ende) for (let a = ende; a < s.start; a++) out.push(0xFF); ffff = true; ende = s.ende; }
       } else {
         if (!ffff) out.push(0xFF, 0xFF);
@@ -4002,6 +4284,17 @@ class Assembler {
       for (const b of s.daten) out.push(b);
     }
     return new Uint8Array(out);
+  }
+  // opt f+ mit Blockköpfen: Lücken bis zum nächsten org werden mit $FF gefüllt, daraus wird ein Block (wie MADS)
+  gefuellt() {
+    const out = [];
+    for (const s of this.segs) {
+      if (!s.daten.length || s.still) continue;
+      const l = out[out.length - 1];
+      if (l && s.fuell && !s.roh && !s.fest && !l.roh && !l.fest && s.start > l.ende) { out[out.length - 1] = { ...l, ende: s.ende, daten: l.daten.concat(new Array(s.start - l.ende).fill(0xFF), s.daten) }; continue; }
+      out.push(s);
+    }
+    return out;
   }
   // Sind die Bytes für sich eine vollständige .xex? Liefert ihre Blöcke, sonst null
   static xexTeile(d) {
@@ -4017,7 +4310,7 @@ class Assembler {
   }
   // ladbare Datei (immer mit Blockköpfen) – für Emulator, ATR, Lader
   xex() {
-    const voll = this.segs.filter(s => s.daten.length);
+    const voll = this.segs.filter(s => s.daten.length && !s.still);
     if (voll.some(s => s.roh)) {                              // rohe Stücke: ist die Datei so ladbar, genau diese nehmen
       const d = voll.some(s => !s.roh) ? this.strom() : new Uint8Array([].concat(...voll.map(s => s.daten)));
       if (Assembler.xexTeile(d)) return d;
@@ -4025,7 +4318,7 @@ class Assembler {
     const out = [0xFF, 0xFF];
     const iniNach = {};
     for (const { nach, adr } of this.inis) (iniNach[nach] = iniNach[nach] || []).push(adr);
-    this.segs.forEach((s, i) => {
+    this.gefuellt().forEach((s, i) => {
       if (s.ende > s.start) {
         out.push(s.start & 255, s.start >> 8, (s.ende - 1) & 255, ((s.ende - 1) >> 8) & 255);
         for (const b of s.daten) out.push(b);
@@ -4047,7 +4340,7 @@ class Assembler {
   }
   // Übersicht der belegten Bereiche
   bereiche() {
-    return this.segs.filter(s => s.ende > s.start).map(s => ({ von: s.start, bis: s.ende - 1, laenge: s.ende - s.start }));
+    return this.segs.filter(s => s.ende > s.start && !s.still).map(s => ({ von: s.start, bis: s.ende - 1, laenge: s.ende - s.start }));
   }
 }
 
@@ -4141,7 +4434,7 @@ function assemble(dateien, haupt, binaer) {
   if (!a.fehler.length) for (const s of a.segs) {
     if (!s.roh) continue;
     const t = s.daten[0] === 0xFF ? Assembler.xexTeile(s.daten) : null; if (!t) continue;
-    eingebunden.push(...t.map(x => ({ ...x, ort: s.q && s.q[0] || s.ort || null }))); s.start = s.ende = 0; s.ohneAdr = true;
+    eingebunden.push(...t.map(x => ({ ...x, ort: s.q && s.q[0] || s.ort || null }))); if (!s.ohneAdr) s.hatteOrg = true; s.start = s.ende = 0; s.ohneAdr = true;
   }
   const xexFertig = a.fehler.length ? null : a.xex(); let dateiFertig = a.fehler.length ? null : a.ausgabeDatei();
   if (dateiFertig && dateiFertig.length === xexFertig.length && dateiFertig.every((b, i) => b === xexFertig[i])) dateiFertig = xexFertig;
@@ -4153,7 +4446,7 @@ function assemble(dateien, haupt, binaer) {
     lab: a.lab(), symbole: a.sym, quelle: a.quelle, bereiche: a.bereiche(),
     orte: a.orte || {}, konstanten: a.konstanten, procs: Object.keys(a.laengen || {}),
     makros: Object.entries(a.makros || {}).map(([n, m]) => ({ name: n, ort: m.ort })),
-    segmente: a.segs.filter(s => s.ende > s.start).map(s => ({ start: s.start, laenge: s.ende - s.start, q: s.q || {} })),
+    segmente: a.segs.filter(s => s.ende > s.start && !s.still).map(s => ({ start: s.start, laenge: s.ende - s.start, q: s.q || {} })),
     durchlaeufe: a.pas, asm: a, befehle: a.befehlsStart || new Set(), genutzt: a.genutzt || new Set(), hwBenutzt: [...(a.hwBenutzt || [])],
   };
 }
@@ -12649,6 +12942,78 @@ window.ErisWoerter = {
 "Spielt den Song und nimmt die POKEY-Register auf – in der Werkstatt (Musik → RMT/SAP → LZSS) beendest du die Aufnahme und legst die .lzss ins Projekt": "Plays the song and records the POKEY registers – in the workshop (Music → RMT/SAP → LZSS) you stop the recording and put the .lzss into the project"
 },
 "muster": [
+[
+"Division durch 0",
+"Division by 0"
+],
+[
+"unbekanntes Feld: (.+)",
+"unknown field: $1"
+],
+[
+"Befehl in \\{ \\} erwartet: (.+)",
+"instruction expected in { }: $1"
+],
+[
+"\\.array: mehr Werte als Plätze",
+".array: more values than elements"
+],
+[
+"\\.array: Name fehlt",
+".array: name missing"
+],
+[
+"(@-\\d?) meint hier das @ in derselben Zeile \\(MADS seit 2021\\) – ältere Versionen wie MADS 2\\.0\\.9 sprangen zum @ davor",
+"$1 refers to the @ on the same line here (MADS since 2021) – older versions such as MADS 2.0.9 jumped to the previous @"
+],
+[
+"(\\.\\w+): MADS liest ab „(.+)“ nicht weiter, der Rest der Zeile fehlt im Programm – mit \\.byte statt (\\.\\w+) klappt es",
+"$1: MADS stops reading at “$2”, so the rest of the line is missing from the program – use .byte instead of $3"
+],
+[
+"\\.wo: MADS liest ab „(.+)“ nicht weiter – mit \\.word statt \\.wo klappt es",
+".wo: MADS stops reading at “$1” – use .word instead of .wo"
+],
+[
+"\\.endpg ohne \\.pages",
+".endpg without .pages"
+],
+[
+"Der \\.pages-Block ab Zeile (\\d+) passt nicht in (\\d+) Speicherseite\\(n\\)",
+"The .pages block starting at line $1 does not fit into $2 memory page(s)"
+],
+[
+"\\.segdef: name adresse länge erwartet",
+".segdef: name address length expected"
+],
+[
+"Segment (.+) ist zu groß",
+"Segment $1 is too large"
+],
+[
+"\\.endseg ohne \\.segment",
+".endseg without .segment"
+],
+[
+"Segment nicht definiert: (.+)",
+"Segment not defined: $1"
+],
+[
+"(sin|cos|rnd): drei oder fünf Werte erwartet",
+"$1: three or five values expected"
+],
+[
+"Zahl erwartet: (.+)",
+"number expected: $1"
+],
+[
+"#cycle: mindestens 2 Takte",
+"#cycle: at least 2 cycles"
+],
+[
+"\\.proc (.+): Parameter über den Software-Stack \\(ohne \\.reg/\\.var\\) kann Eris noch nicht",
+".proc $1: parameters via the software stack (without .reg/.var) are not supported by Eris yet"
+],
 [
 "Label ohne Adresse \\(org fehlt davor\\): (.+)",
 "Label without an address (no org before it): $1"
@@ -24168,7 +24533,7 @@ kap('bauen', 'Compilar, ejecutar, ATR', G.prog, `
 <p class="tipp">Los archivos de alto nivel (.pas, .c, .bas, .act) se traducen primero a un <i>.asm</i> legible al compilar y luego se ensamblan – ver <a data-kap="compiler">Compiladores</a>.</p>`);
 
 kap('asm', 'Ensamblador – fundamentos', G.asm, `
-<p>El ensamblador entiende la sintaxis de <b>MADS</b>. Los programas escritos para MADS suelen funcionar sin cambios – comparado con el MADS real, 308 de 312 programas de prueba salen idénticos byte a byte; quedan pendientes solo los módulos reubicables (<code>.reloc</code>) y los archivos de datos puros sin <code>org</code>.</p>
+<p>El ensamblador entiende la sintaxis de <b>MADS</b>. Los programas escritos para MADS suelen funcionar sin cambios – comparado con el MADS real, 490 de 534 programas de prueba salen idénticos byte a byte; quedan pendientes solo los módulos reubicables (<code>.reloc</code>) y los archivos de datos puros sin <code>org</code>.</p>
 <h4>Estructura de una línea</h4>
 <pre class="asm">marke   lda #$20        ; etiqueta en la columna 1, luego instrucción, luego comentario
         sta 712
@@ -25161,7 +25526,7 @@ kap('bauen', 'Compiler, lancer, ATR', G.prog, `
 <p class="tipp">Les fichiers de haut niveau (.pas, .c, .bas, .act) sont d'abord traduits en un <i>.asm</i> lisible à la compilation, puis assemblés – voir <a data-kap="compiler">Compilateurs</a>.</p>`);
 
 kap('asm', 'Assembleur – bases', G.asm, `
-<p>L'assembleur comprend la syntaxe <b>MADS</b>. Les programmes écrits pour MADS tournent généralement sans changement – comparé au vrai MADS, 308 programmes de test sur 312 sortent identiques octet par octet ; restent seulement les modules relogeables (<code>.reloc</code>) et les fichiers de données purs sans <code>org</code>.</p>
+<p>L'assembleur comprend la syntaxe <b>MADS</b>. Les programmes écrits pour MADS tournent généralement sans changement – comparé au vrai MADS, 490 programmes de test sur 534 sortent identiques octet par octet ; restent seulement les modules relogeables (<code>.reloc</code>) et les fichiers de données purs sans <code>org</code>.</p>
 <h4>Structure d'une ligne</h4>
 <pre class="asm">marke   lda #$20        ; étiquette en colonne 1, puis instruction, puis commentaire
         sta 712
@@ -26154,7 +26519,7 @@ kap('bauen', 'Budowanie, uruchamianie, ATR', G.prog, `
 <p class="tipp">Pliki wysokiego poziomu (.pas, .c, .bas, .act) są przy budowaniu najpierw tłumaczone na czytelny <i>.asm</i>, a potem asemblowane – zob. <a data-kap="compiler">Kompilatory</a>.</p>`);
 
 kap('asm', 'Asembler – podstawy', G.asm, `
-<p>Asembler rozumie składnię <b>MADS</b>. Programy napisane dla MADS zwykle działają bez zmian – w porównaniu z prawdziwym MADS 308 z 312 programów testowych daje identyczne bajty; otwarte pozostają tylko moduły relokowalne (<code>.reloc</code>) i czyste pliki danych bez <code>org</code>.</p>
+<p>Asembler rozumie składnię <b>MADS</b>. Programy napisane dla MADS zwykle działają bez zmian – w porównaniu z prawdziwym MADS 490 z 534 programów testowych daje identyczne bajty; otwarte pozostają tylko moduły relokowalne (<code>.reloc</code>) i czyste pliki danych bez <code>org</code>.</p>
 <h4>Budowa linii</h4>
 <pre class="asm">marke   lda #$20        ; etykieta w kolumnie 1, potem instrukcja, potem komentarz
         sta 712
@@ -27270,7 +27635,7 @@ kap('bauen', 'Build, run, ATR', G.prog, `
 <p class="tipp">High-level files (.pas, .c, .bas, .act) are first translated into a readable <i>.asm</i> when building and then assembled – see <a data-kap="compiler">Compilers</a>.</p>`);
 
 kap('asm', 'Assembler – basics', G.asm, `
-<p>The assembler understands <b>MADS</b> syntax. Programs written for MADS usually run unchanged – compared with the real MADS, 308 of 312 test programs come out byte-identical; open are only relocatable modules (<code>.reloc</code>) and pure data files without <code>org</code>.</p>
+<p>The assembler understands <b>MADS</b> syntax. Programs written for MADS usually run unchanged – compared with the real MADS, 490 of 534 test programs come out byte-identical; mainly open are relocatable modules (<code>.reloc</code>), 65816 instructions and pure data files without <code>org</code>.</p>
 <h4>Structure of a line</h4>
 <pre class="asm">marke   lda #$20        ; label in column 1, then instruction, then comment
         sta 712
@@ -28741,7 +29106,7 @@ const HILFE = [
 <h3>Sprite- und Zeichen-Vorschau</h3>
 <p>Fährst du im Editor mit der Maus über eine <code>.by</code>-, <code>.byte</code>-, <code>dta</code>- oder <code>.he</code>-Zeile, zeigt Eris Studio die Bytes als Pixelbild – links mit 1 Bit je Punkt (Player, Zeichen, GR.8), rechts mit 2 Bit je Punkt (Mehrfarben-Zeichen, GR.7/15). Zusammenhängende Datenzeilen gehören zu einem Bild; die Zeile unter der Maus ist hervorgehoben. Stehen in jeder Zeile gleich viele Bytes (z. B. 8 = ein Zeichen), werden die Zeichen nebeneinander gezeigt.</p>` },
 { id: 'asm', titel: 'Assembler – Grundlagen', gruppe: 'Assembler', html: `
-<p>Der Assembler versteht die Schreibweise von <b>MADS</b>. Programme, die du für MADS geschrieben hast, laufen in der Regel unverändert – verglichen mit dem echten MADS kommen 308 von 312 Testprogrammen byte-genau gleich heraus; offen sind nur verschiebbare Module (<code>.reloc</code>) und reine Datendateien ohne <code>org</code>.</p>
+<p>Der Assembler versteht die Schreibweise von <b>MADS</b>. Programme, die du für MADS geschrieben hast, laufen in der Regel unverändert – verglichen mit dem echten MADS kommen 490 von 534 Testprogrammen byte-genau gleich heraus; offen sind vor allem verschiebbare Module (<code>.reloc</code>), 65816-Befehle und reine Datendateien ohne <code>org</code>.</p>
 <h4>Aufbau einer Zeile</h4>
 <pre class="asm">marke   lda #$20        ; Label in Spalte 1, dann Befehl, dann Kommentar
         sta 712
@@ -37974,7 +38339,7 @@ const speicher = {
 const hex4 = v => '$' + (v & 0xFFFF).toString(16).toUpperCase().padStart(4, '0');
 const hex2 = v => '$' + (v & 0xFF).toString(16).toUpperCase().padStart(2, '0');
 
-const TEXTENDUNGEN = /\.(act|pas|c|asm|a65|s|inc|txt|h|hea|mac|he|lab|lst|md|cfg|ini|json|xml|feat|bas)$/i;
+const TEXTENDUNGEN = /\.(act|pas|c|asm|a65|s|inc|txt|h|hea|mac|he|lab|lst|md|cfg|ini|json|xml|feat|bas|pmf|fad|hcl|pmg|rp|equ|def|src)$/i;
 const QUELLENDUNGEN = /\.(asm|a65|s|inc|mac|h|hea)$/i;
 const PASCALENDUNG = /\.pas$/i;
 const CENDUNG = /\.c$/i;
@@ -39513,9 +39878,11 @@ function gehZu(pfad, zeile, spalte) {
 function labelsAus(text) {
   const out = [];
   const zeilen = text.split('\n');
-  let tiefe = 0;
+  let tiefe = 0, imKommentar = false;
   for (let i = 0; i < zeilen.length; i++) {
-    const t = zeilen[i];
+    let t = zeilen[i];
+    if (imKommentar) { const e = t.indexOf('*/'); if (e < 0) continue; imKommentar = false; t = ' ' + t.slice(e + 2); }      // /* … */ über mehrere Zeilen
+    { const a = t.replace(/(['"]).*?\1/g, x => ' '.repeat(x.length)).replace(/;.*/, '').indexOf('/*'); if (a >= 0 && t.indexOf('*/', a + 2) < 0) { imKommentar = true; t = t.slice(0, a); } }
     let m = t.match(/^([A-Za-z_?][\w@?.]*)\s*(?::?\s*)(\.proc|\.local|\.macro|\.struct)?\b/i);
     const direktiv = t.match(/^\s*\.(proc|local|macro)\s+([A-Za-z_?][\w@?.]*)/i);
     if (direktiv) { out.push({ name: direktiv[2], zeile: i + 1, art: direktiv[1][0].toLowerCase() === 'm' ? 'm' : 'p', tiefe }); if (direktiv[1].toLowerCase() !== 'macro') tiefe++; continue; }
@@ -39719,14 +40086,14 @@ async function bauen(danachStarten) {
     hauptName = P.haupt.replace(HOCHSPRACHE, '.asm');
     await generiertSchreiben(hauptName, pr.asm);
   }
-  const fehlend = new Set(), nichtDa = new Map(), gesucht = new Set();   // nichtDa: gesuchter Name → einbindende Datei
+  const alsQuelle = new Set(), fehlend = new Set(), nichtDa = new Map(), gesucht = new Set();   // nichtDa: gesuchter Name → einbindende Datei
   bibGemeldet.clear();
   const leser = (name, von, art) => {
     const d = finde(name, von === hauptName ? hauptName : von);
     if (!d || (d.bib && P.ordner.size)) nichtDa.set((von || '') + '\u0000' + name, [name, von === hauptName ? hauptName : von]);
     if (!d) { fehlend.add(name); return null; }
     if (art === 'bin') { if (!d.bin) { fehlend.add('\u0000' + d.pfad); return null; } return d.bin; }
-    if (d.text === null && !d.doc) { fehlend.add('\u0000' + d.pfad); return null; }
+    if (d.text === null && !d.doc) { fehlend.add('\u0000' + d.pfad); alsQuelle.add(d.pfad); return null; }     // mit icl eingebunden = Quelltext, egal welche Endung (.pmf, .hcl …)
     return alsBytesText(textVon(d), d.enc);
   };
   let r, t0 = performance.now();
@@ -39740,7 +40107,7 @@ async function bauen(danachStarten) {
     // binäre / ungelesene Dateien nachladen und erneut bauen
     const nach = [...fehlend].filter(n => n[0] === '\u0000');
     if (!nach.length) break;
-    for (const n of nach) { const d = datei(n.slice(1)); if (d) { if (d.text === null && !d.doc && TEXTENDUNGEN.test(d.name)) { const b = await binaerLaden(d); const x = dekodiere(b); d.text = x.text; d.enc = x.enc; } await binaerLaden(d); } }
+    for (const n of nach) { const d = datei(n.slice(1)); if (d) { if (d.text === null && !d.doc && (TEXTENDUNGEN.test(d.name) || alsQuelle.has(d.pfad))) { const b = await binaerLaden(d); if (!b) continue; const x = dekodiere(b); d.text = x.text; d.enc = x.enc; } await binaerLaden(d); } }
   }
   // defvar: fehlende Variablen automatisch und sichtbar unter dem Label „defvar“ eintragen, dann neu bauen
   if (!r.ok && !bauen.defvarRunde) {
@@ -48218,7 +48585,9 @@ function pruefen(r) {
     const nutzt = re => bs.some(b => re.test(b));
     const rettet = b => bs.slice(0, 6).includes(b) || bs.slice(0, 6).includes('phr');   // phr = pha/txa/pha/tya/pha
     if (!bs.includes('rti')) melde('fehler', fund.f, fund.i + 1, TL('DLI „' + nm + '“ endet nicht mit rti.', 'DLI “' + nm + '” does not end with rti.'), TL('Ein DLI muss mit rti zurückkehren, sonst stürzt das Programm ab.', 'A DLI must return with rti, otherwise the program crashes.'));
-    if (nutzt(/^(lda|adc|sbc|and|ora|eor|txa|tya|pla|asl|lsr|rol|ror|mva)$/) && !rettet('pha')) melde('fehler', fund.f, fund.i + 1, TL('DLI „' + nm + '“ verändert A, rettet es aber nicht.', 'DLI “' + nm + '” changes A but does not save it.'), TL('Am Anfang pha, vor rti pla – sonst ändert der DLI mitten im Hauptprogramm den Akku.', 'pha at the start, pla before rti – otherwise the DLI changes the accumulator in the middle of the main program.'));
+    // gerettet ist A auch mit „sta merkA“ am Anfang, solange vorher nichts A verändert (und am Ende lda merkA)
+    const aAendert = bs.findIndex(b => /^(lda|adc|sbc|and|ora|eor|txa|tya|pla|asl|lsr|rol|ror|mva|mwa|add|sub|adb|sbb|adw|sbw|dew|lax)$/.test(b)), aSta = bs.indexOf('sta'), aGemerkt = aSta >= 0 && aSta < aAendert && bs.lastIndexOf('lda') > aSta;
+    if (nutzt(/^(lda|adc|sbc|and|ora|eor|txa|tya|pla|asl|lsr|rol|ror|mva)$/) && !aGemerkt && !rettet('pha')) melde('fehler', fund.f, fund.i + 1, TL('DLI „' + nm + '“ verändert A, rettet es aber nicht.', 'DLI “' + nm + '” changes A but does not save it.'), TL('Am Anfang pha, vor rti pla – sonst ändert der DLI mitten im Hauptprogramm den Akku.', 'pha at the start, pla before rti – otherwise the DLI changes the accumulator in the middle of the main program.'));
     if (nutzt(/^(ldx|inx|dex|tax|mvx|stx)$/) && !(bs.includes('txa') || bs.includes('phr') || bs.slice(0, 8).includes('stx'))) melde('warn', fund.f, fund.i + 1, TL('DLI „' + nm + '“ benutzt X, ohne es zu retten.', 'DLI “' + nm + '” uses X without saving it.'), TL('txa / pha am Anfang, pla / tax vor rti (oder stx merkX … ldx merkX).', 'txa / pha at the start, pla / tax before rti (or stx saveX … ldx saveX).'));
     if (nutzt(/^(ldy|iny|dey|tay|mvy|sty)$/) && !(bs.includes('tya') || bs.includes('phr') || bs.slice(0, 8).includes('sty'))) melde('warn', fund.f, fund.i + 1, TL('DLI „' + nm + '“ benutzt Y, ohne es zu retten.', 'DLI “' + nm + '” uses Y without saving it.'), TL('tya / pha am Anfang, pla / tay vor rti.', 'tya / pha at the start, pla / tay before rti.'));
     const pha = bs.reduce((n, b) => n + (b === 'pha' ? 1 : b === 'phr' ? 3 : 0), 0), pla = bs.reduce((n, b) => n + (b === 'pla' ? 1 : b === 'plr' ? 3 : 0), 0);
