@@ -2245,6 +2245,21 @@ const MNEMONICS = new Set([...Object.keys(OPS),...Object.keys(IMPL),'npo','dop',
   ...Object.keys(JLANG),'mva','mvx','mvy','mwa','mwx','mwy','inw','dew','cpb','cpw','add','sub','phr','plr','adw','sbw','adb','sbb',
   'req','rne','rcc','rcs','rmi','rpl','rvc','rvs','seq','sne','scc','scs','smi','spl','svc','svs']);
 
+// ---- 65816 (opt c+). Adressierungen: dx=(dp,x) sr=n,s dp=zp dl=[dp] im=# ab al=lang dy=(dp),y di=(dp) sy=(n,s),y zx zy ly=[dp],y ay ax lx=lang,x ia=(abs) ix=(abs,x) il=[abs]
+const OPS816 = {};
+[['ora',0x00],['and',0x20],['eor',0x40],['adc',0x60],['sta',0x80],['lda',0xA0],['cmp',0xC0],['sbc',0xE0]].forEach(([n, b]) => {
+  OPS816[n] = { dx: b + 1, sr: b + 3, dp: b + 5, dl: b + 7, im: b + 9, ab: b + 0xD, al: b + 0xF, dy: b + 0x11, di: b + 0x12, sy: b + 0x13, zx: b + 0x15, ly: b + 0x17, ay: b + 0x19, ax: b + 0x1D, lx: b + 0x1F }; });
+delete OPS816.sta.im;
+Object.assign(OPS816, {
+  asl: { ac: 0x0A, dp: 0x06, ab: 0x0E, zx: 0x16, ax: 0x1E }, rol: { ac: 0x2A, dp: 0x26, ab: 0x2E, zx: 0x36, ax: 0x3E }, lsr: { ac: 0x4A, dp: 0x46, ab: 0x4E, zx: 0x56, ax: 0x5E }, ror: { ac: 0x6A, dp: 0x66, ab: 0x6E, zx: 0x76, ax: 0x7E },
+  inc: { ac: 0x1A, dp: 0xE6, ab: 0xEE, zx: 0xF6, ax: 0xFE }, dec: { ac: 0x3A, dp: 0xC6, ab: 0xCE, zx: 0xD6, ax: 0xDE },
+  ldx: { im: 0xA2, dp: 0xA6, ab: 0xAE, zy: 0xB6, ay: 0xBE }, ldy: { im: 0xA0, dp: 0xA4, ab: 0xAC, zx: 0xB4, ax: 0xBC }, stx: { dp: 0x86, ab: 0x8E, zy: 0x96 }, sty: { dp: 0x84, ab: 0x8C, zx: 0x94 },
+  cpx: { im: 0xE0, dp: 0xE4, ab: 0xEC }, cpy: { im: 0xC0, dp: 0xC4, ab: 0xCC }, bit: { im: 0x89, dp: 0x24, ab: 0x2C, zx: 0x34, ax: 0x3C },
+  stz: { dp: 0x64, ab: 0x9C, zx: 0x74, ax: 0x9E }, trb: { dp: 0x14, ab: 0x1C }, tsb: { dp: 0x04, ab: 0x0C },
+  jmp: { ab: 0x4C, al: 0x5C, ia: 0x6C, ix: 0x7C, il: 0xDC }, jml: { al: 0x5C }, jsr: { ab: 0x20, al: 0x22, ix: 0xFC }, jsl: { al: 0x22 },
+  pei: { di: 0xD4 }, pea: { im: 0xF4 }, cop: { im: 0x02 }, rep: { im: 0xC2 }, sep: { im: 0xE2 },
+});
+const IMPL816 = { phb: 0x8B, phd: 0x0B, phk: 0x4B, phx: 0xDA, phy: 0x5A, plb: 0xAB, pld: 0x2B, plx: 0xFA, ply: 0x7A, rtl: 0x6B, stp: 0xDB, tcd: 0x5B, tcs: 0x1B, tdc: 0x7B, tsc: 0x3B, txy: 0x9B, tyx: 0xBB, wai: 0xCB, wdm: 0x42, xba: 0xEB, xce: 0xFB };
 class AsmFehler extends Error {}
 
 // ATASCII -> interner Bildschirmcode
@@ -2349,6 +2364,15 @@ class Assembler {
       }
       zeilen[i] = out;
     }
+    // „\\“ am Zeilenende mitten in einem Ausdruck: der Befehl geht in der nächsten Zeile weiter (MADS)
+    for (let i = 0; i + 1 < zeilen.length; i++) {
+      let t = ohneKommentar(zeilen[i]).replace(/\s+$/, ''); if (t[t.length - 1] !== '\\') continue;
+      let k = i + 1, ganz = t.slice(0, -1);
+      const offen = u => { const st = u.slice(u.lastIndexOf('\\') + 1), auf = (st.match(/[(\[{]/g) || []).length, zu = (st.match(/[)\]}]/g) || []).length; if (auf > zu || /[,+\-*\/=(]\s*$/.test(st) || /\bdta\s+[abefghlmrtv]\s*$/i.test(st)) return true; const lm = st.match(/(?:^|\s)([a-z]{3})\s*$/i), q = lm && lm[1].toLowerCase(); return !!q && /^\s/.test(st) && q in OPS && OPS[q].acc === undefined && st.trim().toLowerCase() === q; };
+      if (!offen(ganz)) continue;
+      while (k < zeilen.length) { const u = ohneKommentar(zeilen[k]).replace(/\s+$/, ''); zeilen[k] = ''; const weiter = u[u.length - 1] === '\\'; ganz += ' ' + (weiter ? u.slice(0, -1) : u).trim(); k++; if (!weiter) break; }
+      zeilen[i] = ganz;
+    }
     // Eris-Befehl „basicoff“: schaltet BASIC gleich beim Laden ab (eigenes Segment bei $0600 mit INI).
     // Stand vorher schon ein org, geht es danach an der alten Adresse weiter.
     const raus = []; let orgDa = false;
@@ -2398,7 +2422,7 @@ class Assembler {
   }
 
   durchlauf(zeilen) {
-    this.segs = []; this.inis = []; this.run = null; this.kopf = true; this.stumm = false; this.optR = false; this.regWert = {};
+    this.segs = []; this.inis = []; this.run = null; this.kopf = true; this.stumm = false; this.cpu816 = false; this.optT = false; this.breiteA = this.breiteXY = 1; this.optR = false; this.rl = null; this.rlAlt = this.pas > 1 ? this.rlSym : null; this.rlSym = new Set(); this.externe = {}; this.oeffentlich = []; this.bezuege = []; this.blkDa = {}; this.procNamen = new Set(); this.stapelGelinkt = false; this.bz = null; this.bzAb = 0; this.regWert = {};
     this.pc = 0; this.ladepc = null; this.scope = []; this.makroIdx = []; this.using = {}; this.bankNr = 0; this.segmentDef = {}; this.segmentAus = null; this.makroAus = false; this.ohneOrg = null; this.felder = this.felder || {}; this.feld = null; this.wiederTiefe = 0;
     if (this.pas === 1) { this.bankSym = {}; this.bankVon = {}; }
     this.bankJetzt = {}; this.seiten = [];
@@ -2424,13 +2448,14 @@ class Assembler {
     this.block(zeilen, null);
     // .var-Variablen hinter dem Programm anlegen
     this.varAblegen(-1);
+    if (this.rl) for (const q of ['a', 'e', 'p']) if (!this.blkDa[q]) this.blkUpdate(q);      // ohne eigenes blk update: am Ende anhängen
   }
   // .var-Variablen ablegen, die zum Block „besitzer“ gehören (-1 = außerhalb aller Blöcke): am Ende von .proc/.local bzw. vor org/run
   varAblegen(besitzer) {
     const jetzt = this.varOffen.filter(v => v.besitzer === besitzer); if (!jetzt.length) return;
     this.varOffen = this.varOffen.filter(v => v.besitzer !== besitzer);
     for (const v of jetzt) {
-      this.definiert.add(v.k); this.sym[v.k] = this.pc; this.ortMerken(v.z, v.k); this.felderSetzen(v.k, v.st, this.pc);
+      this.definiert.add(v.k); this.sym[v.k] = this.pc; if (this.rl) this.rlSym.add(v.k); this.ortMerken(v.z, v.k); this.felderSetzen(v.k, v.st, this.pc);
       if (v.st) { this.pc += v.gr * v.mal; if (this.ladepc !== null) { this.ladepc += v.gr * v.mal; this.neuesSegment(); } continue; }
       const w = v.init === null ? 0 : (this.wert(v.init) || 0), bytes = [];
       for (let c = 0; c < v.mal; c++) for (let b = 0; b < v.gr; b++) bytes.push(b < 4 ? (w >>> (8 * b)) & 255 : 0);
@@ -2469,6 +2494,16 @@ class Assembler {
       const v = { n: q[5], init: q[6] !== undefined ? q[6] : null, mal: 1, typ: typ || { gr: 1, st: null } }; namen.push(v); offen.push(v);
     });
     return { namen, adr };
+  }
+  // Software-Stack: @proc_vars_adr, @stack_address, @stack_pointer – ohne eigene Angabe gelten die Vorgaben von MADS
+  stapelAdr(n) { return this.sym[n] !== undefined ? this.sym[n] : { '@proc_vars_adr': 0x600, '@stack_address': 0x500, '@stack_pointer': 0xFE }[n]; }
+  zwischenZeile(z, t) {
+    for (const st of this.teile(t)) {
+      const mn = st.trim().split(/\s/)[0].toLowerCase();
+      if (mn[0] === '@' && !this.makroVon(mn)) { if (this.letzter) throw new AsmFehler('Makro ' + mn.toUpperCase() + ' fehlt: Prozeduren mit Software-Stack brauchen icl \'@call.mac\', \'@pull.mac\' und \'@exit.mac\' (liegen bei MADS unter examples/MACROS)'); continue; }
+      this.block([{ t: st, f: z.f, n: z.n }], null);
+    }
+    this.z = z;
   }
   // Name im umgebenden .proc/.local, ohne die Ebenen von Makro-Aufrufen (.def, .var, .zpvar)
   vollOhneMakro(n) { return this.scope.filter((x, i) => !this.makroIdx.includes(i)).concat([n]).join('.').toLowerCase(); }
@@ -2594,9 +2629,9 @@ class Assembler {
           let rest = p.arg;
           let name = p.label;
           if (!name) { const mm = rest.match(/^([A-Za-z_@?][\w@?.]*)\s*,?\s*(.*)$/); name = mm ? mm[1] : ''; rest = mm ? mm[2] : ''; }
-          let trenner = null; { const tq = rest.match(/(['"])(.)\1\s*$/); if (tq) { trenner = tq[2]; rest = rest.slice(0, tq.index); } }   // eigenes Trennzeichen
+          let trenner = null, zwei = false; { const tq = rest.match(/(['"])(.)\1\s*$/); if (tq) { trenner = tq[2]; zwei = tq[1] === '"'; rest = rest.slice(0, tq.index); } }   // eigenes Trennzeichen
           const params = rest.replace(/^\s*[(\[]|[)\]]\s*$/g, ' ').split(/[\s,]+/).filter(x => /^[A-Za-z_@?][\w@?]*$/.test(x));
-          this.makros[this.vollOhneMakro(name)] = this.makroKurz[name.toLowerCase()] = { name, koerper, params, trenner, ort: { f: z.f, n: z.n } };
+          this.makros[this.vollOhneMakro(name)] = this.makroKurz[name.toLowerCase()] = { name, koerper, params, trenner, zwei, ort: { f: z.f, n: z.n } };
         } else {
           if (p.label) this.setze(z, p.label, this.pc);
           // .rept anzahl [, param1, param2 ...]  – Parameter als :1 :2 ..., '#' = Zähler
@@ -2759,7 +2794,7 @@ class Assembler {
     if (this.definiert.has(k)) {
       if ((this.bankJetzt[k] || 0) === this.bankNr) this.meldeFehler(z, 'Label doppelt definiert: ' + n);
     }
-    this.definiert.add(k);
+    this.definiert.add(k); if (this.rl && v === this.pc) this.rlSym.add(k);
     if (this.bankNr || this.bankVon[k]) { this.bankVon[k] = this.bankNr; this.bankJetzt[k] = this.bankNr; }
     this.sym[k] = v;
     if (this.ladepc === null && !this.kopf && v === this.pc) (this.ohneOrg = this.ohneOrg || new Set()).add(k);   // Label in rohen Bytes ohne org
@@ -2783,7 +2818,12 @@ class Assembler {
     return false;
   }
   hole(n) {
-    n = n.toLowerCase(); let alt = null;
+    const v = this.holeInnen(n);
+    if ((this.rl || this.hatExtern) && this.gefunden) { const k = this.gefunden; if (this.externe[k]) { if (this.bz.ext) this.bz.rel++; this.bz.ext = k; this.bz.gr = this.externe[k].gr; } else if (this.rlSym.has(k) || this.rlAlt && this.rlAlt.has(k)) this.bz.rel++; }
+    return v;
+  }
+  holeInnen(n) {
+    n = n.toLowerCase(); let alt = null; this.gefunden = null;
     const sc = this.scope.map(s => s.toLowerCase());
     for (let i = sc.length; i >= 0; i--) {
       const k = sc.slice(0, i).concat([n]).join('.');
@@ -2791,7 +2831,7 @@ class Assembler {
       if (this.bankNr && this.bankSym[this.bankNr] && k in this.bankSym[this.bankNr]) { this.adressBezug = true; if (this.letzter) this.genutzt.add(k); return this.bankSym[this.bankNr][k]; }
       if (this.bankNr && this.bankVon[k] && this.bankVon[k] !== this.bankNr) continue;
       if (n[0] === '?' && i > 0 && k in this.sym && !this.definiert.has(k)) { alt = alt || k; continue; }      // ?zähler: noch nicht in diesem Durchlauf gesetzt – erst außen suchen
-      if (k in this.sym && this.sym[k] !== undefined) { if (!this.konstanten.has(k)) this.adressBezug = true; if (this.letzter) this.genutzt.add(k); return this.sym[k]; }
+      if (k in this.sym && this.sym[k] !== undefined) { if (!this.konstanten.has(k)) this.adressBezug = true; if (this.letzter) this.genutzt.add(k); this.gefunden = k; return this.sym[k]; }
       // .use bereich: Namen dieses Bereichs gelten hier mit
       const us = this.using[sc.slice(0, i).join('.')];
       if (us) for (let q = us.length - 1; q >= 0; q--) for (let j = i; j >= 0; j--) { const ku = sc.slice(0, j).concat([us[q], n]).join('.'); if (ku in this.sym && this.sym[ku] !== undefined) { this.adressBezug = !this.konstanten.has(ku); if (this.letzter) this.genutzt.add(ku); return this.sym[ku]; } }
@@ -2808,6 +2848,7 @@ class Assembler {
     }
     // eingebaute Atari-Namen (COLBK, WSYNC, SDMCTL, SETVBV …), wenn das Programm sie nicht selbst definiert hat
     if (this.hwNamen !== false && !n.includes('.')) { const hw = ATARI_HW[n.toUpperCase()]; if (hw !== undefined) { if (this.letzter) (this.hwBenutzt || (this.hwBenutzt = new Set())).add(n.toUpperCase()); return hw; } }
+    if (n === '@proc_vars_adr' || n === '@stack_address' || n === '@stack_pointer') return this.stapelAdr(n);
     this.adressBezug = true;
     if (this.letzter) throw new AsmFehler('unbekanntes Label: ' + n);
     return undefined;
@@ -2815,6 +2856,7 @@ class Assembler {
 
   // anonyme Labels: @ definiert, @+ / @- (mit Zahl 0..9) verweisen
   anonym(t) {
+    if (this.rl && this.bz) this.bz.rel++;
     const r = t[1], k = t.length > 2 ? parseInt(t.slice(2), 10) : 0;
     const c = this.anonJetzt.length;
     let v;
@@ -2868,7 +2910,7 @@ class Assembler {
     if (this.aufzaehlungen && e.indexOf('(') > 0)
       e = e.replace(/([A-Za-z_@?][\w@?]*)\(([^()]*)\)/g, (m, n, innen) => this.aufzaehlungen.has(n.toLowerCase())
         ? '(' + innen.replace(/[A-Za-z_?][\w?]*/g, w => n + '.' + w) + ')' : m);
-    this.t = this.tokens(e); this.i = 0; this.unbekannt = false; this.adressBezug = false;
+    this.t = this.tokens(e); this.i = 0; this.unbekannt = false; this.adressBezug = false; this.bz = { rel: 0, ext: null, art: null }; this.hatExtern = Object.keys(this.externe).length > 0;
     const v = this.ausdruck(0);
     if (this.i !== this.t.length) throw new AsmFehler('Ausdruck: ' + e);
     return this.unbekannt ? undefined : v;
@@ -2913,12 +2955,13 @@ class Assembler {
       case '|': return gross ? B((a, b) => a | b) : v | w;
       case '^': case '.xor': return gross ? B((a, b) => a ^ b) : v ^ w;
       case '&': return gross ? B((a, b) => a & b) : v & w;
-      case '=': case '==': return v === w ? 1 : 0;
-      case '<>': case '!=': return v !== w ? 1 : 0;
-      case '<': return v < w ? 1 : 0;
-      case '>': return v > w ? 1 : 0;
-      case '<=': return v <= w ? 1 : 0;
-      case '>=': return v >= w ? 1 : 0;
+      // Vergleiche rechnet MADS mit 32 Bit und Vorzeichen ($FFFFFFFF = -1, so kommt ein fehlender Makro-Parameter an)
+      case '=': case '==': return (v | 0) === (w | 0) ? 1 : 0;
+      case '<>': case '!=': return (v | 0) !== (w | 0) ? 1 : 0;
+      case '<': return (v | 0) < (w | 0) ? 1 : 0;
+      case '>': return (v | 0) > (w | 0) ? 1 : 0;
+      case '<=': return (v | 0) <= (w | 0) ? 1 : 0;
+      case '>=': return (v | 0) >= (w | 0) ? 1 : 0;
       case '<<': return v * Math.pow(2, w);
       case '>>': return Math.floor(v / Math.pow(2, w));
       case '+': return v + w;
@@ -2930,8 +2973,11 @@ class Assembler {
     const t = this.pk();
     if (t === '-') { this.i++; return -this.unaer(); }
     if (t === '+') { this.i++; return this.unaer(); }
-    if (t === '<') { this.i++; return this.unaer() & 255; }
-    if (t === '>') { this.i++; return (this.unaer() >> 8) & 255; }
+    if (t === '<' || t === '>') {
+      this.i++; const vorher = this.bz.rel + (this.bz.ext ? 1 : 0), v = this.unaer();
+      if (this.bz.rel + (this.bz.ext ? 1 : 0) > vorher) { this.bz.art = t; this.bz.voll = v; }
+      return t === '<' ? v & 255 : (v >> 8) & 255;
+    }
     if (t === '^') { this.i++; return (this.unaer() >> 16) & 255; }
     if (t === '~') { this.i++; return ~this.unaer(); }
     const tl = t ? t.toLowerCase() : t;
@@ -2998,7 +3044,7 @@ class Assembler {
       if (zu !== ')' && zu !== ']') throw new AsmFehler('Klammer fehlt');
       this.i++; return v;
     }
-    if (t === '*') return this.pc;
+    if (t === '*') { if (this.rl) this.bz.rel++; return this.pc; }
     if (t[0] === '{') return this.opcodeVon(t.slice(1, -1));
     if (/^\.filesize/i.test(t)) return this.bindatei(t.match(/['"](.*)['"]/)[1]).length;
     if (/^\.zpvar$/i.test(t)) return this.zpvarAdr === undefined ? 0x80 : this.zpvarAdr;
@@ -3046,7 +3092,7 @@ class Assembler {
     const merk = {}; for (const k of ['segs', 'pc', 'ladepc', 'kopf', 't', 'i', 'unbekannt', 'adressBezug', 'bck0', 'bck1', 'ueberspringe', 'inBefehl', 'rnr', 'letzter', 'z', 'befehlsStart']) merk[k] = this[k];
     this.segs = [{ start: 0, ende: 0, daten: [], pcEnde: 0 }]; this.pc = 0x1000; this.ladepc = 0x1000; this.inBefehl = true; this.ueberspringe = null; this.letzter = false; this.z = { f: '{}', n: 0, t };
     const wahl = this.wahl, lang = this.lang; this.wahl = {}; this.lang = {};
-    try { if (BR[m[1].toLowerCase()] !== undefined) return BR[m[1].toLowerCase()]; if (/^jsr$/i.test(m[1])) return 0x20; if (/^jmp$/i.test(m[1]) && !a) return 0x4C; this.befehl(this.z, (m[1] + (m[2] || '')).toLowerCase(), a); const d = this.segs[this.segs.length - 1].daten; if (!d.length) throw new AsmFehler('Befehl in { } erwartet: ' + t); return d[0]; }
+    try { if (BR[m[1].toLowerCase()] !== undefined) return BR[m[1].toLowerCase()]; if (/^jsr$/i.test(m[1])) return 0x20; if (/^js?ml?$|^jsl$/i.test(m[1]) && !a) return /^jsl$/i.test(m[1]) ? 0x22 : 0x5C; if (/^jmp$/i.test(m[1]) && !a) return 0x4C; this.befehl(this.z, (m[1] + (m[2] || '')).toLowerCase(), a); const d = this.segs[this.segs.length - 1].daten; if (!d.length) throw new AsmFehler('Befehl in { } erwartet: ' + t); return d[0]; }
     finally { Object.assign(this, merk); this.wahl = wahl; this.lang = lang; }
   }
 
@@ -3059,6 +3105,7 @@ class Assembler {
   }
   emit(bs) {
     let s = this.segs[this.segs.length - 1];
+    if (this.rl && this.rl.leer && bs.length) throw new AsmFehler('.reloc: .ds darf nur am Ende des verschiebbaren Blocks stehen');
     if (this.ladepc === null) {
       if (this.kopf) throw new AsmFehler('org fehlt vor dem ersten Byte');
       // opt h- ohne org (z. B. fertige .xex mit ins davorsetzen): Bytes unverändert in die Datei, ohne Adresse (gemeldet von pps, AtariAge)
@@ -3118,6 +3165,7 @@ class Assembler {
       if (this.feld.n !== null) this.laengen[k] = this.feld.n * gr;
       return;
     }
+    if (mn === 'ext' && label) { this.zeileRest(z, { ...p, label: null, extName: label }); return; }
     if (p.danach) { if (label) this.setze(z, label, this.pc); this.zeile(z, p.danach); return; }
     if (mn === '+=' || mn === '-=') {
       const k = this.voll(label);
@@ -3165,10 +3213,18 @@ class Assembler {
         const kk = this.voll(name);
         if (mn === '.local' && this.definiert.has(kk)) { /* .local darf wieder geöffnet werden */ }
         else this.setze(z, name, this.pc);
-        this.scope.push(name);
+        this.scope.push(name); if (mn === '.proc') this.procNamen.add(kk);
       }
       block.name = this.scope.join('.').toLowerCase(); block.pc = this.pc; block.dazu = dazu;
       this.blockstart.push(block);
+      if (pm) {
+        const lst = this.procParams[block.name] || []; lst.bytes = lst.reduce((n, q) => n + ({ '.word': 2, '.long': 3, '.dword': 4 }[q.typ] || 1), 0); block.bytes = lst.bytes;
+        if (!lst.art && lst.length) {      // Software-Stack: Parameter liegen ab @proc_vars_adr, @PULL holt sie dorthin
+          let adr = this.stapelAdr('@proc_vars_adr');
+          for (const q of lst) { const k = block.name + '.' + q.n.toLowerCase(); this.definiert.add(k); this.sym[k] = adr; this.ortMerken(z, k); adr += { '.word': 2, '.long': 3, '.dword': 4 }[q.typ] || 1; }
+          this.zwischenZeile(z, " @PULL 'I'," + lst.bytes);
+        }
+      }
       return;
     }
     if (label === '@' && mn && this.letzter && this.anonJetzt.length && /^@-\d?$/.test(arg)) this.meldeWarnung(z, arg + ' meint hier das @ in derselben Zeile (MADS seit 2021) – ältere Versionen wie MADS 2.0.9 sprangen zum @ davor');
@@ -3240,12 +3296,13 @@ class Assembler {
         // Leerzeichen um Rechenzeichen gehören zum Ausdruck: nur trennen, wenn alle Teile für sich stehen
         if (teile.length > 1 && !teile.some(t => /^[-+*/&|^<>=]+$/.test(t))) args = teile;
       }
+      if (mk.zwei) args = args.flatMap(x => x[0] === '#' ? ["'#'", x.slice(1)] : x[0] === '<' || x[0] === '>' ? ["'#'", x] : x[0] === '@' ? ["'@'", '0'] : ["' '", x]);      // .macro " ": Adressierungsart (:1) und Wert (:2) getrennt
       args = args.map(x => /^"[^"]*"$/.test(x) ? x.slice(1, -1) : x);       // "…" übergibt den Text ohne die Anführungszeichen
       const namen = mk.params.map(x => x.toLowerCase());
       // „:2 lda #:1“: das :n am Zeilenanfang ist die Wiederholung, kein Parameter (MADS) – nur der Rest wird ersetzt
       const ersatz = t => { let vorn = (t.match(/^\s+:\d+(?=\s)/) || [''])[0]; if (vorn && /^[A-Za-z_@.?]/.test(args[parseInt(vorn.trim().slice(1), 10) - 1] || '')) vorn = ''; return vorn + t.slice(vorn.length)
-        .replace(/(?:%%|:)(\d)/g, (m, d) => d === '0' ? String(args.length) : (args[d - 1] ?? '-1'))
-        .replace(/(?:%%|:)([A-Za-z_@?][\w@?]*)/g, (m, n) => { const i = namen.indexOf(n.toLowerCase()); return i >= 0 ? (args[i] ?? '-1') : m; }); };
+        .replace(/(?:%%|:)(\d)/g, (m, d) => d === '0' ? String(args.length) : (args[d - 1] ?? '$FFFFFFFF'))
+        .replace(/(?:%%|:)([A-Za-z_@?][\w@?]*)/g, (m, n) => { const i = namen.indexOf(n.toLowerCase()); return i >= 0 ? (args[i] ?? '$FFFFFFFF') : m; }); };
       this.makroZaehler = this.makroZaehler || {};
       const nr = this.makroZaehler[mn] = (this.makroZaehler[mn] === undefined ? 0 : this.makroZaehler[mn] + 1);
       this.scope.push(mn + nr); this.makroIdx = this.makroIdx.concat([this.scope.length - 1]);
@@ -3270,7 +3327,7 @@ class Assembler {
     }
     switch (mn) {
       case 'org': case '*=': {
-        let ar = arg;
+        let ar = arg; if (this.rl) throw new AsmFehler('org geht nicht in einem verschiebbaren Block (.reloc)');
         if (!this.scope.length) this.varAblegen(-1);
         // org [a($FFFA),…],adresse: eigene Bytes vor dem Blockkopf
         { const km = ar.match(/^\[(.*)\]\s*,(.*)$/); if (km && /[(\s'",]|^\w+$/.test(km[1])) { const alt = this.segs.length; this.segs.push({ start: 0, ende: 0, daten: [], roh: true, ohneAdr: true }); const lp = this.ladepc, pc = this.pc, kf = this.kopf; this.ladepc = null; this.kopf = false; this.dta(z, km[1]); this.ladepc = lp; this.pc = pc; this.kopf = kf; void alt; ar = km[2].trim(); this.vorKopf = true; } }
@@ -3289,7 +3346,7 @@ class Assembler {
       case '.by': case '.byte': case '.db': case '.sb': {
         const sb = mn === '.sb';
         let plus = 0, erste = true;
-        const teile = this.datenliste(arg);
+        const teile = (mn === '.by' || sb) && /['"]/.test(arg) && !/^\s*,|,\s*(,|$)/.test(arg) ? this.leerListe(arg) : this.datenliste(arg);
         // MADS: Bei .by/.sb mit mehr als einem Wert ist ein erster Wert mit Vorzeichen (+n / -n)
         // ein Versatz, der zu allen folgenden Bytes addiert wird
         const versatzErlaubt = (mn === '.by' || sb) && teile.filter(x => x !== '').length > 1;
@@ -3311,8 +3368,8 @@ class Assembler {
           const s = this.zeichenkette(sb || mn === '.by' ? x.replace(/^"(.*)"(\*?)$/, "'$1'$2") : x);
           if (s) { this.emit(s.map(c => sb ? intern(c) : c)); continue; }
           if (/^[abhlvtefg]\(/i.test(x) && /\)$/.test(x)) { this.dta(z, x); continue; }
-          const v = this.byteWert(z, x);
-          this.emit([sb ? intern(v & 255) : v]);
+          const v = this.byteWert(z, x); this.bezug(0, 'B');
+          this.emit([sb ? intern(v & 255) : v - this.bzAb]);
         }
         return;
       }
@@ -3325,7 +3382,7 @@ class Assembler {
           if (mn === '.wo' && /^\.[a-z]/i.test(x)) { this.meldeWarnung(z, '.wo: MADS liest ab „' + x + '“ nicht weiter – mit .word statt .wo klappt es'); break; }
           const s = this.zeichenkette(x);
           if (s && x[0] === '"') { this.emit(s); continue; }
-          const v = this.wertMuss(z, x); this.emit([v & 255, (v >> 8) & 255]);
+          let v = this.wertMuss(z, x); this.bezug(0, 'W'); v -= this.bzAb; this.emit([v & 255, (v >> 8) & 255]);
         }
         return;
       case '.dbyte':    // Wort, höherwertiges Byte zuerst
@@ -3367,6 +3424,30 @@ class Assembler {
         for (const n of arg.split(/[\s,]+/).filter(Boolean)) o.push(n.toLowerCase());
         return;
       }
+      case '.a8': case '.a16': case '.i8': case '.i16': case '.ia8': case '.ia16': case '.ai8': case '.ai16': {
+        if (!this.cpu816) throw new AsmFehler(mn + ' gibt es nur beim 65816 (opt c+)');
+        const m = mn.match(/^\.([ai]+)(8|16)$/), v = (m[1].includes('a') ? 0x20 : 0) | (m[1].includes('i') ? 0x10 : 0), b = m[2] === '16' ? 2 : 1;
+        this.emit([b === 2 ? 0xC2 : 0xE2, v]); if (v & 0x20) this.breiteA = b; if (v & 0x10) this.breiteXY = b; return;
+      }
+      case '.reloc': {
+        const ty = arg.match(/^\.(byte|word)\b/i), nr = arg.replace(/^\.(byte|word)\b/i, '').trim(), basis = ty && /byte/i.test(ty[1]) ? 0 : 0x100;
+        if (this.rl) throw new AsmFehler('.reloc: nur ein verschiebbarer Block je Datei');
+        if (this.segs.some(q => q.daten.length)) throw new AsmFehler('.reloc muss vor dem ersten Befehl stehen');
+        this.rl = { basis, kennung: nr ? this.wertMuss(z, nr) & 255 : 0 }; this.pc = this.ladepc = basis; this.segs.push({ start: basis, ende: basis, daten: [], pcEnde: basis, reloc: this.rl }); return;
+      }
+      case '.public': case '.global': case '.globl': for (const n of arg.split(/[\s,]+/).filter(Boolean)) if (!this.oeffentlich.some(x => x.n === n.toLowerCase())) this.oeffentlich.push({ n: n.toLowerCase(), z }); return;
+      case '.extrn': case 'ext': {
+        // .extrn a, b .word  ·  name ext .byte  ·  name ext .proc (.byte x) .reg
+        const m = arg.match(/^(.*?)(\.(?:byte|word|long|dword|proc)\b.*)$/i); if (!m) throw new AsmFehler('.extrn: name .typ erwartet');
+        const namen = (p.extName ? [p.extName] : []).concat(m[1].split(/[\s,]+/).filter(Boolean)), pr = /^\.proc/i.test(m[2]), gr = pr ? 2 : this.typVon(m[2].split(/\s/)[0]).gr;
+        for (const n0 of namen.reverse()) { const k = this.voll(n0); this.externe[k] = { gr }; this.definiert.add(k); this.sym[k] = 0; this.ortMerken(z, k); if (pr) { this.laengen[k] = 0; const q = m[2].match(/\((.*)\)\s*(\.reg|\.var)?/i); if (q) { const lst = []; let ty = '.byte'; for (const t of q[1].split(/[\s,]+/).filter(Boolean)) { if (t[0] === '.') ty = t.toLowerCase(); else lst.push({ typ: ty, regs: t.toLowerCase(), n: t }); } lst.art = (q[2] || '').toLowerCase(); lst.bytes = lst.reduce((x, y) => x + this.typVon(y.typ).gr, 0); (this.procParams = this.procParams || {})[k] = lst; } } }
+        return;
+      }
+      case '.link': this.einbinden(z, this.bindatei(arg.replace(/^['"]|['"]$/g, ''))); return;
+      case 'blk': {
+        const m = arg.match(/^u\w*\s+(\w)/i); if (!m) throw new AsmFehler('blk: hier geht nur blk update address, external oder public (SpartaDOS-X-Blöcke kann Eris nicht)');
+        this.varAblegen(-1); this.blkUpdate(m[1].toLowerCase()); return;
+      }
       case '.pages': this.seiten.push({ von: this.pc >> 8, n: arg ? this.wertMuss(z, arg) : 1, z }); return;
       case '.endpg': case '.pgend': {
         const p0 = this.seiten.pop(); if (!p0) throw new AsmFehler('.endpg ohne .pages');
@@ -3403,11 +3484,12 @@ class Assembler {
       }
       case '.fl': for (const x of arg.split(/[\s,]+/).filter(Boolean)) this.emit(this.fliess(x)); return;
       case '.he':
-        for (const x of arg.split(/[\s,]+/).filter(Boolean)) this.emit([parseInt(x, 16)]);
+        for (const x of this.leerListe(arg)) { const t = this.zeichenkette(x.replace(/^"(.*)"$/, "'$1'")) || (/^'.'$/.test(x) ? [x.charCodeAt(1) & 255] : null); if (t) { this.emit(t); continue; } if (!/^[0-9a-f]{1,2}$/i.test(x)) throw new AsmFehler('.he: zweistellige Hexzahl erwartet: ' + x); this.emit([parseInt(x, 16)]); }
         return;
       case 'dta': this.dta(z, arg); return;
       case '.mend': case '.endm': case '.endr': return;
       case '.ds': {
+        if (this.rl) { const n = this.wertMuss(z, arg); this.pc += n; this.ladepc += n; this.rl.leer = (this.rl.leer || 0) + n; return; }      // verschiebbar: nur am Ende des Blocks
         const n = this.wertMuss(z, arg);
         this.pc += n; if (this.ladepc !== null) this.ladepc += n;
         this.neuesSegment(); return;
@@ -3448,6 +3530,10 @@ class Assembler {
         if (/h\+/i.test(arg)) this.kopf = true;
         if (/f\+/i.test(arg)) this.fuellen = true;       // f+: Lücken zwischen den Blöcken mit $FF füllen (nur bei h-)
         if (/f-/i.test(arg)) this.fuellen = false;
+        if (/c\+/i.test(arg)) this.cpu816 = this.hat816 = true;       // c+: 65816-Befehle
+        if (/c-/i.test(arg)) this.cpu816 = false;
+        if (/t\+/i.test(arg)) this.optT = true;          // t+: Registerbreite nach rep/sep prüfen
+        if (/t-/i.test(arg)) this.optT = false;
         if (/o-/i.test(arg)) this.stumm = true;          // o-: übersetzen, aber nichts in die Datei schreiben
         if (/o\+/i.test(arg)) this.stumm = false;
         if (/r\+/i.test(arg)) this.optR = true;          // r+: mva/mwa … laden denselben Wert nicht zweimal
@@ -3525,7 +3611,8 @@ class Assembler {
     let z = (m[2] || '') + (m[3] || ''), k = (m[2] || '').length + parseInt(m[4] || '0', 10);      // Wert = 0,ziffern * 10^k
     const l = z.match(/^0*/)[0].length; z = z.slice(l); k -= l; if (!z) return [0, 0, 0, 0, 0, 0];
     if (((k % 2) + 2) % 2) { z = '0' + z; k++; }
-    z = (z + '0000000000').slice(0, 10); const e = 0x40 + k / 2 - 1;
+    z += '00000000000'; let g = BigInt(z.slice(0, 10)) + (z[10] >= '5' ? 1n : 0n); if (g > 9999999999n) { g = 100000000n; k += 2; }      // auf 10 Ziffern gerundet
+    z = String(g).padStart(10, '0'); const e = 0x40 + k / 2 - 1;
     return [(e & 0x7F) | (m[1] === '-' ? 0x80 : 0)].concat([0, 2, 4, 6, 8].map(i => parseInt(z.substr(i, 2), 16)));
   }
   // Datenliste: Kommas, aber auch Leerzeichen zwischen zwei Werten trennen (MADS)
@@ -3637,14 +3724,16 @@ class Assembler {
           const rh = this.reihe(z, y); if (rh) { rh.forEach(aus); continue; }
           const v = typ === 'b' ? this.byteWert(z, y) : this.wertMuss(z, y);
           if ((typ === 'a' || typ === 'v') && this.letzter && (v < -65535 || v > 0xFFFF)) throw new AsmFehler('Wert passt nicht in ein Wort: ' + y);
-          aus(v);
+          if (typ === 'l' || typ === 'h') { if (this.bz.rel || this.bz.ext) { this.bz.art = typ === 'l' ? '<' : '>'; this.bz.voll = v; } this.bezug(0, 'B'); this.bzAb = this.bz.ext ? 0 : (this.bz.rel && this.rl ? this.rl.basis : 0); }
+          else this.bezug(0, { a: 'W', v: 'W', t: 'L', e: 'L', f: 'D' }[typ] || 'B');
+          aus(v - this.bzAb);
         }
         continue;
       }
       const kp = this.kettePlus(z, x, 'dta'); if (kp) { this.emit(kp); continue; }
       const s = this.zeichenkette(x);
       if (s) { this.emit(s); continue; }
-      this.emit([this.byteWert(z, x)]);
+      const v = this.byteWert(z, x); this.bezug(0, 'B'); this.emit([v - this.bzAb]);
     }
   }
 
@@ -3898,19 +3987,133 @@ class Assembler {
     if (this.optR && v !== undefined && da !== null && da !== undefined && da === (v & 255)) return;
     this.befehl(z, 'ld' + r, q); this.regWert[r] = v === undefined ? null : v & 255;
   }
+  befehl816(z, mn, a, weite) {
+    if (mn === 'jmp') weite = '';
+    if (mn in IMPL816 && !a) { this.emit([IMPL816[mn]]); return true; }
+    if (mn === 'bra') { const v = this.wert(a), off = v === undefined ? 0 : v - (this.pc + 2); if (this.letzter && (off < -128 || off > 127)) this.meldeFehler(z, 'Sprung zu weit (' + off + ' Bytes) – nimm brl'); this.emit([0x80, off & 255]); return true; }
+    if (mn === 'brl' || mn === 'per' || mn === 'pea' && a && a[0] !== '#') { const v = this.wert(a), off = v === undefined ? 0 : v - (this.pc + 3); this.emit([mn === 'brl' ? 0x82 : 0x62, off & 255, (off >> 8) & 255]); return true; }      // pea ohne #: wie MADS als per (legt dieselbe Adresse auf den Stapel)
+    if (mn === 'mvn' || mn === 'mvp') { const w = liste(a).map(x => this.wertMuss(z, x)); if (w.length !== 2 || this.letzter && w.some(v => v < 0 || v > 255)) throw new AsmFehler(mn + ' erwartet zwei Banknummern: ' + mn + ' $12,$34'); this.emit([mn === 'mvn' ? 0x54 : 0x44, w[1], w[0]]); return true; }
+    const o = OPS816[mn]; if (!o) return false;
+    if (a === '' || a === '@') { if (o.ac === undefined) throw new AsmFehler(mn + ' braucht einen Operanden'); this.emit([o.ac]); return true; }
+    if ((a[0] === '<' || a[0] === '>' || a[0] === '^') && o.im !== undefined) a = '#' + a[0] + '(' + a.slice(1).trim() + ')';
+    const geht = k => { if (o[k] === undefined) throw new AsmFehler(mn + ': Adressierungsart nicht möglich'); return o[k]; };
+    if (a[0] === '#') {
+      const op = geht('im'), v = this.wertMuss(z, a.slice(1)), key = this.z.f + ':' + this.z.n + ':' + (this.rnr++), fest = mn === 'rep' || mn === 'sep' || mn === 'cop';
+      const gr = fest ? 1 : mn === 'pea' ? 2 : weite ? ({ z: 1, b: 1 }[weite] || 2) : v > 255 || v < -255 ? 2 : 1;
+      if (this.letzter && (gr === 1 ? v > 255 || v < -255 : v > 0xFFFF || v < -0xFFFF)) this.meldeFehler(z, 'Wert zu groß: ' + a + ' = ' + v);
+      const xy = /^(ld|cp)[xy]$/.test(mn); if (this.optT && !fest && mn !== 'pea' && this.letzter && gr !== (xy ? this.breiteXY : this.breiteA)) this.meldeFehler(z, mn + ' ' + a + ': der Wert hat ' + 8 * gr + ' Bit, das Register steht gerade auf ' + 8 * (xy ? this.breiteXY : this.breiteA) + ' Bit');
+      this.bezug(1, gr === 2 ? 'W' : 'B'); const e = v - this.bzAb; this.emit([op, e & 255].concat(gr === 2 ? [(e >> 8) & 255] : [])); void key;
+      if (mn === 'rep' || mn === 'sep') { const b = mn === 'rep' ? 2 : 1; if (v & 0x20) this.breiteA = b; if (v & 0x10) this.breiteXY = b; }
+      return true;
+    }
+    const zp = (k, x) => { const op = geht(k), v = this.wertMuss(z, x); if (this.letzter && (v < 0 || v > 255)) throw new AsmFehler('Wert passt nicht in die Zeropage: ' + x); this.bezug(1, 'B'); this.emit([op, (v - this.bzAb) & 255]); return true; };
+    const wo = (k, x) => { const op = geht(k), v = this.wertMuss(z, x) ; this.bezug(1, 'W'); const e = v - this.bzAb; this.emit([op, e & 255, (e >> 8) & 255]); return true; };
+    let m;
+    if ((m = a.match(/^\((.*),\s*s\s*\)\s*,\s*y$/i))) return zp('sy', m[1]);
+    if ((m = a.match(/^\((.*),\s*x\s*\)$/i))) return o.ix !== undefined ? wo('ix', m[1]) : zp('dx', m[1]);
+    if ((m = a.match(/^\((.*)\)\s*,\s*y$/i))) return zp('dy', m[1]);
+    if ((m = a.match(/^\[(.*)\]\s*,\s*y$/i)) && o.ly !== undefined) return zp('ly', m[1]);
+    if (a[0] === '[' && a[a.length - 1] === ']' && this.klammerGanz(a.replace(/\[/g, '(').replace(/\]/g, ')')) && (o.dl !== undefined || o.il !== undefined)) return o.il !== undefined ? wo('il', a.slice(1, -1)) : zp('dl', a.slice(1, -1));
+    if (a[0] === '(' && this.klammerGanz(a) && (o.di !== undefined || o.ia !== undefined)) return o.ia !== undefined ? wo('ia', a.slice(1, -1)) : zp('di', a.slice(1, -1));
+    if ((m = a.match(/^(.*),\s*s$/i)) && o.sr !== undefined) return zp('sr', m[1]);
+    let idx = ''; if ((m = a.match(/^(.*),\s*([xy])\s*([-+])?$/i))) { if (m[3]) { this.befehl(z, mn + (weite ? '.' + weite : ''), m[1] + ',' + m[2]); this.emit([IMPL[(m[3] === '+' ? 'in' : 'de') + m[2].toLowerCase()]]); return true; } a = m[1]; idx = m[2].toLowerCase(); }
+    const v = this.wert(a), key = this.z.f + ':' + this.z.n + ':' + (this.rnr++), w = v === undefined ? 0 : v;
+    let gr = weite ? { z: 1, b: 1, l: 3, t: 3 }[weite] || 2 : this.bz.ext ? this.bz.gr : w > 0xFFFF ? 3 : v === undefined || w >= 0 && w < 256 ? 1 : 2;
+    const art = { 1: { '': 'dp', x: 'zx', y: 'zy' }, 2: { '': 'ab', x: 'ax', y: 'ay' }, 3: { '': 'al', x: 'lx', y: 'ly3' } };
+    while (gr < 3 && o[art[gr][idx]] === undefined) gr++;
+    if (this.pas > 6 && this.wahl[key]) gr = this.wahl[key]; else this.wahl[key] = gr;
+    const op = geht(art[gr][idx]); if (this.letzter && (w < 0 || w > [0, 255, 0xFFFF, 0xFFFFFF][gr])) this.meldeFehler(z, 'Adresse außerhalb des erlaubten Bereichs: ' + a);
+    this.bezug(1, 'BWL'[gr - 1]); const e = w - this.bzAb; this.emit([op, e & 255, (e >> 8) & 255, (e >> 16) & 255].slice(0, gr + 1)); return true;
+  }
+  // Verschiebbarer Code: merken, wo im Block eine Adresse steht (typ B W L D, bei <label und >label < bzw. >).
+  // off = Abstand zum nächsten ausgegebenen Byte; danach steht in bzAb, was vom Wert abzuziehen ist (Blöcke zählen ab 0)
+  bezug(off, typ) {
+    const b = this.bz; this.bzAb = 0; if (!b || !b.rel && !b.ext) return;
+    if (b.rel + (b.ext ? 1 : 0) > 1) { if (this.letzter) throw new AsmFehler('verschiebbarer Code: nur eine Adresse je Ausdruck erlaubt'); return; }
+    const basis = b.ext ? 0 : this.rl ? this.rl.basis : 0;
+    if (b.art) typ = b.art;
+    this.bzAb = typ === '>' ? basis >> 8 : basis;
+    if (this.letzter) this.bezuege.push({ adr: this.pc + off - (this.rl ? this.rl.basis : 0), typ, lsb: b.voll === undefined ? 0 : (b.voll - basis) & 255, ext: b.ext });
+  }
+  // Größe des Werts für .public: B, W, L, D
+  static typZu(v) { return v >= 0 && v < 256 ? 'B' : v >= 0 && v < 65536 ? 'W' : v >= 0 && v < 16777216 ? 'L' : 'D'; }
+  blockDahinter(b) { this.segs.push({ start: 0, ende: 0, daten: b, roh: true, ohneAdr: true, anhang: true }); }
+  // blk update address | external | public – die Listen, mit denen ein Lader oder .link den Block an seine Adresse anpasst
+  blkUpdate(art) {
+    if (!this.letzter) return; const w = v => [v & 255, (v >> 8) & 255]; if (this.rl && this.rl.leer) { this.blockDahinter([0xEF, 0xFF, 0x45, 1, 0, ...w(this.rl.leer)]); this.rl.leer = 0; }
+    const text = t => [...w(t.length), ...Array.from(t.toUpperCase()).map(c => c.charCodeAt(0) & 255)];
+    if (art === 'a') {
+      this.blkDa.a = true;
+      for (const t of 'BWLD<>') { const q = this.bezuege.filter(x => !x.ext && x.typ === t); if (q.length) this.blockDahinter([0xEF, 0xFF, t.charCodeAt(0), ...w(q.length), ...q.flatMap(x => [...w(x.adr), ...(t === '>' ? [x.lsb] : [])])]); }
+    } else if (art === 'e') {
+      this.blkDa.e = true;
+      for (const n of Object.keys(this.externe)) for (const t of ['', '<', '>']) { const q = this.bezuege.filter(x => x.ext === n && (t ? x.typ === t : x.typ !== '<' && x.typ !== '>')); if (q.length) this.blockDahinter([0xEE, 0xFF, (t || 'BWLD'[this.externe[n].gr - 1]).charCodeAt(0), ...w(q.length), ...text(n), ...q.flatMap(x => [...w(x.adr), ...(t === '>' ? [x.lsb] : [])])]); }
+    } else if (art === 'p') {
+      this.blkDa.p = true; const namen = this.oeffentlich.map(x => x.n); if (!namen.length) return;
+      for (const n of [...namen].reverse()) { const pp = this.procParams && this.procParams[n]; if (pp && pp.art === '.var') for (const q of pp) { const v = q.n.match(/^:?[\w@?.]+/)[0].toLowerCase(), k = n + '.' + v in this.sym ? n + '.' + v : v; if (!namen.includes(k)) namen.push(k); } }
+      const out = [0xED, 0xFF, ...w(namen.length)];
+      for (const n of namen) {
+        const o = this.oeffentlich.find(x => x.n === n), v = this.sym[n];
+        if (v === undefined && !(this.strukturen && this.strukturen[n])) { this.meldeFehler(o ? o.z : this.z, '.public: unbekanntes Label ' + n); continue; }
+        const st = this.strukturen && this.strukturen[n], pr = n in this.laengen && this.procNamen.has(n), ar = !pr && !st && this.felder[n] && !this.felder[n].st, rel = this.rlSym.has(n), ab = v - (this.rl ? this.rl.basis : 0);
+        if (st) { const f = st.felder; out.push(0x57, 0x53, ...text(n), ...w(f.length)); f.forEach((q, i) => { const g = (i + 1 < f.length ? f[i + 1].off : st.groesse) - q.off; out.push('BWLD'.charCodeAt(Math.min(g, 4) - 1), ...text(n + '.' + q.f), ...w(1)); }); }
+        else if (pr) {
+          const pp = (this.procParams && this.procParams[n]) || []; let reg = 0, sch = 6; if (pp.art !== '.reg') reg = 0; else { const n0 = pp.reduce((x, q) => x + q.regs.length, 0); for (let q = n0; q < 3; q++) reg |= 3 << (6 - 2 * q); } if (pp.art === '.reg') for (const q of pp) for (const c of q.regs) { reg |= { a: 0, x: 1, y: 2 }[c] << sch; sch -= 2; }
+          const buch = q => ({ '.word': 0x57, '.long': 0x4C, '.dword': 0x44 }[q.typ] || 0x42), dat = pp.flatMap(q => pp.art === '.var' ? [buch(q), ...text(n + '.' + q.n.toLowerCase().match(/^:?[\w@?.]+/)[0] in this.sym ? n + '.' + q.n : q.n)] : [buch(q)]);
+          out.push(0x57, 0x50, ...text(n), ...w(ab), reg, { '.reg': 0x52, '.var': 0x56 }[pp.art] || 0x44, ...w(dat.length), ...dat);
+        } else if (ar) out.push(0x57, 0x41, ...text(n), ...w(ab), ...w(Math.round(this.laengen[n] / this.felder[n].gr)), 'BWLD'.charCodeAt(this.felder[n].gr - 1));
+        else if (rel) out.push(0x57, 0x56, ...text(n), ...w(ab));
+        else { const t = Assembler.typZu(v); out.push(t.charCodeAt(0), 0x43, ...text(n), ...[v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255].slice(0, 'BWLD'.indexOf(t) + 1)); }
+      }
+      this.blockDahinter(out);
+    } else throw new AsmFehler('blk update: address, external oder public erwartet');
+  }
+  // .link 'datei': verschiebbaren Block hier einsetzen, Adressen anpassen, seine .public-Namen übernehmen und .extrn-Namen einsetzen
+  einbinden(z, d) {
+    let i = 0, blk = null, ab = 0, leer = 0; const w = () => { const v = d[i] | d[i + 1] << 8; i += 2; return v; }, text = () => { const n = w(); let t = ''; for (let q = 0; q < n; q++) t += String.fromCharCode(d[i++]); return t.toLowerCase(); };
+    if (d[0] !== 0xFF || d[1] !== 0xFF) throw new AsmFehler('.link: keine Datei im Atari-DOS-Format');
+    const fertig = () => { if (!blk) return; if (blk.length) this.emit(blk); if (leer) { this.pc += leer; this.ladepc += leer; this.neuesSegment(); } blk = null; leer = 0; };
+    const plus = (t, wert) => { const o = w(); if (t === '>') { const l = d[i++]; blk[o] = ((wert + (blk[o] << 8) + l) >> 8) & 255; return; } const n = { W: 2, L: 3, D: 4 }[t] || 1; let v = wert; for (let q = 0; q < n; q++) v += blk[o + q] * Math.pow(256, q); for (let q = 0; q < n; q++) { blk[o + q] = Math.floor(v / Math.pow(256, q)) & 255; } };
+    const neu = (k, v) => { this.definiert.add(k); this.sym[k] = v; this.ortMerken(z, k); };
+    while (i < d.length) {
+      let k = w(); if (k === 0xFFFF) k = w();
+      if (k === 0) {
+        fertig(); const n = (w() + 1) & 0xFFFF; if (w() !== 0x524D) throw new AsmFehler('.link: kein verschiebbarer MADS-Block'); i++; if (d[i++] === 0 && this.pc > 0xFF && this.letzter) throw new AsmFehler('.link: der Block gehört in die Zeropage');
+        const st = ['@stack_pointer', '@stack_address', '@proc_vars_adr'].map(x => [x, w()]); if (!this.stapelGelinkt && st.some(x => x[1])) { this.stapelGelinkt = true; for (const [x, v] of st) if (!this.definiert.has(x)) neu(x, v); }
+        blk = Array.from(d.slice(i, i + n)); i += n; ab = this.pc;
+      } else if (k === 0xFFEF) { const t = String.fromCharCode(d[i++]), n = w(); for (let q = 0; q < n; q++) if (t === 'E') leer = w(); else plus(t, ab); }
+      else if (k === 0xFFEE) { const t = String.fromCharCode(d[i++]), n = w(), name = text(); let v = 0; try { v = this.wert(name) || 0; } catch (e) { throw new AsmFehler('.link: der Block braucht das Label ' + name.toUpperCase()); } for (let q = 0; q < n; q++) plus(t, v & 0xFFFF); }
+      else if (k === 0xFFED) {
+        for (let n = w(); n > 0; n--) {
+          const ty = String.fromCharCode(d[i++]), art = String.fromCharCode(d[i++]), name = text(), basis = blk ? ab : 0;
+          if (art === 'C') { let v = 0; const g = 'BWLD'.indexOf(ty) + 1; for (let q = 0; q < g; q++) v += d[i++] * Math.pow(256, q); neu(name, v); this.konstanten.add(name); }
+          else if (art === 'V') neu(name, basis + w());
+          else if (art === 'A') { neu(name, basis + w()); const mx = w(), g = 'BWLD'.indexOf(String.fromCharCode(d[i++])) + 1; this.felder[name] = { gr: g, st: null }; this.laengen[name] = mx * g; }
+          else if (art === 'S') { const f = [], anz = w(); let off = 0; for (let q = 0; q < anz; q++) { const g = 'BWLD'.indexOf(String.fromCharCode(d[i++])) + 1, fn = text(), mal = w(); f.push({ f: fn.replace(name + '.', ''), off }); neu(name + '.' + fn.replace(name + '.', ''), off); off += g * mal; } (this.strukturen = this.strukturen || {})[name] = { groesse: off, felder: f }; this.laengen[name] = off; }
+          else if (art === 'P') {
+            neu(name, basis + w()); let reg = d[i++]; const pt = String.fromCharCode(d[i++]), ende = w() + i, lst = [];
+            while (i < ende) { const b = String.fromCharCode(d[i++]), g = 'BWLD'.indexOf(b) + 1, q = { typ: ['.byte', '.word', '.long', '.dword'][g - 1] || '.byte' }; if (pt === 'V') q.n = text(); else { q.regs = ''; for (let c = 0; c < g; c++) { q.regs += 'axy'[(reg >> 6) & 3] || 'a'; reg = (reg << 2) & 255; } q.n = pt === 'R' ? q.regs : 'par' + i; } q.regs = q.regs || q.n; lst.push(q); }
+            lst.art = { R: '.reg', V: '.var' }[pt] || ''; lst.bytes = lst.reduce((x, q) => x + 'bwld'.indexOf(q.typ[1]) + 1, 0); (this.procParams = this.procParams || {})[name] = lst; if (!(name in this.laengen)) this.laengen[name] = 0;
+          } else throw new AsmFehler('.link: unbekannter Eintrag');
+        }
+      } else throw new AsmFehler('.link: kein verschiebbarer MADS-Block');
+    }
+    fertig();
+  }
   befehlInnen(z, mn, a) {
     let zwang = null;
     let nOps = ['mva','mvx','mvy','mwa','mwx','mwy','cpb','cpw','cpl','cpd'].includes(mn) ? 2 : ['adw','sbw','adb','sbb'].includes(mn) ? 3 : 1;
     if (nOps === 1 && !OPS[mn] && !(mn in IMPL) && !(mn in BR) && /^[a-z_?][\w@?.]*$/i.test(mn) && this.istProc(mn)) { const pp = this.procParameter(mn); if (pp && pp.length > 1) nOps = pp.length; }   // .proc-Aufruf: setze #1 #$1234
     // „lda adr: $ffff,x“ (MADS): das Label meint das Byte hinter dem Befehlscode – für Code, der sich selbst ändert
     let opLabel = null;
-    if (nOps === 1 && OPS[mn.slice(0, 3)] && a) { const ml = a.match(/^([A-Za-z_@?][\w@?]*)\s*:\s*(?=\S)/); if (ml && !/^[az]$/i.test(ml[1])) { opLabel = ml[1]; a = a.slice(ml[0].length); } }
-    if (opLabel) this.setze(z, opLabel, this.pc + 1);
+    if (nOps === 1 && (OPS[mn.slice(0, 3)] || this.cpu816 && OPS816[mn.slice(0, 3)]) && a) { const ml = a.match(/^([A-Za-z_@?][\w@?]*)\s*:\s*(?=\S)/); if (ml && !/^[az]$/i.test(ml[1])) { opLabel = ml[1]; a = a.slice(ml[0].length); } }
+    if (opLabel) { this.setze(z, opLabel, this.pc + 1); if (this.rl) this.rlSym.add(this.voll(opLabel)); }
     if (this.wiederTiefe && a && /^#(?=\s|$)/.test(a)) a = '#0' + a.slice(1);
-    a = this.operand(a, nOps);
-    const ms = mn.match(/^([a-z]{3})\.([zbwa])$/);
-    if (ms) { mn = ms[1]; zwang = 'zb'.includes(ms[2]) ? 'zp' : 'abs'; }
-    { const mz = a.match(/^([az]):(.+)$/i); if (mz) { zwang = mz[1].toLowerCase() === 'z' ? 'zp' : 'abs'; a = mz[2]; } }   // MADS: lda a:$80
+    { const ganz = a; a = this.operand(a, nOps); const mehr = nOps > 1 && !OPS[mn] && this.istProc(mn) ? ganz.slice(ganz.indexOf(a) + a.length).trim() : ''; if (/^,?\s*[#@$]/.test(mehr)) throw new AsmFehler('.proc ' + mn + ': zu viele Parameter: ' + mehr); }
+    const ms = mn.match(/^([a-z]{3})\.([zbwaqlt])$/); let weite = '';
+    if (ms) { mn = ms[1]; weite = ms[2]; zwang = 'zb'.includes(ms[2]) ? 'zp' : 'abs'; if ('lt'.includes(ms[2]) && !this.cpu816) throw new AsmFehler(ms[0] + ' gibt es nur beim 65816 (opt c+)'); }
+    { const mz = a.match(/^([az]):(.+)$/i); if (mz) { zwang = mz[1].toLowerCase() === 'z' ? 'zp' : 'abs'; weite = mz[1].toLowerCase(); a = mz[2]; } }   // MADS: lda a:$80
+    if (this.cpu816 && !this.eigenerName(mn) && this.befehl816(z, mn, a, weite)) return;
 
     if (mn === 'npo' && !a) { this.emit([0x1A]); return; }
     if (mn === 'dop' && a && a[0] !== '#') { const im = a.match(/^(.*?)(\s*,\s*x)?$/i), v = this.wertMuss(z, im[1]); if (v >= 0 && v < 256) { this.emit([im[2] ? 0x54 : 0x44, v]); return; } }
@@ -3937,7 +4140,7 @@ class Assembler {
       if (this.pas > 8 && this.lang[key] === 'lang') kurz = false;
       this.lang[key] = kurz ? 'kurz' : 'lang';
       if (kurz) this.emit([BR[b], off & 255]);
-      else { const v = zl === undefined ? 0 : zl; this.emit([BR[GEGEN[b]], 3, 0x4C, v & 255, (v >> 8) & 255]); }
+      else { this.bezug(3, 'W'); const v = (zl === undefined ? 0 : zl) - this.bzAb; this.emit([BR[GEGEN[b]], 3, 0x4C, v & 255, (v >> 8) & 255]); }
       return;
     }
     switch (mn) {
@@ -4090,7 +4293,14 @@ class Assembler {
             let werte = liste(a);
             // MADS erlaubt auch Leerzeichen als Trenner: setze #1 #$1234
             if (werte.length === 1 && pp.length > 1) { const w = []; let rest = werte[0]; for (;;) { const t = this.leerTeilen(rest); if (!t) { w.push(rest); break; } w.push(t[0]); rest = t[1]; } werte = w; }
-            if (!pp.art) throw new AsmFehler('.proc ' + mn + ': Parameter über den Software-Stack (ohne .reg/.var) kann Eris noch nicht');
+            if (werte.length > pp.length || !pp.art && werte.length !== pp.length) throw new AsmFehler('.proc ' + mn + ': falsche Anzahl Parameter (' + werte.length + ' statt ' + pp.length + ')');
+            if (!pp.art) {
+              // über den Software-Stack: dieselben Makro-Aufrufe wie MADS; ruft eine Prozedur mit Parametern eine andere, werden ihre eigenen gerettet
+              const um = [...this.blockstart].reverse().find(b => b.proc), eigen = um && um.bytes || 0;
+              const zl = (eigen ? [" @PUSH 'I'," + eigen] : []).concat([" @CALL 'I'," + pp.bytes], pp.map((q, i) => { const w = werte[i].replace(/^"(.*)"$/, '$1'), t = { '.word': 'W', '.long': 'L', '.dword': 'D' }[q.typ] || 'B'; return " @CALL '" + (w[0] === '@' ? '@' : w[0] === '#' ? '#' : ' ') + "','" + t + "'," + (w === '@' ? '0' : '"' + w.replace(/^#/, ' ') + '"'); }),
+                [" @CALL 'X'," + mn, ' @EXIT ' + pp.bytes], eigen ? [" @PULL 'J'," + eigen] : []);
+              const inB = this.inBefehl; this.inBefehl = false; try { this.zwischenZeile(z, zl.join(' \\ ')); } finally { this.inBefehl = inB; } return;
+            }
             const bereich = this.procName(mn);
             pp.forEach((q, i) => {
               let w = werte[i]; if (w === undefined) return;
@@ -4105,7 +4315,7 @@ class Assembler {
                 for (let k = 0; k < n; k++) { if (k && indY) this.emit([IMPL.iny]); if (!(k && n === 2 && w[0] === '#' && this.gleicheBytes(z, w))) this.befehl(z, 'lda', indY ? w : by(k)); this.befehl(z, 'sta', k ? this.plusOp(zl, k) : zl); }
                 return;
               }
-              if (w === '@') return;
+              if (w === '@') { if (q.regs[0] !== 'a') this.emit([IMPL['ta' + q.regs[0]]]); return; }
               for (let k = n - 1; k >= 0; k--) this.befehl(z, 'ld' + (q.regs[n - 1 - k] || 'a'), by(k));
             });
           }
@@ -4132,7 +4342,7 @@ class Assembler {
       const v = this.wertMuss(z, a.slice(1));
       if (this.letzter && (v > 255 || v < -255))
         this.meldeFehler(z, 'Wert zu groß: ' + a + ' = ' + v + ' (passt nicht in ein Byte)');
-      this.emit([o.imm, v & 255]); return;
+      this.bezug(1, 'B'); this.emit([o.imm, (v - this.bzAb) & 255]); return;
     }
     let m = a.match(/^\((.*)\)\s*,\s*y\s*([-+].*)?$/i);
     if (m && m[2]) { a = '(' + m[1] + m[2] + '),y'; m = a.match(/^\((.*)\)\s*,\s*y$/i); }
@@ -4140,17 +4350,17 @@ class Assembler {
       if (o.indy === undefined) throw new AsmFehler(mn + ' kann kein (zp),y');
       const v = this.wertMuss(z, m[1]);
       if (this.letzter && (v < 0 || v > 255)) this.meldeFehler(z, '(zp),y braucht eine Zeropage-Adresse');
-      this.emit([o.indy, v]); return;
+      this.bezug(1, 'B'); this.emit([o.indy, v - this.bzAb]); return;
     }
     m = a.match(/^\((.*),\s*x\)$/i);
     if (m) {
       if (o.indx === undefined) throw new AsmFehler(mn + ' kann kein (zp,x)');
       const v = this.wertMuss(z, m[1]);
       if (this.letzter && (v < 0 || v > 255)) this.meldeFehler(z, '(zp,x) braucht eine Zeropage-Adresse');
-      this.emit([o.indx, v]); return;
+      this.bezug(1, 'B'); this.emit([o.indx, v - this.bzAb]); return;
     }
     if (mn === 'jmp' && a[0] === '(' && this.klammerGanz(a)) {
-      const v = this.wertMuss(z, a.slice(1, -1));
+      let v = this.wertMuss(z, a.slice(1, -1)); this.bezug(1, 'W'); v -= this.bzAb;
       this.emit([o.ind, v & 255, (v >> 8) & 255]); return;
     }
     let idx = null;
@@ -4162,6 +4372,7 @@ class Assembler {
     }
     const v = this.wert(a);
     let zp = v === undefined || (v >= 0 && v < 256);     // MADS: unbekannt zählt als 0, also Zeropage
+    if (this.bz.ext) zp = this.bz.gr === 1;              // .extrn: der Typ bestimmt die Länge
     if (zwang) zp = zwang === 'zp';
     if (zwang === 'zp' && this.letzter && v !== undefined && (v < 0 || v > 255)) throw new AsmFehler('Wert passt nicht in die Zeropage: ' + a);
     let k = idx === null ? (zp ? 'zp' : 'abs') : (zp ? 'zp' + idx : 'abs' + idx);
@@ -4170,14 +4381,16 @@ class Assembler {
     if (this.pas > 6 && this.wahl[key]) k = this.wahl[key];   // nach vielen Durchläufen festhalten
     else this.wahl[key] = k;
     const w = v === undefined ? 0 : v;
-    if (k.startsWith('zp')) this.emit([o[k], w]);
+    this.bezug(1, k.startsWith('zp') ? 'B' : 'W');
+    if (k.startsWith('zp')) this.emit([o[k], w - this.bzAb]);
     else {
       if (this.letzter && (w < 0 || w > 0xFFFF)) this.meldeFehler(z, 'Adresse außerhalb $0000-$FFFF: ' + a);
-      this.emit([o[k], w & 255, (w >> 8) & 255]);
+      const e = w - this.bzAb; this.emit([o[k], e & 255, (e >> 8) & 255]);
     }
   }
   // Adresse eines Operanden um n erhöhen: „tab,x“ → „tab+n,x“
   plusOp(o, n) { const m = o.match(/^(.*?)(\s*,\s*[xy])$/i); return m && !/^\(/.test(o) ? m[1] + '+' + n + m[2] : o + '+' + n; }
+  eigenerName(mn) { return !(mn in OPS) && !(mn in IMPL) && this.istProc(mn); }
   klammerGanz(a) {
     let t = 0;
     for (let i = 0; i < a.length; i++) {
@@ -4256,6 +4469,7 @@ class Assembler {
   // Datei genau wie MADS: bei opt h- nur die Daten (ohne Blockköpfe, ohne run/ini), mit f+ Lücken mit $FF gefüllt
   ausgabeDatei() {
     const voll = this.segs.filter(s => s.daten.length && !s.still);
+    if (this.rl || voll.some(s => s.anhang)) return this.strom();
     if (!voll.length || voll.every(s => !s.roh)) return this.xex();
     if (voll.some(s => !s.roh)) return this.strom();
     const out = []; let ende = null;
@@ -4279,6 +4493,7 @@ class Assembler {
       } else {
         if (!ffff) out.push(0xFF, 0xFF);
         ffff = true; ende = null;
+        if (s.reloc) { const w = v => [v & 255, (v >> 8) & 255], n = s.daten.length - 1, st = x => this.sym[x] !== undefined ? this.sym[x] : 0; out.push(0, 0, ...w(n), 0x4D, 0x52, s.reloc.kennung, s.reloc.basis >> 8, ...w(st('@stack_pointer')), ...w(st('@stack_address')), ...w(st('@proc_vars_adr'))); for (const b of s.daten) out.push(b); continue; }
         out.push(s.start & 255, s.start >> 8, (s.ende - 1) & 255, ((s.ende - 1) >> 8) & 255);
       }
       for (const b of s.daten) out.push(b);
@@ -4311,6 +4526,7 @@ class Assembler {
   // ladbare Datei (immer mit Blockköpfen) – für Emulator, ATR, Lader
   xex() {
     const voll = this.segs.filter(s => s.daten.length && !s.still);
+    if (this.rl || voll.some(s => s.anhang)) return this.strom();
     if (voll.some(s => s.roh)) {                              // rohe Stücke: ist die Datei so ladbar, genau diese nehmen
       const d = voll.some(s => !s.roh) ? this.strom() : new Uint8Array([].concat(...voll.map(s => s.daten)));
       if (Assembler.xexTeile(d)) return d;
@@ -13011,10 +13227,6 @@ window.ErisWoerter = {
 "#cycle: at least 2 cycles"
 ],
 [
-"\\.proc (.+): Parameter über den Software-Stack \\(ohne \\.reg/\\.var\\) kann Eris noch nicht",
-".proc $1: parameters via the software stack (without .reg/.var) are not supported by Eris yet"
-],
-[
 "Label ohne Adresse \\(org fehlt davor\\): (.+)",
 "Label without an address (no org before it): $1"
 ],
@@ -14121,6 +14333,106 @@ window.ErisWoerter = {
 [
 "Das ist keine Kassette \\(\\.cas\\): ?",
 "This is not a tape (.cas)"
+],
+[
+"Makro (.+) fehlt: Prozeduren mit Software-Stack brauchen icl '@call\\.mac', '@pull\\.mac' und '@exit\\.mac' \\(liegen bei MADS unter (.+?)\\)",
+"Macro $1 is missing: procedures with a software stack need icl '@call.mac', '@pull.mac' and '@exit.mac' (found in MADS under $2)"
+],
+[
+"\\.reloc: \\.ds darf nur am Ende des verschiebbaren Blocks stehen",
+".reloc: .ds is only allowed at the end of the relocatable block"
+],
+[
+"org geht nicht in einem verschiebbaren Block \\(\\.reloc\\)",
+"org is not possible inside a relocatable block (.reloc)"
+],
+[
+"(\\S+) gibt es nur beim 65816 \\(opt c\\+\\)",
+"$1 only exists on the 65816 (opt c+)"
+],
+[
+"\\.reloc: nur ein verschiebbarer Block je Datei",
+".reloc: only one relocatable block per file"
+],
+[
+"\\.reloc muss vor dem ersten Befehl stehen",
+".reloc must come before the first instruction"
+],
+[
+"\\.extrn: name \\.typ erwartet",
+".extrn: name .type expected"
+],
+[
+"blk: hier geht nur blk update address, external oder public \\(SpartaDOS-X-Blöcke kann Eris nicht\\)",
+"blk: only blk update address, external or public work here (Eris cannot do SpartaDOS X blocks)"
+],
+[
+"\\.he: zweistellige Hexzahl erwartet: (.+)",
+".he: two-digit hex number expected: $1"
+],
+[
+"(\\S+) erwartet zwei Banknummern: (.+)",
+"$1 expects two bank numbers: $2"
+],
+[
+"(\\S+) braucht einen Operanden",
+"$1 needs an operand"
+],
+[
+"Wert zu groß: (.+)",
+"Value too large: $1"
+],
+[
+"(.+): der Wert hat (\\d+) Bit, das Register steht gerade auf (\\d+) Bit",
+"$1: the value has $2 bits, but the register is currently set to $3 bits"
+],
+[
+"Wert passt nicht in die Zeropage: (.+)",
+"Value does not fit into the zero page: $1"
+],
+[
+"Adresse außerhalb des erlaubten Bereichs: (.+)",
+"Address out of range: $1"
+],
+[
+"verschiebbarer Code: nur eine Adresse je Ausdruck erlaubt",
+"relocatable code: only one address per expression allowed"
+],
+[
+"blk update: address, external oder public erwartet",
+"blk update: address, external or public expected"
+],
+[
+"\\.link: keine Datei im Atari-DOS-Format",
+".link: not a file in Atari DOS format"
+],
+[
+"\\.link: kein verschiebbarer MADS-Block",
+".link: not a relocatable MADS block"
+],
+[
+"\\.link: der Block braucht das Label (.+)",
+".link: the block needs the label $1"
+],
+[
+"\\.link: unbekannter Eintrag",
+".link: unknown entry"
+],
+[
+"\\.link: der Block gehört in die Zeropage",
+".link: the block belongs into the zero page"
+],
+[
+"\\.proc (.+): zu viele Parameter: (.+)",
+".proc $1: too many parameters: $2"
+],
+[
+"\\.proc (.+): falsche Anzahl Parameter \\((\\d+) statt (\\d+)\\)",
+".proc $1: wrong number of parameters ($2 instead of $3)"
+],
+[
+"Sprung zu weit(.*) – nimm brl",
+"Branch too far$1 – use brl"
 ]
 ],
 "teile": {
@@ -24533,7 +24845,7 @@ kap('bauen', 'Compilar, ejecutar, ATR', G.prog, `
 <p class="tipp">Los archivos de alto nivel (.pas, .c, .bas, .act) se traducen primero a un <i>.asm</i> legible al compilar y luego se ensamblan – ver <a data-kap="compiler">Compiladores</a>.</p>`);
 
 kap('asm', 'Ensamblador – fundamentos', G.asm, `
-<p>El ensamblador entiende la sintaxis de <b>MADS</b>. Los programas escritos para MADS suelen funcionar sin cambios – comparado con el MADS real, 490 de 534 programas de prueba salen idénticos byte a byte; quedan pendientes solo los módulos reubicables (<code>.reloc</code>) y los archivos de datos puros sin <code>org</code>.</p>
+<p>El ensamblador entiende la sintaxis de <b>MADS</b>. Los programas escritos para MADS suelen funcionar sin cambios – comparado con el MADS real, 523 de 534 programas de prueba salen idénticos byte a byte; el resto son sobre todo archivos de datos puros sin <code>org</code> y casos especiales.</p>
 <h4>Estructura de una línea</h4>
 <pre class="asm">marke   lda #$20        ; etiqueta en la columna 1, luego instrucción, luego comentario
         sta 712
@@ -25526,7 +25838,7 @@ kap('bauen', 'Compiler, lancer, ATR', G.prog, `
 <p class="tipp">Les fichiers de haut niveau (.pas, .c, .bas, .act) sont d'abord traduits en un <i>.asm</i> lisible à la compilation, puis assemblés – voir <a data-kap="compiler">Compilateurs</a>.</p>`);
 
 kap('asm', 'Assembleur – bases', G.asm, `
-<p>L'assembleur comprend la syntaxe <b>MADS</b>. Les programmes écrits pour MADS tournent généralement sans changement – comparé au vrai MADS, 490 programmes de test sur 534 sortent identiques octet par octet ; restent seulement les modules relogeables (<code>.reloc</code>) et les fichiers de données purs sans <code>org</code>.</p>
+<p>L'assembleur comprend la syntaxe <b>MADS</b>. Les programmes écrits pour MADS tournent généralement sans changement – comparé au vrai MADS, 523 programmes de test sur 534 sortent identiques octet par octet ; le reste, ce sont surtout des fichiers de données purs sans <code>org</code> et des cas particuliers.</p>
 <h4>Structure d'une ligne</h4>
 <pre class="asm">marke   lda #$20        ; étiquette en colonne 1, puis instruction, puis commentaire
         sta 712
@@ -26519,7 +26831,7 @@ kap('bauen', 'Budowanie, uruchamianie, ATR', G.prog, `
 <p class="tipp">Pliki wysokiego poziomu (.pas, .c, .bas, .act) są przy budowaniu najpierw tłumaczone na czytelny <i>.asm</i>, a potem asemblowane – zob. <a data-kap="compiler">Kompilatory</a>.</p>`);
 
 kap('asm', 'Asembler – podstawy', G.asm, `
-<p>Asembler rozumie składnię <b>MADS</b>. Programy napisane dla MADS zwykle działają bez zmian – w porównaniu z prawdziwym MADS 490 z 534 programów testowych daje identyczne bajty; otwarte pozostają tylko moduły relokowalne (<code>.reloc</code>) i czyste pliki danych bez <code>org</code>.</p>
+<p>Asembler rozumie składnię <b>MADS</b>. Programy napisane dla MADS zwykle działają bez zmian – w porównaniu z prawdziwym MADS 523 z 534 programów testowych daje identyczne bajty; reszta to głównie czyste pliki danych bez <code>org</code> i przypadki szczególne.</p>
 <h4>Budowa linii</h4>
 <pre class="asm">marke   lda #$20        ; etykieta w kolumnie 1, potem instrukcja, potem komentarz
         sta 712
@@ -27635,7 +27947,7 @@ kap('bauen', 'Build, run, ATR', G.prog, `
 <p class="tipp">High-level files (.pas, .c, .bas, .act) are first translated into a readable <i>.asm</i> when building and then assembled – see <a data-kap="compiler">Compilers</a>.</p>`);
 
 kap('asm', 'Assembler – basics', G.asm, `
-<p>The assembler understands <b>MADS</b> syntax. Programs written for MADS usually run unchanged – compared with the real MADS, 490 of 534 test programs come out byte-identical; mainly open are relocatable modules (<code>.reloc</code>), 65816 instructions and pure data files without <code>org</code>.</p>
+<p>The assembler understands <b>MADS</b> syntax. Programs written for MADS usually run unchanged – compared with the real MADS, 523 of 534 test programs come out byte-identical. The rest are mostly pure data files without <code>org</code> and special cases. More under <a data-kap="asmprofi">Advanced MADS</a>.</p>
 <h4>Structure of a line</h4>
 <pre class="asm">marke   lda #$20        ; label in column 1, then instruction, then comment
         sta 712
@@ -27741,6 +28053,125 @@ kap('asmpseudo', 'Pseudo instructions', G.asm, `
 <tr><td><code>lda:cmp:req $14</code></td><td>Several instructions in one line; <code>req</code> branches back to the previous instruction</td></tr>
 <tr><td><code>lda.z</code> <code>lda.w</code></td><td>Force zero page or absolute addressing</td></tr>
 </table>`);
+
+kap('asmprofi', 'Advanced MADS', G.asm, `
+<p>This page is for everyone who already knows MADS. All examples come out byte-identical in Eris Studio and in the real MADS 2.1.7.</p>
+<h4>Procedures with parameters in registers (.reg)</h4>
+<p>The procedure is called like an instruction of its own. The assembler loads the registers and writes the <code>jsr</code> itself.</p>
+<pre class="asm">        org $2000
+start   farbe #4 #$94           ; called like an instruction
+ende    jmp ende
+
+        .proc farbe (.byte x,a) .reg
+        sta 708,x               ; X = colour register, A = colour
+        rts
+        .endp
+        run start</pre>
+<h4>Parameters in variables (.var)</h4>
+<p>For more or larger values. <code>.var</code> creates the variables.</p>
+<pre class="asm">        org $2000
+start   summe #1000 #234
+ende    jmp ende
+
+        .proc summe (.word a1,b1) .var
+        .var a1,b1,erg .word
+        adw a1 b1 erg
+        rts
+        .endp
+        run start</pre>
+<h4>Parameters on the software stack</h4>
+<p>Without <code>.reg</code> and <code>.var</code> the parameters go through a stack in memory (from <code>$0500</code>, pointer <code>$FE</code>, parameters from <code>$0600</code>). This needs the three macro files from the MADS folder <i>examples/MACROS</i> in your project. For other addresses set <code>@stack_address</code>, <code>@stack_pointer</code> and <code>@proc_vars_adr</code> yourself.</p>
+<pre class="asm">        org $2000
+        icl '@call.mac'
+        icl '@pull.mac'
+        icl '@exit.mac'
+
+start   farbe #4 #$94
+ende    jmp ende
+
+        .proc farbe (.byte nr,wert)
+        ldx nr
+        lda wert
+        sta 708,x
+        rts
+        .endp
+        run start</pre>
+<h4>Label inside the operand</h4>
+<p>For self-modifying code: the label points straight at the operand, no more <code>+1</code>.</p>
+<pre class="asm">        org $2000
+start   lda #5
+        ldx warte: #0           ; warte points to the byte after ldx
+        sta 712
+        inc warte
+ende    jmp ende
+        run start</pre>
+<h4>Zero page variables and structures</h4>
+<p><code>.zpvar</code> hands out zero page addresses one after the other, <code>.struct</code> also works as a type for <code>.var</code> and <code>dta</code>.</p>
+<pre class="asm">        .zpvar zeiger .word = $80
+        .zpvar zaehler .byte
+
+        .struct punkt
+x       .byte
+y       .byte
+        .ends
+
+        org $2000
+start   mwa #feld zeiger
+        mva feld[1].x zaehler
+ende    jmp ende
+        .var spieler punkt
+feld    dta punkt [3]
+        run start</pre>
+<h4>65816 (opt c+)</h4>
+<p>After <code>opt c+</code> all 65816 instructions are available, including 24-bit addresses. <code>.a8 .a16 .i8 .i16 .ia8 .ia16</code> tell the assembler how wide the registers are; with <code>opt t+</code> it reads that from <code>rep</code> and <code>sep</code> itself.</p>
+<p class="tipp">The emulator in Eris Studio has a 6502. So you can build 65816 programs, but you need a machine or emulator with a 65816 to run them.</p>
+<pre class="asm">        opt c+                  ; switch the 65816 on
+        org $2000
+start   clc
+        xce                     ; into 16-bit mode
+        rep #$30
+        .ia16                   ; A, X, Y are 16 bits wide now
+        lda #$1234
+        sta $80
+        sep #$30
+        .ia8
+        sec
+        xce
+ende    jmp ende
+        run start</pre>
+<h4>Relocatable modules (.reloc, .extrn, .public, .link)</h4>
+<p>A module without a fixed address. <code>.extrn</code> names what comes from outside, <code>.public</code> what it offers. The three <code>blk</code> lines at the end write the tables:</p>
+<pre class="asm">        .reloc
+        .extrn farbreg .word
+        .public setze
+
+        .proc setze
+        lda #$94
+        sta farbreg
+        rts
+        .endp
+
+        blk update address
+        blk update external
+        blk update public</pre>
+<p>The main program links the finished module at the current address with <code>.link</code>:</p>
+<pre class="asm">        org $2000
+farbreg = 712
+start   jsr setze
+ende    jmp ende
+        .link 'modul.obx'
+        run start</pre>
+<h4>In short</h4>
+<table>
+<tr><td><code>opt h-</code> … <code>opt h+</code></td><td>works per block: e.g. put a finished .xex in between with <code>ins</code></td></tr>
+<tr><td><code>lda &lt;adr+$400</code></td><td>also without <code>#</code>: <code>&lt;</code> and <code>&gt;</code> apply to the whole expression</td></tr>
+<tr><td><code>{lda #}</code></td><td>value of the opcode, here <code>$A9</code></td></tr>
+<tr><td><code>dta sin(128,127,256)</code></td><td>calculate tables, also <code>cos</code> and <code>rnd</code></td></tr>
+<tr><td><code>.fl 3.14</code></td><td>Atari floating point number (6 bytes)</td></tr>
+<tr><td><code>@</code>, <code>@-</code>, <code>@+</code></td><td>nameless jump targets. Since MADS 2.1 <code>@ jmp @-</code> on one line means itself</td></tr>
+</table>
+<h4>What is missing</h4>
+<p>Eris Studio cannot do the special blocks for SpartaDOS X (<code>blk sparta</code>, <code>blk reloc</code>, <code>smb</code>).</p>`);
 
 kap('atasm', 'Taking over Atasm source', G.asm, `
 <p>Eris Studio converts source code for <b>Atasm</b> (and MAC/65) to MADS automatically. The Atasm files stay unchanged – the result is a new MADS file.</p>
@@ -29106,7 +29537,7 @@ const HILFE = [
 <h3>Sprite- und Zeichen-Vorschau</h3>
 <p>Fährst du im Editor mit der Maus über eine <code>.by</code>-, <code>.byte</code>-, <code>dta</code>- oder <code>.he</code>-Zeile, zeigt Eris Studio die Bytes als Pixelbild – links mit 1 Bit je Punkt (Player, Zeichen, GR.8), rechts mit 2 Bit je Punkt (Mehrfarben-Zeichen, GR.7/15). Zusammenhängende Datenzeilen gehören zu einem Bild; die Zeile unter der Maus ist hervorgehoben. Stehen in jeder Zeile gleich viele Bytes (z. B. 8 = ein Zeichen), werden die Zeichen nebeneinander gezeigt.</p>` },
 { id: 'asm', titel: 'Assembler – Grundlagen', gruppe: 'Assembler', html: `
-<p>Der Assembler versteht die Schreibweise von <b>MADS</b>. Programme, die du für MADS geschrieben hast, laufen in der Regel unverändert – verglichen mit dem echten MADS kommen 490 von 534 Testprogrammen byte-genau gleich heraus; offen sind vor allem verschiebbare Module (<code>.reloc</code>), 65816-Befehle und reine Datendateien ohne <code>org</code>.</p>
+<p>Der Assembler versteht die Schreibweise von <b>MADS</b>. Programme, die du für MADS geschrieben hast, laufen in der Regel unverändert – verglichen mit dem echten MADS kommen 523 von 534 Testprogrammen byte-genau gleich heraus. Der Rest sind vor allem reine Datendateien ohne <code>org</code> und Sonderfälle. Mehr dazu unter <a data-kap="asmprofi">MADS für Fortgeschrittene</a>.</p>
 <h4>Aufbau einer Zeile</h4>
 <pre class="asm">marke   lda #$20        ; Label in Spalte 1, dann Befehl, dann Kommentar
         sta 712
@@ -29201,6 +29632,125 @@ ende    jmp ende
 <tr><td><code>lda:cmp:req $14</code></td><td>Mehrere Befehle in einer Zeile; <code>req</code> springt zum vorigen Befehl zurück</td></tr>
 <tr><td><code>lda.z</code> <code>lda.w</code></td><td>Zeropage bzw. absolute Adressierung erzwingen</td></tr>
 </table>` },
+
+{ id: 'asmprofi', titel: 'MADS für Fortgeschrittene', gruppe: 'Assembler', html: `
+<p>Diese Seite ist für alle, die MADS schon kennen. Alle Beispiele kommen in Eris Studio und im echten MADS 2.1.7 byte-genau gleich heraus.</p>
+<h4>Prozeduren mit Parametern in Registern (.reg)</h4>
+<p>Die Prozedur lässt sich aufrufen wie ein eigener Befehl. Der Assembler lädt die Register und schreibt das <code>jsr</code> selbst.</p>
+<pre class="asm">        org $2000
+start   farbe #4 #$94           ; Aufruf wie ein Befehl
+ende    jmp ende
+
+        .proc farbe (.byte x,a) .reg
+        sta 708,x               ; X = Farbregister, A = Farbe
+        rts
+        .endp
+        run start</pre>
+<h4>Parameter in Variablen (.var)</h4>
+<p>Für mehr oder größere Werte. Die Variablen legt <code>.var</code> an.</p>
+<pre class="asm">        org $2000
+start   summe #1000 #234
+ende    jmp ende
+
+        .proc summe (.word a1,b1) .var
+        .var a1,b1,erg .word
+        adw a1 b1 erg
+        rts
+        .endp
+        run start</pre>
+<h4>Parameter über den Software-Stack</h4>
+<p>Ohne <code>.reg</code> und <code>.var</code> gehen die Parameter über einen Stapel im Speicher (ab <code>$0500</code>, Zeiger <code>$FE</code>, Parameter ab <code>$0600</code>). Dafür braucht es die drei Makrodateien aus dem MADS-Ordner <i>examples/MACROS</i> im Projekt. Andere Adressen: <code>@stack_address</code>, <code>@stack_pointer</code> und <code>@proc_vars_adr</code> selbst setzen.</p>
+<pre class="asm">        org $2000
+        icl '@call.mac'
+        icl '@pull.mac'
+        icl '@exit.mac'
+
+start   farbe #4 #$94
+ende    jmp ende
+
+        .proc farbe (.byte nr,wert)
+        ldx nr
+        lda wert
+        sta 708,x
+        rts
+        .endp
+        run start</pre>
+<h4>Label im Operanden</h4>
+<p>Für Programme, die sich selbst ändern: Das Label zeigt direkt auf den Operanden, kein <code>+1</code> mehr nötig.</p>
+<pre class="asm">        org $2000
+start   lda #5
+        ldx warte: #0           ; warte zeigt auf das Byte hinter ldx
+        sta 712
+        inc warte
+ende    jmp ende
+        run start</pre>
+<h4>Zeropage-Variablen und Strukturen</h4>
+<p><code>.zpvar</code> vergibt Zeropage-Adressen der Reihe nach, <code>.struct</code> dient auch als Typ für <code>.var</code> und <code>dta</code>.</p>
+<pre class="asm">        .zpvar zeiger .word = $80
+        .zpvar zaehler .byte
+
+        .struct punkt
+x       .byte
+y       .byte
+        .ends
+
+        org $2000
+start   mwa #feld zeiger
+        mva feld[1].x zaehler
+ende    jmp ende
+        .var spieler punkt
+feld    dta punkt [3]
+        run start</pre>
+<h4>65816 (opt c+)</h4>
+<p>Nach <code>opt c+</code> gibt es alle Befehle des 65816, auch 24-Bit-Adressen. <code>.a8 .a16 .i8 .i16 .ia8 .ia16</code> sagen dem Assembler, wie breit die Register gerade sind; mit <code>opt t+</code> liest er das selbst aus <code>rep</code> und <code>sep</code> ab.</p>
+<p class="tipp">Der Emulator in Eris Studio rechnet mit einem 6502. 65816-Programme kannst du also bauen, laufen lassen musst du sie auf einem Rechner oder Emulator mit 65816.</p>
+<pre class="asm">        opt c+                  ; 65816 einschalten
+        org $2000
+start   clc
+        xce                     ; in den 16-Bit-Modus
+        rep #$30
+        .ia16                   ; A, X, Y haben jetzt 16 Bit
+        lda #$1234
+        sta $80
+        sep #$30
+        .ia8
+        sec
+        xce
+ende    jmp ende
+        run start</pre>
+<h4>Verschiebbare Module (.reloc, .extrn, .public, .link)</h4>
+<p>Ein Modul ohne feste Adresse. <code>.extrn</code> nennt, was von außen kommt, <code>.public</code>, was es nach außen gibt. Die drei <code>blk</code>-Zeilen am Ende schreiben die Tabellen dazu:</p>
+<pre class="asm">        .reloc
+        .extrn farbreg .word
+        .public setze
+
+        .proc setze
+        lda #$94
+        sta farbreg
+        rts
+        .endp
+
+        blk update address
+        blk update external
+        blk update public</pre>
+<p>Das Hauptprogramm bindet das fertige Modul mit <code>.link</code> an der aktuellen Adresse ein:</p>
+<pre class="asm">        org $2000
+farbreg = 712
+start   jsr setze
+ende    jmp ende
+        .link 'modul.obx'
+        run start</pre>
+<h4>Kurz notiert</h4>
+<table>
+<tr><td><code>opt h-</code> … <code>opt h+</code></td><td>gilt je Block: dazwischen z. B. mit <code>ins</code> eine fertige .xex einsetzen</td></tr>
+<tr><td><code>lda &lt;adr+$400</code></td><td>auch ohne <code>#</code>: <code>&lt;</code> und <code>&gt;</code> gelten für den ganzen Ausdruck</td></tr>
+<tr><td><code>{lda #}</code></td><td>Wert des Befehlscodes, hier <code>$A9</code></td></tr>
+<tr><td><code>dta sin(128,127,256)</code></td><td>Tabellen rechnen, auch <code>cos</code> und <code>rnd</code></td></tr>
+<tr><td><code>.fl 3.14</code></td><td>Atari-Kommazahl (6 Bytes)</td></tr>
+<tr><td><code>@</code>, <code>@-</code>, <code>@+</code></td><td>namenlose Sprungziele. Seit MADS 2.1 meint <code>@ jmp @-</code> in einer Zeile sich selbst</td></tr>
+</table>
+<h4>Was nicht geht</h4>
+<p>Die Spezialblöcke für SpartaDOS X (<code>blk sparta</code>, <code>blk reloc</code>, <code>smb</code>) kann Eris Studio nicht.</p>` },
 
 { id: 'atasm', titel: 'Atasm-Quelltext übernehmen', gruppe: 'Assembler', html: `
 <p>Quelltexte für <b>Atasm</b> (und MAC/65) wandelt Eris Studio automatisch nach MADS um. Die Atasm-Dateien bleiben dabei unverändert – heraus kommt eine neue MADS-Datei.</p>
@@ -38397,9 +38947,11 @@ function ausBytesText(t) {
 const DIREKTIVEN = new Set(['org','ini','run','icl','ins','dta','opt','ert','equ','end','lmb','nmb','rmb','blk','smb','sin','cos','rnd','set',
   '.proc','.endp','.local','.endl','.macro','.endm','.mend','.rept','.endr','.if','.else','.elseif','.endif','.ifdef','.ifndef','ift','els','eli','eif',
   '.by','.byte','.wo','.word','.dw','.db','.he','.sb','.ds','.align','.print','.echo','.error','.def','.end','.set','.var','.zpvar','.struct','.ends',
-  '.array','.enda','.enum','.ende','.reg','.adr','.len','.hi','.lo','.and','.or','.not','.long','.dword','.fl','.cb','.en','.segdef','.segment','.endseg']);
+  '.array','.enda','.enum','.ende','.reg','.adr','.len','.hi','.lo','.and','.or','.not','.long','.dword','.fl','.cb','.en','.segdef','.segment','.endseg',
+  '.reloc','.extrn','ext','.public','.global','.globl','.link','.nowarn','.pages','.endpg','.use','.using','.exit','.cbm','.filesize','.a8','.a16','.i8','.i16','.ia8','.ia16','.ai8','.ai16']);
 const PSEUDO = new Set(['basicoff','basicon','vbion','vbioff','dlion','dlioff','pmon','pmoff','wait','waitsec','waitline','waitkey','waitfire','mva','mvx','mvy','mwa','mwx','mwy','inw','dew','add','sub','jeq','jne','jcc','jcs','jmi','jpl','jvc','jvs',
-  'req','rne','rcc','rcs','rmi','rpl','rvc','rvs','seq','sne','scc','scs','smi','spl','svc','svs','adb','sbb','adw','sbw','phr','plr','cpb','cpw']);
+  'req','rne','rcc','rcs','rmi','rpl','rvc','rvs','seq','sne','scc','scs','smi','spl','svc','svs','adb','sbb','adw','sbw','phr','plr','cpb','cpw','inl','ind','del','ded','cpl','cpd',
+  'stz','trb','tsb','jml','jsl','rtl','pei','pea','per','cop','rep','sep','mvn','mvp','bra','brl','phb','phd','phk','phx','phy','plb','pld','plx','ply','stp','tcd','tcs','tdc','tsc','txy','tyx','wai','wdm','xba','xce']);
 const PASCAL_WORTE = new Set(['program', 'uses', 'const', 'var', 'type', 'begin', 'end', 'procedure', 'function', 'if', 'then', 'else', 'while', 'do', 'repeat', 'until', 'for', 'to', 'downto', 'case', 'of', 'array', 'div', 'mod', 'and', 'or', 'xor', 'not', 'shl', 'shr', 'absolute', 'asm', 'break', 'continue', 'exit', 'halt', 'result', 'true', 'false']);
 const PASCAL_TYPEN = new Set(['byte', 'word', 'integer', 'cardinal', 'boolean', 'char', 'shortint', 'smallint']);
 const PASCAL_BIB = new Set(['write', 'writeln', 'clrscr', 'position', 'poke', 'dpoke', 'peek', 'dpeek', 'inc', 'dec', 'graphics', 'color', 'plot', 'drawto', 'setcolor', 'sound', 'pause', 'move', 'fillchar', 'randomize', 'stick', 'strig', 'paddle', 'ptrig', 'hi', 'lo', 'random', 'chr', 'ord', 'keypressed', 'readkey', 'odd', 'locate', 'frames']);
@@ -38710,6 +39262,9 @@ function zeileVerschieben(cm, r) {
     cm.replaceRange(a, { line: z, ch: 0 }, { line: z, ch: b.length });
     cm.setCursor({ line: z, ch: c.ch });
   });
+  // Haltepunkte gehen mit ihrer Zeile mit
+  const ka = P.aktiv + ':' + (l + 1), kb = P.aktiv + ':' + (z + 1), ha = haltepunkte.has(ka), hb = haltepunkte.has(kb);
+  if (ha !== hb) { haltepunkte.delete(ha ? ka : kb); haltepunkte.set(ha ? kb : ka, true); haltmarkenZeichnen(); }
 }
 
 // ---------------------------------------------------------------- Dateien / Projekt
@@ -40222,6 +40777,8 @@ async function bauen(danachStarten) {
   }
   if (rom && rom.baenke) konsole(T('ℹ Das sieht nach einem Modul mit Bänken aus (mehrere Blöcke an derselben Adresse), aber die Datei hat ' + rom.laenge + ' Bytes – keine passende Modulgröße (32, 64, 128 … KB). Jede Bank muss ganz voll sein, z. B. vor dem nächsten org: „:($A000-*) .byte $FF“.', 'ℹ This looks like a banked cartridge (several blocks at the same address), but the file has ' + rom.laenge + ' bytes – not a valid cartridge size (32, 64, 128 … KB). Every bank must be completely filled, e.g. before the next org: “:($A000-*) .byte $FF”.'), 'info');
   else if (rom && rom.unvollstaendig) konsole(T('ℹ Das sieht nach einem Steckmodul aus (Modulkopf bei $BFFA), aber die Datei hat ' + rom.laenge + ' statt ' + rom.soll + ' Bytes. Für ein vollständiges ROM: „opt f+h-“ an den Anfang (füllt die Lücken) und mit „org $' + rom.basis.toString(16).toUpperCase() + '“ beginnen.', 'ℹ This looks like a cartridge (cartridge header at $BFFA), but the file has ' + rom.laenge + ' instead of ' + rom.soll + ' bytes. For a complete ROM: put “opt f+h-” at the start (fills the gaps) and begin with “org $' + rom.basis.toString(16).toUpperCase() + '”.'), 'info');
+  if (r.asm && r.asm.rl) { konsole(T('ℹ Das ist ein verschiebbares Modul (.reloc). Es läuft nicht allein: im Hauptprogramm mit „.link \'' + xexName.split('/').pop() + '\'“ einbinden.', 'ℹ This is a relocatable module (.reloc). It does not run on its own: link it into the main program with “.link \'' + xexName.split('/').pop() + '\'”.'), 'info'); return r; }
+  if (danachStarten && r.asm && r.asm.hat816) konsole(T('ℹ Das Programm nutzt 65816-Befehle (opt c+). Der Emulator hier rechnet mit einem 6502 und kann sie nicht ausführen.', 'ℹ The program uses 65816 instructions (opt c+). The emulator here has a 6502 and cannot run them.'), 'info');
   if (danachStarten) starten(r.xex, xexName);
   return r;
 }
@@ -40704,6 +41261,26 @@ function enterNeuBauen(wie) {
     EM.E.fokusBis = 0; editor.focus(); setTimeout(zurueck, 50); setTimeout(zurueck, 400); setTimeout(zurueck, 1200);   // der Emulator holt sich beim Start den Fokus – zurück in den Editor
   }, 350);
 }
+// Zeilen eingefügt oder gelöscht: Haltepunkte bleiben an ihrem Befehl, nicht an der Zeilennummer
+editor.on('change', (cm, ch) => {
+  if (!ch || !ch.from || !ch.to || !ch.text || ch.origin === 'setValue' || !P.aktiv || !haltepunkte.size) return;
+  const von = ch.from.line, bis = ch.to.line, neu = ch.text.length - 1, delta = neu - (bis - von); if (!delta) return;
+  const vorn = P.aktiv + ':', alt = [...haltepunkte.keys()].filter(k => k.startsWith(vorn) && /^\d+$/.test(k.slice(vorn.length))), ziel = []; let anders = false;
+  for (const k of alt) {
+    const l = +k.slice(vorn.length) - 1; let n = l;
+    if (l > bis) n = l + delta;
+    else if (bis > von && l === bis) n = ch.to.ch === 0 && !cm.getLine(von + neu).trim() ? null : von + neu;
+    else if (l > von && l < bis) n = null;                                                                    // Zeile gelöscht
+    else if (l === von && bis > von && ch.from.ch === 0) n = neu ? von : null;                                  // ganze Zeile gelöscht
+    else if (l === von && bis === von && !cm.getLine(von).slice(0, ch.from.ch).trim()) n = l + delta;          // Return vor dem Befehl
+    if (n !== l) anders = true;
+    if (n !== null) ziel.push(vorn + (n + 1));
+  }
+  if (!anders) return;
+  for (const k of alt) haltepunkte.delete(k);
+  for (const k of ziel) haltepunkte.set(k, true);
+  haltmarkenZeichnen();
+});
 editor.on('change', (cm, ch) => {
   if (!ch) return;
   if (ch.origin === 'setValue') { geaendertZeile = null; return; }
@@ -42102,7 +42679,7 @@ function takteRechnen(pfad, z1, z2) {
   return { min, max, sprung, kurz, lang };
 }
 editor.on('cursorActivity', takteAnzeigen);
-window.ErisStudio = { VERSION, haltAdresse, eintragUmziehen, ablageSetzen, einfuegen, hauptSetzen, projektLaden, ordnerUmbenennen, ordnerLoeschen, binaerLaden, neuesProjektDialog, projektVorlage, ausgabeBauen, markierungenSetzen, einbauen, atrErzeugen, dateiUebernehmen, binaerUebernehmen, P, bauen, oeffne, beispielLaden, projektAusDateiliste, editor, konsole, starten, emulatorZeigen, status, haltepunkteNeu, herunterladen, gehZu, gehZuQuelle, liveVersuch, ausBytesText, finde, textVon, symbolWert, speicherZeigen };
+window.ErisStudio = { VERSION, haltAdresse, haltepunkte, eintragUmziehen, ablageSetzen, einfuegen, hauptSetzen, projektLaden, ordnerUmbenennen, ordnerLoeschen, binaerLaden, neuesProjektDialog, projektVorlage, ausgabeBauen, markierungenSetzen, einbauen, atrErzeugen, dateiUebernehmen, binaerUebernehmen, P, bauen, oeffne, beispielLaden, projektAusDateiliste, editor, konsole, starten, emulatorZeigen, status, haltepunkteNeu, herunterladen, gehZu, gehZuQuelle, liveVersuch, ausBytesText, finde, textVon, symbolWert, speicherZeigen };
 })();
 
 
@@ -48533,7 +49110,7 @@ function routinenZeilen(fund, bis) {
 let funde = [];
 function pruefen(r) {
   const out = [];
-  if (!r) return out;
+  if (!r || r.asm && r.asm.rl) return out;      // verschiebbares Modul (.reloc): hat weder Start noch feste Adressen
   const dateien = quellDateien(r);
   const melde = (art, f, n, text, tipp, knopf) => out.push({ art, pfad: f ? f.pfad : null, name: f ? f.name : '', zeile: n || 1, text, tipp: tipp || '', knopf: knopf || null });
   const hauptF = dateien[0];
@@ -55433,7 +56010,7 @@ function deuteFehler(f, r) {
 // gesetzt wurde. So findet es Fehler, die erst beim Laufen krachen würden.
 const DATENZEILE = /^\s*(?:[A-Za-z_@?][^\s;=]*\s+)?(?::\s*\S+\s+)?(\.by|\.byte|\.db|\.wo|\.word|\.dw|\.he|\.ds|dta|ins|\.align|\.array)\b/i;
 function codeAnalyse(r) {
-  const D = window.ErisHelferDaten; if (!D || !r || !r.xex) return [];
+  const D = window.ErisHelferDaten; if (!D || !r || !r.xex || r.asm && (r.asm.rl || r.asm.hat816)) return [];      // verschiebbare Module und 65816: hier wird nur 6502-Code verfolgt
   const P = S().P, funde = [], gemeldet = new Set();
   // „; ok“ im Kommentar der gemeldeten Zeile: Meldung ist geprüft und gewollt → nicht mehr zeigen
   const melde = (art, adr, text, tipp, schluessel, fix) => { { const o = zeileVonJetzt(adr); if (o && /;\s*ok\b/i.test(o.text)) return; } const k = schluessel && /^(tiefe|carry|dezrts)/.test(schluessel) ? schluessel : (schluessel || text) + '@' + adr; if (gemeldet.has(k)) return; if (/^(ungueltig|mitte|daten|jsrdaten|niezurueck|intewig)/.test(schluessel || '') && ueberlagert(adr)) return; gemeldet.add(k); const schicht = cur; if (fix) { const t0 = fix.tun; fix = { text: fix.text, tun: () => { const alt = cur; cur = schicht; try { return t0(); } finally { cur = alt; } } }; } funde.push({ art, adr, text, tipp: tipp || '', fix, ort: zeileVonJetzt(adr), regel: ((schluessel || '').match(/^(dl[14]k|[a-zäöü]+)/) || [])[1] || 'sonst' }); };
