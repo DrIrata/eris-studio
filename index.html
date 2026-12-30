@@ -9367,7 +9367,7 @@ function stapelPruefen() {
   const leck = l.length === 4 && l[0] > l[1] && l[1] > l[2] && l[2] > l[3] && l[0] - l[3] >= 6;
   if ((leck || l[l.length - 1] < 0x18) && !E.stapelGemeldet) {
     E.stapelGemeldet = true;
-    const t = '⚠ Der Stapel wird immer voller (tiefster Stand S = $' + h2(l[l.length - 1]) + ', vorher ' + l.map(h2).join(' → ') + ') – ein Unterprogramm kehrt nicht zurück oder PHA ohne PLA. 🐞 Fehlersuche hilft.';
+    const t = TS('⚠ Der Stapel wird immer voller (tiefster Stand S = $', '⚠ The stack keeps filling up (lowest value S = $') + h2(l[l.length - 1]) + TS(', vorher ', ', before ') + l.map(h2).join(' → ') + TS(') – ein Unterprogramm kehrt nicht zurück oder PHA ohne PLA. 🐞 Fehlersuche hilft.', ') – a subroutine does not return, or PHA without PLA. 🐞 The bug finder helps.');
     if (window.ErisStudio) ErisStudio.konsole(t, 'err');
   }
 }
@@ -12534,7 +12534,57 @@ window.ErisWoerter = {
 "Text 4 Farben (ANTIC 4)": "Text 4 colours (ANTIC 4)",
 "Spielfeld + Statuszeile": "Playfield + status line",
 "Eris-Befehle: Übersicht über basicoff, dlion, vbion, pmon, wait … mit Beispielen": "Eris commands: overview of basicoff, dlion, vbion, pmon, wait … with examples",
-"Eris-Befehle": "Eris commands"
+"Eris-Befehle": "Eris commands",
+"BASIC ist an": "BASIC is on",
+"BASIC ist aus": "BASIC is off",
+"Eingebaut: Eris BASIC – alle Befehle von Atari BASIC, übersetzt in schnellen Maschinencode.": "Built in: Eris BASIC – all Atari BASIC commands, translated into fast machine code.",
+"BASIC ausgeschaltet – Atari neu gestartet": "BASIC switched off – Atari restarted",
+"Diese Kassette ist keine Boot-Kassette – zum Laden mit CLOAD/RUN \"C:\" das Original-ROM benutzen (⚙)": "This tape is not a boot tape – to load it with CLOAD/RUN \"C:\" use the original ROM (⚙)",
+"Boot-Kassette direkt geladen (Eris-OS). Echtes Kassettenladen mit Piepton und Wartezeit gibt es mit Original-ROM (⚙).": "Boot tape loaded directly (Eris-OS). Real tape loading with beep and waiting time is available with the original ROM (⚙).",
+"(Fließkomma-ROM)": "(floating point ROM)",
+"(vor dem ersten Label)": "(before the first label)",
+"⚡ Live an: Änderungen im Quelltext gehen sofort ins laufende Programm, solange sich das Programm nicht verschiebt.": "⚡ Live on: changes in the source go straight into the running program as long as the program does not move.",
+"Bildschirmtext kopiert": "Screen text copied",
+"Kassette (.cas) einlegen, ohne Neustart – z. B. für CLOAD oder RUN \"C:\" im BASIC": "Insert a tape (.cas) without restarting – e.g. for CLOAD or RUN \"C:\" in BASIC",
+"Kassette einlegen und davon starten (START + RETURN)": "Insert a tape and boot from it (START + RETURN)",
+"Zurückspulen an den Anfang": "Rewind to the start",
+"Kassette herausnehmen": "Remove the tape",
+"Kassette": "Tape",
+"Diskette": "Disk",
+" ● geändert": " ● changed",
+"● geändert": "● changed",
+" (Maus über dem Bild bewegen, Klick = Feuer)": " (move the mouse over the picture, click = fire)",
+" (USB-Joystick/Gamepad anschließen und einen Knopf drücken)": " (connect a USB joystick/gamepad and press a button)",
+"nicht erlaubt": "not allowed",
+"keine Zustandsdatei": "not a state file",
+"BASIC-Bereich – BASIC muss aus sein": "BASIC area – BASIC must be off",
+"Hardware-Register!": "Hardware registers!",
+"Stapel!": "Stack!",
+"OS-Bereich Page 2–4": "OS area page 2–4",
+"DOS-Bereich – nur ohne DOS sicher": "DOS area – only safe without DOS",
+"INI-Adresse": "INI address",
+"OS-Zero-Page – überschreibt Systemvariablen": "OS zero page – overwrites system variables",
+"RAM unter dem OS-ROM": "RAM under the OS ROM",
+"unter dem OS-ROM – OS muss beim Laden aus sein": "under the OS ROM – the OS must be off while loading",
+"unter OS": "under OS",
+"Das Programm enthält keine Daten": "The program contains no data",
+"INI-Segment ($02E2) wird übergangen": "INI segment ($02E2) is skipped",
+"INI-Segment ($02E2) wird übergangen – im BASIC-Lader gibt es kein INI": "INI segment ($02E2) is skipped – there is no INI in the BASIC loader",
+"ATR-Lader liegt nicht bei $0700": "The ATR loader is not at $0700",
+"Mehrere Blöcke – ein Codeblock in Action! passt nur für einen Block, der am Start beginnt": "Several blocks – an Action! code block only works for one block that begins at the start address",
+"Emulator-Kern fehlt": "Emulator core missing",
+"Keine gültige .xex-Datei (kein Segment gefunden).": "Not a valid .xex file (no segment found).",
+"stimmt Byte für Byte": "matches byte for byte",
+"Keine RMT-Datei (Kopf $FF $FF fehlt)": "Not an RMT file (header $FF $FF missing)",
+"Der Dateikopf passt nicht zur Dateilänge": "The file header does not match the file length",
+"Keine RMT-Kennung „RMT4“/„RMT8“": "No RMT signature “RMT4”/“RMT8”",
+"LZSS-Datei zu kurz": "LZSS file too short",
+"Keine SAP-Datei (erste Zeile muss „SAP“ sein)": "Not a SAP file (the first line must be “SAP”)",
+"ohne DMA; eine Rasterzeile hat 114 Takte": "without DMA; one raster line has 114 cycles",
+"Höchstwert: Seitengrenze bei abs,x / abs,y / (zp),y überschritten, Verzweigungen genommen": "Maximum: page boundary crossed with abs,x / abs,y / (zp),y, branches taken",
+"der letzte Durchlauf (ohne Sprung) ist 1 Takt kürzer": "the last pass (without the branch) is 1 cycle shorter",
+"Unterprogramme (jsr) sind nur mit 6 Takten für den Aufruf gezählt, ihr Inhalt nicht.": "Subroutines (jsr) are counted only with the 6 cycles of the call, not their contents.",
+"Spielt den Song und nimmt die POKEY-Register auf – in der Werkstatt (Musik → RMT/SAP → LZSS) beendest du die Aufnahme und legst die .lzss ins Projekt": "Plays the song and records the POKEY registers – in the workshop (Music → RMT/SAP → LZSS) you stop the recording and put the .lzss into the project"
 },
 "muster": [
 [
@@ -13432,6 +13482,210 @@ window.ErisWoerter = {
 [
 "Melodie: (.+)",
 "Melody: $1"
+],
+[
+"⚠ Der Stapel wird immer voller \\(tiefster Stand S = \\$(.+?), vorher (.+?)\\) – ein Unterprogramm kehrt nicht zurück oder PHA ohne PLA\\. 🐞 Fehlersuche hilft\\.",
+"⚠ The stack keeps filling up (lowest value S = $$1, before: $2) – a subroutine does not return, or PHA without PLA. 🐞 The bug finder helps."
+],
+[
+"BASIC \\((.+)\\) eingeschaltet – Atari neu gestartet",
+"BASIC ($1) switched on – Atari restarted"
+],
+[
+"Kassette eingelegt \\((.+?) Blöcke, etwa (.+?) s\\)\\. Der Atari startet.*",
+"Tape inserted ($1 blocks, about $2 s). The Atari starts with START held and presses RETURN after the beep – just like back then. The turbo key (⏩) winds faster."
+],
+[
+"Das ist keine Kassette \\(\\.cas\\): (.*)",
+"This is not a tape (.cas): $1"
+],
+[
+"(.*) – gedrückt halten",
+"$1 – keep pressed"
+],
+[
+"⏸ Speicher-Haltepunkt: (.+?) beschrieben mit (.+?) vom Befehl bei (.+)",
+"⏸ Memory breakpoint: $1 written with $2 by the instruction at $3"
+],
+[
+"BASIC-Programm kopiert \\((\\d+) Zeilen\\).*",
+"BASIC program copied ($1 lines) – ⌘V inserts it in the editor or back into the emulator"
+],
+[
+"Port (.+?): (.+) – klicken zum Ändern",
+"Port $1: $2 – click to change"
+],
+[
+"Diskette (D\\d+)",
+"Disk $1"
+],
+[
+"(D\\d+) gespeichert als (.+)",
+"$1 saved as $2"
+],
+[
+"Neue Diskette (.+)",
+"New disk $1"
+],
+[
+"Joystick-Port (\\d+) steuern mit …",
+"Control joystick port $1 with …"
+],
+[
+"Die letzten (\\d+) ausgeführten Befehle \\(von bis zu (\\d+)\\), der neueste unten\\. Klick = Haltepunkt\\.",
+"The last $1 executed instructions (of up to $2), newest at the bottom. Click = breakpoint."
+],
+[
+"Bedingung nicht verständlich: (.+)",
+"Condition not understood: $1"
+],
+[
+"Eigene Palette, angeglichen an „(.+)“ – mittlere Abweichung (.+) von 255\\.",
+"Custom palette, matched to “$1” – average deviation $2 of 255."
+],
+[
+"(.+) ist keine Palette \\(nur (.+) Bytes, nötig: 768\\)\\.",
+"$1 is not a palette (only $2 bytes, 768 needed)."
+],
+[
+"Gleiche an „(.+)“ an … (.+) % \\(Abweichung (.+)\\)",
+"Matching to “$1” … $2 % (deviation $3)"
+],
+[
+"Gleiche an das Foto an … (.+) % \\(Abweichung (.+)\\)",
+"Matching to the photo … $1 % (deviation $2)"
+],
+[
+"(.+) ließ sich nicht als Bild öffnen\\.",
+"$1 could not be opened as an image."
+],
+[
+"In „(.+)“ ist keine Farbtafel zu finden\\..*",
+"No colour chart found in “$1”. Please start the Eris colour chart and photograph the whole emulator picture – or a section showing exactly the colour fields including the grey band."
+],
+[
+"(.*) – gilt für den Atari 400/800 \\(⚙ → Rechner\\)",
+"$1 – applies to the Atari 400/800 (⚙ → Computer)"
+],
+[
+"(.*) – gilt für XL/XE \\(⚙ → Rechner\\)",
+"$1 – applies to XL/XE (⚙ → Computer)"
+],
+[
+"(?:Steckmodul: )?Modultyp (\\d+) wird noch nicht unterstützt",
+"Cartridge type $1 is not supported yet"
+],
+[
+"(?:Steckmodul: )?Unbekannte Modulgröße: (\\d+) Bytes",
+"Unknown cartridge size: $1 bytes"
+],
+[
+"(?:Steckmodul: )?Größe passt nicht zum Modultyp (.+): (\\d+) Bytes",
+"Size does not match cartridge type $1: $2 bytes"
+],
+[
+"(?:✗ )?Block (.+)–(.+) liegt außerhalb des Steckmoduls \\((.+)\\)",
+"✗ Block $1–$2 is outside the cartridge ($3)"
+],
+[
+"✓ XEGS-Steckmodul 32 KB \\(4 Bänke\\): (.+) \\((\\d+) Bytes\\)",
+"✓ XEGS cartridge 32 KB (4 banks): $1 ($2 bytes)"
+],
+[
+"Interner Fehler im (.+)-Compiler: (.*)",
+"Internal error in the $1 compiler: $2"
+],
+[
+"(.*)überschneidet sich mit (\\$[0-9A-F]+)–(\\$[0-9A-F]+)",
+"$1overlaps with $2–$3"
+],
+[
+" in (\\d+) Blöcken(.*)",
+" in $1 blocks$2"
+],
+[
+"Größte freie Bereiche in (\\$2000–\\$BFFF): (.*) – beachte: Bildschirm und Displayliste des OS liegen unter RAMTOP, BASIC belegt (.+)\\.",
+"Largest free areas in $1: $2 – note: the OS screen and display list sit below RAMTOP, BASIC occupies $3."
+],
+[
+"Keine Treffer für „(.+)\"\\.",
+"No matches for “$1”."
+],
+[
+"⊕ Suchordner „(.+)\" wieder verbinden",
+"⊕ Reconnect search folder “$1”"
+],
+[
+"↺ (.+) wieder öffnen",
+"↺ Reopen $1"
+],
+[
+"Name der Textdatei – in (.+):",
+"Name of the text file – in $1:"
+],
+[
+"Ein Zeichensatz hat 1024 Bytes \\(128 Zeichen\\) oder 512 Bytes \\(64 Zeichen\\) – diese Datei hat (\\d+) Bytes\\.",
+"A character set has 1024 bytes (128 characters) or 512 bytes (64 characters) – this file has $1 bytes."
+],
+[
+"Unbekanntes Bildformat \\((\\d+) Bytes\\)\\..*",
+"Unknown picture format ($1 bytes). Expected are 40 bytes per line, e.g. 7680 bytes (192 lines) or 7684 bytes with 4 colours (Micro Painter)."
+],
+[
+"(\\d+) Zeilen · (\\d+) Bytes · mit Farben",
+"$1 lines · $2 bytes · with colours"
+],
+[
+"Player und Lied passen nicht in Bank 4 \\((.+)\\): Lied endet bei (.+)",
+"Player and song do not fit into bank 4 ($1): song ends at $2"
+],
+[
+"Lied endet bei (.+) – bitte eine niedrigere Adresse wählen",
+"Song ends at $1 – please choose a lower address"
+],
+[
+"▶ Spielt im Emulator – Player: (.+)",
+"▶ Playing in the emulator – player: $1"
+],
+[
+"ATR-Lader ließ sich nicht bauen: (.*)",
+"The ATR loader could not be built: $1"
+],
+[
+"BASIC-Abschalter ließ sich nicht bauen: (.*)",
+"The BASIC switch-off code could not be built: $1"
+],
+[
+"(.+) liegt nicht in Page 6( \\(\\$0600-\\$06FF\\))? – dort kann es BASIC-Programm oder Variablen überschreiben",
+"$1 is not in page 6$2 – it may overwrite the BASIC program or variables there"
+],
+[
+"Assembler meldet: (.+) \\(Zeile (\\d+)\\)",
+"Assembler reports: $1 (line $2)"
+],
+[
+"Zeile (\\d+) zu lang",
+"Line $1 too long"
+],
+[
+"· Zeile (\\d+)",
+"· line $1"
+],
+[
+"Gemessen über (\\d+) Bilder\\. Ein Bild hat (.+?) Takte; davon hat die CPU (.+?) \\((.+?) %\\) für Befehle gebraucht, der Rest ging an ANTIC-DMA, WSYNC-Warten und Leerlauf\\.(.*)",
+"Measured over $1 frames. One frame has $2 cycles; the CPU used $3 of them ($4 %) for instructions, the rest went to ANTIC DMA, WSYNC waits and idle time. “Self” counts only the routine’s own instructions."
+],
+[
+"(.+) überschneidet sich mit dem Bereich ab (\\$2000), in dem das C/Pascal-Programm selbst liegt – besser org (\\$0600) \\(Page 6\\) oder eine XE-Bank",
+"$1 overlaps with the area from $2 where the C/Pascal program itself lives – better use org $3 (page 6) or an XE bank"
+],
+[
+"Der Code springt auf feste eigene Adressen \\(z\\. B\\. (.+?)\\) – er wird deshalb erst an (.+?) kopiert und dort gestartet",
+"The code jumps to fixed own addresses (e.g. $1) – so it is first copied to $2 and started there"
+],
+[
+"Das ist keine Kassette \\(\\.cas\\): ?",
+"This is not a tape (.cas)"
 ]
 ],
 "teile": {
@@ -26808,7 +27062,7 @@ kap('workspace', 'Eris Workspace and projects', G.start, `
 <li><b>🎮 XEGS cartridge 32 KB (.car)</b> – 4 banks: <code>org $8000,$0000</code> … <code>$4000</code> for banks 0–2, <code>org $A000,$6000</code> for the fixed bank 3; switch with <code>sta $D500</code>.</li>
 </ul>
 <p>Which file the build produces is set by the line <code>; AUSGABE: ATR</code> (or CAS, CAR8, CAR16, XEGS32) in the main file – you can put it into your own projects too. F5 starts the result accordingly: disk in D1, tape, or the cartridge gets plugged in.</p>
-<p><b>ROM from the MADS OPTs:</b> with <code>opt f+h-</code> (no Atari header, fill the gaps) and the cartridge header at <code>$BFFA</code> Eris detects by itself that you are building a cartridge: 8 KB from <code>$A000</code> or 16 KB from <code>$8000</code>. It then writes <i>name.rom</i> instead of <i>name.xex</i>, and F5 plugs the cartridge into the emulator.</p>
+<p><b>ROM from the MADS OPTs:</b> with <code>opt f+h-</code> (no Atari header, fill the gaps) and the cartridge header at <code>$BFFA</code> Eris detects by itself that you are building a cartridge: 8 KB from <code>$A000</code> or 16 KB from <code>$8000</code>. It then writes <i>name.rom</i> instead of <i>name.xex</i>, and F5 plugs the cartridge into the emulator. <b>Banked cartridges:</b> simply write the banks one after another, each with its own <code>org $8000</code> (XEGS: 8 KB banks, the last one at <code>$A000</code>; MegaCart: 16 KB banks) or <code>org $A000</code> (Atarimax). Every bank must be completely filled, e.g. with <code>:($A000-*) .byte $FF</code>. Eris detects the type and does not report the repeated addresses as an overlap.</p>
 <h4>The tree</h4>
 <ul>
 <li><b>▣</b> = project (a folder with sources), <b>▤</b> = folder, <b>◆</b> = source file, <b>≡</b> = text file, <b>▶</b> = program (.xex), <b>◙</b> = disk (.atr).</li>
@@ -28203,7 +28457,7 @@ const HILFE = [
 <li><b>🎮 XEGS-Modul 32 KB (.car)</b> – 4 Bänke: <code>org $8000,$0000</code> … <code>$4000</code> für Bank 0–2, <code>org $A000,$6000</code> für die feste Bank 3; umschalten mit <code>sta $D500</code>.</li>
 </ul>
 <p>Welche Datei beim Bauen entsteht, bestimmt die Zeile <code>; AUSGABE: ATR</code> (bzw. CAS, CAR8, CAR16, XEGS32) in der Hauptdatei – die kannst du auch in eigene Projekte schreiben. F5 startet das Ergebnis passend: Diskette in D1, Kassette, oder das Modul wird eingesteckt.</p>
-<p><b>ROM aus den MADS-OPTs:</b> Mit <code>opt f+h-</code> (kein Atari-Kopf, Lücken füllen) und dem Modulkopf bei <code>$BFFA</code> erkennt Eris selbst, dass ein Steckmodul entsteht: 8 KB ab <code>$A000</code> oder 16 KB ab <code>$8000</code>. Es schreibt dann <i>name.rom</i> statt <i>name.xex</i>, und F5 steckt das Modul in den Emulator.</p>
+<p><b>ROM aus den MADS-OPTs:</b> Mit <code>opt f+h-</code> (kein Atari-Kopf, Lücken füllen) und dem Modulkopf bei <code>$BFFA</code> erkennt Eris selbst, dass ein Steckmodul entsteht: 8 KB ab <code>$A000</code> oder 16 KB ab <code>$8000</code>. Es schreibt dann <i>name.rom</i> statt <i>name.xex</i>, und F5 steckt das Modul in den Emulator. <b>Bank-Module:</b> Mehrere Bänke schreibst du einfach hintereinander, jede wieder mit <code>org $8000</code> (XEGS: 8-KB-Bänke, die letzte bei <code>$A000</code>; MegaCart: 16-KB-Bänke) oder <code>org $A000</code> (Atarimax). Jede Bank muss ganz gefüllt sein, z. B. mit <code>:($A000-*) .byte $FF</code>. Eris erkennt den Typ und meldet die gleichen Adressen dann nicht als Überschneidung.</p>
 <h4>Der Baum</h4>
 <ul>
 <li><b>▣</b> = Projekt (ein Ordner mit Quelltexten), <b>▤</b> = Ordner, <b>◆</b> = Quelltext, <b>≡</b> = Textdatei, <b>▶</b> = Programm (.xex), <b>◙</b> = Diskette (.atr).</li>
@@ -29511,6 +29765,23 @@ function romErkennen(r, endung) {
   const von = Math.min(...segs.map(s => s.start)), bis = Math.max(...segs.map(s => s.ende));
   const wunsch = /^(rom|car|bin)$/i.test(endung || '') ? '.' + endung.toLowerCase() : null;
   const name = wunsch === '.bin' ? '.bin' : '.rom';                                               // ohne CART-Kopf nie .car
+  // Bank-Module: mehrere Bänke laufen an derselben Adresse und stehen in der Datei hintereinander (mehrmals „org $8000“)
+  if (von >= 0x8000 && bis <= 0xC000 && segs.some((s, i) => i && s.start < segs[i - 1].ende)) {
+    // wo steht jeder Block in der Datei? (Lücken füllt opt f+)
+    let o = 0, ende = null; const teile = [];
+    for (const s of segs) { if (s.fuell && ende !== null && s.start > ende) o += s.start - ende; teile.push({ o, a: s.start, n: s.ende - s.start }); o += s.ende - s.start; ende = s.ende; }
+    const passt = f => o === d.length && teile.every(t => f(t.o, t.a) && f(t.o + t.n - 1, t.a + t.n - 1));
+    const kb = d.length / 1024, fest = d.length - 0x2000, da = i => d[i] === 0;
+    const XEGS = { 32: 12, 64: 13, 128: 14, 256: 23, 512: 24, 1024: 25 }, MEGA = { 32: 27, 64: 28, 128: 29, 256: 30, 512: 31, 1024: 32, 2048: 64, 4096: 63 };
+    // XEGS: 8-KB-Bänke bei $8000, die letzte fest bei $A000 (mit Modulkopf)
+    if (XEGS[kb] && da(d.length - 4) && passt((p, a) => (p & 0x1FFF) === (a & 0x1FFF) && (p >= fest) === (a >= 0xA000))) return { endung: name, typ: XEGS[kb], kb, art: 'XEGS', bank: 0x2000 };
+    // MegaCart: 16-KB-Bänke $8000–$BFFF, Start aus Bank 0
+    if (MEGA[kb] && da(0x3FFC) && passt((p, a) => (p & 0x3FFF) === a - 0x8000)) return { endung: name, typ: MEGA[kb], kb, art: 'MegaCart', bank: 0x4000 };
+    // Atarimax: 8-KB-Bänke bei $A000
+    if ((kb === 128 || kb === 1024) && passt((p, a) => a >= 0xA000 && (p & 0x1FFF) === a - 0xA000)) return { endung: name, typ: kb === 128 ? 41 : da(0x1FFC) ? 75 : 42, kb, art: 'Atarimax', bank: 0x2000 };
+    if (d.length >= 0x8000 && Number.isInteger(Math.log2(kb))) return { endung: name, kb, bank: 0x2000 };          // Größe stimmt, Typ unklar: Eris fragt beim Einstecken
+    return { unvollstaendig: true, baenke: true, laenge: d.length };
+  }
   if (bis === 0xC000 && von >= 0x8000) {
     const kopf = d.length - 6, da = d[kopf + 2] === 0;                                             // $BFFC = 0: Modul vorhanden
     if (da && von === 0xA000 && d.length === 0x2000) return { endung: name, typ: 1, kb: 8 };
@@ -39449,11 +39720,12 @@ async function bauen(danachStarten) {
     return r;
   }
   if (istRom) {
-    konsole(T('▣ Steckmodul erkannt (OPT h-): ' + rom.kb + ' KB als ' + xexName.split('/').pop() + ' – F5 steckt es in den Emulator.', '▣ Cartridge detected (OPT h-): ' + rom.kb + ' KB as ' + xexName.split('/').pop() + ' – F5 plugs it into the emulator.'), 'info');
+    konsole(T('▣ Steckmodul erkannt (OPT h-): ' + (rom.art ? rom.art + ' ' : '') + rom.kb + ' KB' + (rom.bank ? ' (' + rom.kb * 1024 / rom.bank + ' Bänke à ' + rom.bank / 1024 + ' KB)' : '') + ' als ' + xexName.split('/').pop() + ' – F5 steckt es in den Emulator.', '▣ Cartridge detected (OPT h-): ' + (rom.art ? rom.art + ' ' : '') + rom.kb + ' KB' + (rom.bank ? ' (' + rom.kb * 1024 / rom.bank + ' banks of ' + rom.bank / 1024 + ' KB)' : '') + ' as ' + xexName.split('/').pop() + ' – F5 plugs it into the emulator.'), 'info');
     if (danachStarten) modulStarten(r, r.datei, xexName, rom.typ);
     return r;
   }
-  if (rom && rom.unvollstaendig) konsole(T('ℹ Das sieht nach einem Steckmodul aus (Modulkopf bei $BFFA), aber die Datei hat ' + rom.laenge + ' statt ' + rom.soll + ' Bytes. Für ein vollständiges ROM: „opt f+h-“ an den Anfang (füllt die Lücken) und mit „org $' + rom.basis.toString(16).toUpperCase() + '“ beginnen.', 'ℹ This looks like a cartridge (cartridge header at $BFFA), but the file has ' + rom.laenge + ' instead of ' + rom.soll + ' bytes. For a complete ROM: put “opt f+h-” at the start (fills the gaps) and begin with “org $' + rom.basis.toString(16).toUpperCase() + '”.'), 'info');
+  if (rom && rom.baenke) konsole(T('ℹ Das sieht nach einem Modul mit Bänken aus (mehrere Blöcke an derselben Adresse), aber die Datei hat ' + rom.laenge + ' Bytes – keine passende Modulgröße (32, 64, 128 … KB). Jede Bank muss ganz voll sein, z. B. vor dem nächsten org: „:($A000-*) .byte $FF“.', 'ℹ This looks like a banked cartridge (several blocks at the same address), but the file has ' + rom.laenge + ' bytes – not a valid cartridge size (32, 64, 128 … KB). Every bank must be completely filled, e.g. before the next org: “:($A000-*) .byte $FF”.'), 'info');
+  else if (rom && rom.unvollstaendig) konsole(T('ℹ Das sieht nach einem Steckmodul aus (Modulkopf bei $BFFA), aber die Datei hat ' + rom.laenge + ' statt ' + rom.soll + ' Bytes. Für ein vollständiges ROM: „opt f+h-“ an den Anfang (füllt die Lücken) und mit „org $' + rom.basis.toString(16).toUpperCase() + '“ beginnen.', 'ℹ This looks like a cartridge (cartridge header at $BFFA), but the file has ' + rom.laenge + ' instead of ' + rom.soll + ' bytes. For a complete ROM: put “opt f+h-” at the start (fills the gaps) and begin with “org $' + rom.basis.toString(16).toUpperCase() + '”.'), 'info');
   if (danachStarten) starten(r.xex, xexName);
   return r;
 }
@@ -39740,6 +40012,7 @@ function speicherkarte(r) {
   // Blöcke mit Bank, Inhalt (erstes Label) und Hinweisen
   const sym = r.symbole || {};
   const labelIn = (von, bis) => { let best = null; for (const k in sym) { if (k.includes('.') || k.startsWith('?') || k.startsWith('@') || k.startsWith('__')) continue; const v = sym[k]; if (v >= von && v <= bis && r.quelle && r.quelle[v] && (!best || v < best.v)) best = { k, v }; } return best ? originalName(best.k) : ''; };
+  const rm0 = window.ErisAtr && ErisAtr.romErkennen ? ErisAtr.romErkennen(r) : null, istModul = !!rm0;   // Steckmodul: Blöcke an gleicher Adresse sind verschiedene Bänke
   const bloecke = r.bereiche.map((b, i) => {
     const q = pb.find(x => x.von === b.von && x.bis === b.bis) || { portb: 0xFF };
     const bank = bankVon(b, q.portb);
@@ -39755,13 +40028,14 @@ function speicherkarte(r) {
     if (b.von <= 0x1FF && b.bis >= 0x100) { b.hinweise.push('Stapel!'); b.rot = true; }
     if (b.von <= 0x47F && b.bis >= 0x200 && !sys(b)) b.hinweise.push('OS-Bereich Page 2–4');
     if (b.von <= 0x1FFF && b.bis >= 0x700 && b.von >= 0x480) b.hinweise.push('DOS-Bereich – nur ohne DOS sicher');
-    if (b.von <= 0xBFFF && b.bis >= 0xA000) b.hinweise.push('BASIC-Bereich – BASIC muss aus sein');
+    if (!istModul && b.von <= 0xBFFF && b.bis >= 0xA000) b.hinweise.push('BASIC-Bereich – BASIC muss aus sein');
+    if (istModul && b.von >= 0x8000 && b.bis <= 0xBFFF) b.hinweise.push(T('Steckmodul-ROM', 'Cartridge ROM') + (rm0.bank || rm0.baenke ? ' · ' + T('Block ', 'block ') + (b.i + 1) : ''));
     if (b.von <= 0xD7FF && b.bis >= 0xD000) { b.hinweise.push('Hardware-Register!'); b.rot = true; }
     if ((b.von <= 0xCFFF && b.bis >= 0xC000) || b.bis >= 0xD800) b.hinweise.push(b.os ? 'RAM unter dem OS-ROM' : 'unter dem OS-ROM – OS muss beim Laden aus sein');
     if (b.bank) b.hinweise.push('130XE-Bank ' + b.bank);
   }
   for (const a of bloecke) for (const b of bloecke) {
-    if (a.i >= b.i || sys(a) || sys(b) || a.bank !== b.bank) continue;
+    if (a.i >= b.i || sys(a) || sys(b) || a.bank !== b.bank || istModul && a.von >= 0x8000 && b.von >= 0x8000) continue;
     if (a.von <= b.bis && b.von <= a.bis) { const t = 'überschneidet sich mit ' + hex4(Math.max(a.von, b.von)) + '–' + hex4(Math.min(a.bis, b.bis)); a.hinweise.push(t); b.hinweise.push(t); a.rot = b.rot = true; a.ueber = b.ueber = true; }
   }
   const banken = [...new Set(bloecke.filter(b => b.bank).map(b => b.bank))].sort();
@@ -47913,6 +48187,7 @@ function pruefen(r) {
     const von = Math.max(a.start, b.start), bis = Math.min(a.ende, b.ende) - 1;
     if (von > bis || (von >= 0x2E0 && bis <= 0x2E3)) continue;
     if (segs.slice(i + 1, j + 1).some(istIni)) continue;
+    if (istModul && von >= 0x8000 && bis <= 0xBFFF) continue;        // Bank-Modul: gleiche Adresse, andere Bank
     const k = von + '-' + bis; if (ueberGemeldet.has(k)) continue; ueberGemeldet.add(k);
     const [f, n] = ortVon(b.start);
     const stub = segs[j + 1] && istIni(segs[j + 1]);
