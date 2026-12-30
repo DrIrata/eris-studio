@@ -7314,7 +7314,7 @@ window.ErisOS = {"rom": "RVJJUy1PUyAxLjD////////////////////////////////////////
       const f = pr.fehler[0], q = quellZeilen[f.zeile - 1] || '';
       const nr = parseInt(q, 10), code = fehlerNummer(f.text);
       if (code) { zeile(e, 'ERROR-   ' + code + (nr === SOFORT || isNaN(nr) ? '' : ' AT LINE ' + nr)); hinweis(f.text, nr); }
-      else fehler(e, f.text.toUpperCase(), nr === SOFORT ? undefined : nr);
+      else fehler(e, uebersetzt(f.text).toUpperCase(), nr === SOFORT ? undefined : nr);
       return null;
     }
     const r = A().assemble(n => n === 'ERISBASIC.ASM' ? pr.asm : (wurzel.ErisBibliothek && wurzel.ErisBibliothek[n]) || null, 'ERISBASIC.ASM');
@@ -9376,7 +9376,7 @@ emu.beiHalt = (pc, grund, w) => {
   const b = document.getElementById('eLauf'); if (b) b.textContent = '▶';
   let text = '⏸ Haltepunkt bei $' + h4(pc);
   if (grund === 'bedingung') text = '⏸ Bedingter Haltepunkt bei $' + h4(pc) + ' (' + (E.bedText.get(pc) || '') + ')';
-  else if (grund === 'raus') text = '⏸ Zurück aus dem Unterprogramm, jetzt bei $' + h4(pc);
+  else if (grund === 'raus') text = TS('⏸ Zurück aus dem Unterprogramm, jetzt bei $', '⏸ Returned from subroutine, now at $') + h4(pc);
   else if (grund === 'pruef' && w) {
     const werte = (w.namen || []).map(([n, a, l]) => n + ' = ' + (l === 2 ? (emu.spähen(a) | emu.spähen((a + 1) & 65535) << 8) : emu.spähen(a))).concat(/\b[AXY]\b/i.test(w.text) ? ['A = ' + emu.a, 'X = ' + emu.x, 'Y = ' + emu.y] : []);
     text = '⏸ ' + TS('Prüfpunkt verletzt', 'Check failed') + ' (' + (w.datei || '').split('/').pop() + ' ' + TS('Zeile', 'line') + ' ' + w.zeile + '): „' + w.text + '“' + (werte.length ? ' – ' + werte.join(', ') : '');
@@ -12453,7 +12453,25 @@ window.ErisWoerter = {
 ".xex oder Diskette .atr ins Bild ziehen (bootet von D1:).": "Drag a .xex or .atr disk onto the screen (boots from D1:).",
 "Maus/Trackpad:": "Mouse/trackpad:",
 "Joystick-Belegung abschalten: ⚙ Einstellungen.": "Turn off joystick keys: ⚙ Settings.",
-"Programme:": "Programs:"
+"Programme:": "Programs:",
+"256 Bytes weiter": "256 bytes forward",
+"Einen Schritt (0,2 s) zurück": "One step (0.2 s) back",
+"Ab diesem Zeitpunkt weiterlaufen lassen (die späteren Aufnahmen werden verworfen)": "Continue running from this point (later recordings are discarded)",
+"▶ Von hier weiter": "▶ Continue from here",
+"Schließen und hier angehalten bleiben (F10/F11 gehen von hier weiter)": "Close and stay paused here (F10/F11 continue from here)",
+"Normale Größe (Esc)": "Normal size (Esc)",
+"Groß anzeigen – füllt das ganze Fenster": "Large view – fills the whole window",
+"Markiere Zeilen im Editor – hier stehen dann die Takte jedes Befehls und die Summe.": "Select lines in the editor – the cycles of each instruction and the total then appear here.",
+"+ neu": "+ new",
+"Noten wie am Klavier: untere Reihe Y S X D C V G B H N J M (Oktave), obere Reihe Q 2 W 3 E R 5 T 6 Z 7 U (Oktave höher). 1 = Note aus, Entf = löschen. In den Spalten Instrument und Lautstärke Hex 0–F. + / − Oktave, Tab nächster Kanal, Leertaste spielt, ⇧Leertaste spielt das Pattern. Klick auf die Kanalüberschrift schaltet stumm.": "Notes like on a piano: lower row Y S X D C V G B H N J M (octave), upper row Q 2 W 3 E R 5 T 6 Z 7 U (octave higher). 1 = note off, Del = delete. In the instrument and volume columns hex 0–F. + / − octave, Tab next channel, Space plays, ⇧Space plays the pattern. Clicking a channel heading mutes it.",
+"Rahmenfarbe": "Border colour",
+"Oktav-Puls": "Octave pulse",
+"Dur-Akkord": "Major chord",
+"Moll-Akkord": "Minor chord",
+"Grafik 160×192, 4 Farben (ANTIC E)": "Graphics 160×192, 4 colours (ANTIC E)",
+"Grafik 320×192 (GR.8)": "Graphics 320×192 (GR.8)",
+"Text 4 Farben (ANTIC 4)": "Text 4 colours (ANTIC 4)",
+"Spielfeld + Statuszeile": "Playfield + status line"
 },
 "muster": [
 [
@@ -13339,6 +13357,18 @@ window.ErisWoerter = {
 [
 "Bild (\\d+)",
 "Frame $1"
+],
+[
+"⏸ Zeile (\\d+)  \\(\\$([0-9A-F]+)\\)",
+"⏸ line $1  ($$2)"
+],
+[
+"([0-9A-F])  (.+)",
+"$1  $2"
+],
+[
+"Melodie: (.+)",
+"Melody: $1"
 ]
 ],
 "teile": {
@@ -29023,6 +29053,7 @@ window.ErisAtrLaderQuelle = ";==================================================
 // (eigener Lader, os/atrlader.asm; Sektoren 1-3 = Lader, ab 4 = XEX)
 // =====================================================================
 (function (wurzel) {
+const LA = (de, en) => (window.ErisSprache && ErisSprache.T) ? ErisSprache.T(de, en) : de;   // Text deutsch/englisch
 'use strict';
 // Kleines Vorab-Segment für „BASIC beim Laden abschalten“ (Idee: Captain Crumble, AtariAge).
 // Es wird als erstes Segment geladen und sofort per INI ausgeführt – danach ist $A000–$BFFF freies RAM,
@@ -29129,15 +29160,15 @@ function basicLader(xex, name, autostart) {
   const NAME = (name || 'PROGRAMM').toUpperCase().replace(/[^A-Z0-9 .-]/g, '');
   const z = [];
   z.push('1 REM ' + ('*** ' + NAME + ' ***').slice(0, 100));
-  z.push('2 REM BASIC-LADER VON ERIS STUDIO');
+  z.push(LA('2 REM BASIC-LADER VON ERIS STUDIO', '2 REM BASIC LOADER BY ERIS STUDIO'));
   z.push('3 REM START: X=USR(' + start + ')');
   z.push('10 Z=1000:RESTORE 1000');
   z.push('20 READ A:IF A=0 THEN 80');
   z.push('30 READ N:S=0');
   z.push('40 FOR I=1 TO N:READ B:POKE A,B:A=A+1:S=S+B:NEXT I');
-  z.push('50 READ P:IF P<>S THEN PRINT "TIPPFEHLER IN ZEILE ";Z:END');
+  z.push(LA('50 READ P:IF P<>S THEN PRINT "TIPPFEHLER IN ZEILE ";Z:END', '50 READ P:IF P<>S THEN PRINT "TYPING ERROR IN LINE ";Z:END'));
   z.push('60 Z=Z+10:GOTO 20');
-  z.push('80 PRINT "FERTIG - START MIT X=USR(' + start + ')"');
+  z.push(LA('80 PRINT "FERTIG - START MIT X=USR(' + start + ')"', '80 PRINT "DONE - START WITH X=USR(' + start + ')"'));
   z.push(autostart ? '90 X=USR(' + start + ')' : '90 END');
   let nr = 1000;
   for (const [a0, d] of daten) {
@@ -29180,26 +29211,26 @@ function hochspracheLader(xex, name, sprache) {
   const zeilen = (d, einzug) => { const z = []; for (let k = 0; k < d.length; k += 16) z.push(einzug + Array.from(d.subarray(k, k + 16)).join(', ') + (k + 16 < d.length ? ',' : '')); return z.join('\n'); };
   const z = [];
   if (sprache === 'c') {
-    z.push('/* Maschinencode aus ' + name + '.asm – eingebaut von Eris Studio', '   Die Bytes werden an ihre Adresse kopiert und mit jsr gestartet.', '   Start: ' + hex4(start) + ' (' + start + ')', '   Die Routine muss mit rts enden (nicht mit PLA wie bei BASIC-USR). */', '');
+    z.push(LA('/* Maschinencode aus ' + name + '.asm – eingebaut von Eris Studio', '/* Machine code from ' + name + '.asm – embedded by Eris Studio'), LA('   Die Bytes werden an ihre Adresse kopiert und mit jsr gestartet.', '   The bytes are copied to their address and started with jsr.'), '   Start: ' + hex4(start) + ' (' + start + ')', LA('   Die Routine muss mit rts enden (nicht mit PLA wie bei BASIC-USR). */', '   The routine must end with rts (not with PLA as for BASIC USR). */'), '');
     bloecke.forEach(([a, d], i) => { z.push('const byte ' + n + 'teil' + (i + 1) + '[] = {\t// ' + hex4(a) + '-' + hex4(a + d.length - 1) + ', ' + d.length + ' Bytes'); z.push(zeilen(d, '    ')); z.push('};'); });
-    z.push('', '// Maschinencode an seine Adressen kopieren (einmal am Anfang)', 'void ' + n + 'laden(void) {');
+    z.push('', LA('// Maschinencode an seine Adressen kopieren (einmal am Anfang)', '// Copy the machine code to its addresses (once at the start)'), 'void ' + n + 'laden(void) {');
     bloecke.forEach(([a, d], i) => z.push('    memcpy(0x' + a.toString(16).toUpperCase().padStart(4, '0') + ', ' + n + 'teil' + (i + 1) + ', ' + d.length + ');'));
-    z.push('}', '', '// Maschinencode aufrufen', 'void ' + n + 'starten(void) {', '    asm("jsr $' + start.toString(16).toUpperCase().padStart(4, '0') + '");', '}', '');
-    z.push('void main(void) {', '    ' + n + 'laden();', '    ' + n + 'starten();', '    puts("Maschinencode wurde ausgefuehrt.");', '}', '');
+    z.push('}', '', LA('// Maschinencode aufrufen', '// Call the machine code'), 'void ' + n + 'starten(void) {', '    asm("jsr $' + start.toString(16).toUpperCase().padStart(4, '0') + '");', '}', '');
+    z.push('void main(void) {', '    ' + n + 'laden();', '    ' + n + 'starten();', LA('    puts("Maschinencode wurde ausgefuehrt.");', '    puts("Machine code was executed.");'), '}', '');
   } else if (sprache === 'action') {
     const zeilenA = (d) => { const r = []; for (let k = 0; k < d.length; k += 16) r.push('  ' + Array.from(d.subarray(k, k + 16)).join(' ')); return r.join('\n'); };
-    z.push('; Maschinencode aus ' + name + '.asm – eingebaut von Eris Studio', '; Die Bytes werden an ihre Adresse kopiert und mit JSR gestartet.', '; Start: ' + hex4(start) + ' (' + start + ')', '; Die Routine muss mit RTS enden (nicht mit PLA wie bei BASIC-USR).', '');
+    z.push(LA('; Maschinencode aus ' + name + '.asm – eingebaut von Eris Studio', '; Machine code from ' + name + '.asm – embedded by Eris Studio'), LA('; Die Bytes werden an ihre Adresse kopiert und mit JSR gestartet.', '; The bytes are copied to their address and started with JSR.'), '; Start: ' + hex4(start) + ' (' + start + ')', LA('; Die Routine muss mit RTS enden (nicht mit PLA wie bei BASIC-USR).', '; The routine must end with RTS (not with PLA as for BASIC USR).'), '');
     bloecke.forEach(([a, d], i) => { z.push('BYTE ARRAY ' + n + 'teil' + (i + 1) + '=[   ; ' + hex4(a) + '-' + hex4(a + d.length - 1) + ', ' + d.length + ' Bytes'); z.push(zeilenA(d)); z.push(']'); });
-    z.push('', '; Maschinencode an seine Adressen kopieren (einmal am Anfang)', 'PROC ' + N + 'Laden()');
+    z.push('', LA('; Maschinencode an seine Adressen kopieren (einmal am Anfang)', '; Copy the machine code to its addresses (once at the start)'), 'PROC ' + N + 'Laden()');
     bloecke.forEach(([a, d], i) => z.push('  MoveBlock(' + hex4(a) + ', ' + n + 'teil' + (i + 1) + ', ' + d.length + ')'));
-    z.push('RETURN', '', '; Maschinencode aufrufen: JSR als Maschinencode', 'PROC ' + N + 'Starten()', '  [ $20 $' + (start & 255).toString(16).toUpperCase().padStart(2, '0') + ' $' + (start >> 8).toString(16).toUpperCase().padStart(2, '0') + ' ]   ; JSR ' + hex4(start), 'RETURN', '');
-    z.push('; die letzte PROC ist das Hauptprogramm', 'PROC Main()', '  ' + N + 'Laden()', '  ' + N + 'Starten()', '  PrintE("Maschinencode wurde ausgefuehrt.")', 'RETURN', '');
+    z.push('RETURN', '', LA('; Maschinencode aufrufen: JSR als Maschinencode', '; Call the machine code: JSR as machine code'), 'PROC ' + N + 'Starten()', '  [ $20 $' + (start & 255).toString(16).toUpperCase().padStart(2, '0') + ' $' + (start >> 8).toString(16).toUpperCase().padStart(2, '0') + ' ]   ; JSR ' + hex4(start), 'RETURN', '');
+    z.push(LA('; die letzte PROC ist das Hauptprogramm', '; the last PROC is the main program'), 'PROC Main()', '  ' + N + 'Laden()', '  ' + N + 'Starten()', LA('  PrintE("Maschinencode wurde ausgefuehrt.")', '  PrintE("Machine code was executed.")'), 'RETURN', '');
   } else {
-    z.push('{ Maschinencode aus ' + name + '.asm – eingebaut von Eris Studio', '  Die Bytes werden an ihre Adresse kopiert und mit jsr gestartet.', '  Start: ' + hex4(start) + ' (' + start + ')', '  Die Routine muss mit rts enden (nicht mit PLA wie bei BASIC-USR). }', '', 'program ' + N + 'Code;', '', 'const');
+    z.push(LA('{ Maschinencode aus ' + name + '.asm – eingebaut von Eris Studio', '{ Machine code from ' + name + '.asm – embedded by Eris Studio'), LA('  Die Bytes werden an ihre Adresse kopiert und mit jsr gestartet.', '  The bytes are copied to their address and started with jsr.'), '  Start: ' + hex4(start) + ' (' + start + ')', LA('  Die Routine muss mit rts enden (nicht mit PLA wie bei BASIC-USR). }', '  The routine must end with rts (not with PLA as for BASIC USR). }'), '', 'program ' + N + 'Code;', '', 'const');
     bloecke.forEach(([a, d], i) => { z.push('  ' + N + 'Teil' + (i + 1) + ': array[0..' + (d.length - 1) + '] of byte = (   { ' + hex4(a) + '-' + hex4(a + d.length - 1) + ' }'); z.push(zeilen(d, '    ')); z.push('  );'); });
-    z.push('', '{ Maschinencode an seine Adressen kopieren (einmal am Anfang) }', 'procedure ' + N + 'Laden;', 'begin');
+    z.push('', LA('{ Maschinencode an seine Adressen kopieren (einmal am Anfang) }', '{ Copy the machine code to its addresses (once at the start) }'), 'procedure ' + N + 'Laden;', 'begin');
     bloecke.forEach(([a, d], i) => z.push('  Move(@' + N + 'Teil' + (i + 1) + ', ' + hex4(a) + ', ' + d.length + ');'));
-    z.push('end;', '', '{ Maschinencode aufrufen }', 'procedure ' + N + 'Starten;', 'begin', '  asm', '\t\tjsr ' + hex4(start), '  end;', 'end;', '');
+    z.push('end;', '', LA('{ Maschinencode aufrufen }', '{ Call the machine code }'), 'procedure ' + N + 'Starten;', 'begin', '  asm', '\t\tjsr ' + hex4(start), '  end;', 'end;', '');
     z.push('begin', '  ' + N + 'Laden;', '  ' + N + 'Starten;', "  WriteLn('Maschinencode wurde ausgefuehrt.');", 'end.', '');
   }
   return { text: z.join('\n'), start, warnungen, bytes: bloecke.reduce((x, [, d]) => x + d.length, 0) };
@@ -29242,12 +29273,12 @@ function stringLader(xex, name, ziel) {
   const direkt = einBlock && !bezuege.length;
   if (ziel === 'action') {
     // Action!: Code direkt als [ ]-Block in einer PROC – läuft dort, wo Action! ihn hinlegt
-    const z = ['; Maschinencode aus ' + name + '.asm als Action!-Codeblock – von Eris Studio', '; Die PROC enthält nur den Maschinencode; er endet mit RTS.'];
-    if (!direkt) z.push('; ACHTUNG: Der Code springt auf feste eigene Adressen und läuft nur bei ' + hex4(bloecke[0][0]) + '.', ';          Nimm besser die Variante „Action!“ (MoveBlock + JSR).');
+    const z = [LA('; Maschinencode aus ' + name + '.asm als Action!-Codeblock – von Eris Studio', '; Machine code from ' + name + '.asm as an Action! code block – by Eris Studio'), LA('; Die PROC enthält nur den Maschinencode; er endet mit RTS.', '; The PROC only contains the machine code; it ends with RTS.')];
+    if (!direkt) z.push(LA('; ACHTUNG: Der Code springt auf feste eigene Adressen und läuft nur bei ' + hex4(bloecke[0][0]) + '.', '; CAREFUL: the code jumps to fixed own addresses and only runs at ' + hex4(bloecke[0][0]) + '.'), LA(';          Nimm besser die Variante „Action!“ (MoveBlock + JSR).', ';          Better use the “Action!” variant (MoveBlock + JSR).'));
     const N = ((name || 'code').replace(/[^A-Za-z0-9]/g, '') || 'Code'); const P = N.charAt(0).toUpperCase() + N.slice(1);
     z.push('PROC ' + P + '=*()');
     for (const [, d] of bloecke) for (let k = 0; k < d.length; k += 12) z.push('  [ ' + Array.from(d.subarray(k, k + 12)).map(v => '$' + v.toString(16).toUpperCase().padStart(2, '0')).join(' ') + ' ]');
-    z.push('', 'PROC Main()', '  ' + P + '()', '  PrintE("Maschinencode wurde ausgefuehrt.")', 'RETURN', '');
+    z.push('', 'PROC Main()', '  ' + P + '()', LA('  PrintE("Maschinencode wurde ausgefuehrt.")', '  PrintE("Machine code was executed.")'), 'RETURN', '');
     if (!direkt) warnungen.push(bezuege.length ? 'Nicht relokierbar: ' + bezuege.slice(0, 3).map(([o, , zz]) => hex4(o) + ' → ' + hex4(zz)).join(', ') + (bezuege.length > 3 ? ' …' : '') : 'Mehrere Blöcke – ein Codeblock in Action! passt nur für einen Block, der am Start beginnt');
     return { text: z.join('\n'), start, warnungen, direkt, bytes: bloecke.reduce((x, [, d]) => x + d.length, 0) };
   }
@@ -29255,7 +29286,7 @@ function stringLader(xex, name, ziel) {
   const zeilen = [], lesbar = [];
   let nr = 10;
   const zeile = (t, l) => { zeilen.push(nr + ' ' + t); lesbar.push(nr + ' ' + (l === undefined ? t : l)); nr += 10; };
-  zeile('REM *** ' + NAME + ' *** ATASCII-STRING VON ERIS STUDIO');
+  zeile('REM *** ' + NAME + LA(' *** ATASCII-STRING VON ERIS STUDIO', ' *** ATASCII STRING BY ERIS STUDIO'));
   zeile('REM ' + (direkt ? 'START: X=USR(ADR(M1$))' : 'START: X=USR(' + start + ')'));
   const namen = bloecke.map((_, i) => 'M' + (i + 1) + '$');
   zeile('DIM ' + bloecke.map(([, d], i) => namen[i] + '(' + d.length + ')').join(','));
@@ -29274,7 +29305,7 @@ function stringLader(xex, name, ziel) {
     if (!direkt) zeile('FOR I=1 TO ' + d.length + ':POKE ' + (a - 1) + '+I,ASC(' + nm + '(I,I)):NEXT I');
   });
   zeile(direkt ? 'X=USR(ADR(M1$))' : 'X=USR(' + start + ')');
-  zeile('PRINT "FERTIG"');
+  zeile(LA('PRINT "FERTIG"', 'PRINT "DONE"'));
   if (!direkt) {
     if (einBlock && bezuege.length) warnungen.push('Der Code springt auf feste eigene Adressen (z. B. ' + bezuege.slice(0, 2).map(([o, , zz]) => hex4(o) + ' → ' + hex4(zz)).join(', ') + ') – er wird deshalb erst an ' + hex4(bloecke[0][0]) + ' kopiert und dort gestartet');
     for (const [a, d] of bloecke) { const e = a + d.length - 1; if (!((a >= 0x0600 && e <= 0x06FF) || (a >= 0xCB && e <= 0xD1))) warnungen.push(hex4(a) + '-' + hex4(e) + ' liegt nicht in Page 6 – dort kann es BASIC-Programm oder Variablen überschreiben'); }
@@ -47193,7 +47224,138 @@ const D = {
 "------------------------------------------------------------ Animation: A = Bild §–§, danach playerZeichnen für Player § und §": "------------------------------------------------------------ Animation: A = frame §–§, then playerZeichnen for players § and §",
 "Mehrfarbig: Player § und § immer gemeinsam bewegen – playerX/playerY von beiden gleich setzen und beide zeichnen.": "Multicolour: always move players § and § together – set playerX/playerY of both the same and draw both.",
 "Bild §": "frame §",
-"------------------------------------------------------------ Animation: A = Bild §–§, danach playerZeichnen für Player §": "------------------------------------------------------------ Animation: A = frame §–§, then playerZeichnen for player §"
+"------------------------------------------------------------ Animation: A = Bild §–§, danach playerZeichnen für Player §": "------------------------------------------------------------ Animation: A = frame §–§, then playerZeichnen for player §",
+"Zeichensatz \"zeichensatz\" – erstellt mit der Eris-Studio-Werkstatt": "Character set \"zeichensatz\" – made with the Eris Studio workshop",
+"ANTIC § (GR.§): je Zeichen §×§ Punkte, § Bit je Punkt": "ANTIC § (GR.§): §×§ pixels per character, § bit per pixel",
+"§ Bytes, muss auf einer §-KB-Grenze liegen (chbas = Adresse/§).": "§ bytes, must sit on a § KB boundary (chbas = address/§).",
+"Farben: COLBK §, PF0 §, PF1 §, PF2 §, PF3 §": "Colours: COLBK §, PF0 §, PF1 §, PF2 §, PF3 §",
+"Benutzen: lda #>zeichensatz / sta § (chbas)": "Usage: lda #>zeichensatz / sta § (chbas)",
+"Zeichen §": "character §",
+"Zeichensatz-Vorschau": "Character set preview",
+"zeigt alle § Zeichen normal und mit Bit §": "shows all § characters normal and with bit §",
+"Landschaft \"landschaft\" – erstellt mit der Eris-Studio-Werkstatt": "Landscape \"landschaft\" – made with the Eris Studio workshop",
+"§ Spalten × § Zeilen, zeilenweise abgelegt (§ Bytes).": "§ columns × § rows, stored row by row (§ bytes).",
+"Jedes Byte ist ein Bildschirmcode (Bit § = invers bzw. PF3 in ANTIC §).": "Every byte is a screen code (bit § = inverse or PF3 in ANTIC §).",
+"Zeile n beginnt bei landschaft + n*§ – passt als LMS-Adresse in die Displayliste.": "Row n starts at landschaft + n*§ – fits as an LMS address in the display list.",
+"Landschafts-Vorschau": "Landscape preview",
+"Joystick scrollt die Karte (grob, zeichenweise)": "joystick scrolls the map (coarse, by character)",
+"Zeile § (Adresse setzt lmssetzen)": "row § (address set by lmssetzen)",
+"LMS-Adressen = Karte + Zeile*Breite + Spalte": "LMS addresses = map + row*width + column",
+"Sprite \"sprite\" – erstellt mit der Eris-Studio-Werkstatt": "Sprite \"sprite\" – made with the Eris Studio workshop",
+"§ Bild(er) zu je § Zeilen, je Bild Player A und Player B": "§ frame(s) of § lines each, per frame player A and player B",
+"Mehrfarbig: A und B auf dieselbe X-Position, gprior (§) mit Bit § (§) setzen –": "Multicolour: A and B on the same X position, set gprior (§) bit § (§) –",
+"dann ergibt A+B die ODER-Farbe §.": "then A+B gives the OR colour §.",
+"Farben: Player A (§) = §, Player B (§) = §": "Colours: player A (§) = §, player B (§) = §",
+"Breite (sizep): §, Animation: alle § Bilder (§/§ s) weiter.": "Width (sizep): §, animation: next frame every § frames (§/§ s).",
+"Die Tabellen spritealo/spriteahi und spriteblo/spritebhi zeigen auf die Bilder.": "The tables spritealo/spriteahi and spriteblo/spritebhi point to the frames.",
+"Sprite-Vorschau": "Sprite preview",
+"Joystick bewegt das Sprite, die Animation läuft von selbst": "joystick moves the sprite, the animation runs by itself",
+"Spielfeld + Player, einzeilige Auflösung": "playfield + players, single-line resolution",
+"Player-Speicher leeren, aktuelles Bild bei ypos eintragen": "clear player memory, put the current frame at ypos",
+"Player/Missile-Bereich (einzeilig: § KB)": "player/missile area (single line: § KB)",
+"HIP/CIN-Bild \"bild\" – erstellt mit der Eris-Studio-Werkstatt": "HIP/CIN picture \"bild\" – made with the Eris Studio workshop",
+"§ Zeilenpaare = § Zeilen, ANTIC-Modus F (normale Breite, § Bytes je Zeile).": "§ line pairs = § lines, ANTIC mode F (normal width, § bytes per line).",
+"Gerade Zeile: GTIA-Modus § (prior §), Daten bildzeilen10, Werte §-§ = PM0-§, PF0-§, COLBK.": "Even line: GTIA mode § (prior §), data bildzeilen10, values §-§ = PM0-§, PF0-§, COLBK.",
+"Ungerade Zeile: GTIA-Modus § (prior §), Daten bildzeilen11, Farbton §-§,": "Odd line: GTIA mode § (prior §), data bildzeilen11, hue §-§,",
+"Helligkeit aus colbk = bildhell (je Paar, vom DLI gesetzt).": "luminance from colbk = bildhell (per pair, set by the DLI).",
+"bildfarben: § Werte für die Schattenregister §-§ (Reihenfolge passt genau).": "bildfarben: § values for the shadow registers §-§ (order matches exactly).",
+"Jede Zeile hat § Bytes: Zeile p von bildzeilen10 beginnt bei bildzeilen10 + p*§.": "Every line has § bytes: line p of bildzeilen10 starts at bildzeilen10 + p*§.",
+"Achtung: eine Zeile darf keine §-KB-Grenze überschreiten (darum .align §).": "Careful: a line must not cross a § KB boundary (hence .align §).",
+"Paare §-§": "pairs §-§",
+"Paar §": "pair §",
+"HIP/CIN-Vorschau": "HIP/CIN preview",
+"Kernel wie in Caverns of Eris II: der DLI stellt je Zeile prior und colbk": "kernel as in Caverns of Eris II: the DLI sets prior and colbk for every line",
+"gerade Zeile: GTIA-Modus §": "even line: GTIA mode §",
+"ungerade Zeile: GTIA-Modus §, colbk = Helligkeit": "odd line: GTIA mode §, colbk = luminance",
+"darunter wieder normal und schwarz": "below that normal and black again",
+"Displayliste darf keine §-KB-Grenze überschreiten": "the display list must not cross a § KB boundary",
+"Paar § Modus §": "pair § mode §",
+"Musik \"musik\" – POKEY-Engine aus der Eris-Studio-Werkstatt": "Music \"musik\" – POKEY engine from the Eris Studio workshop",
+"Musik, Klänge und die ganze Engine gehören in Bank § des 130XE (PORTB = musikbank).": "Music, sounds and the whole engine belong in bank § of the 130XE (PORTB = musikbank).",
+"Diesen Block in deinen Musikbereich kopieren (org §, Bank § beim Laden per ini an).": "Copy this block into your music area (org §, bank § switched on while loading via ini).",
+"Benutzen:  Bank § an, jsr musikinit (einmal), dann in jedem VBI:": "Usage:  bank § on, jsr musikinit (once), then in every VBI:",
+"lda portb / pha / lda #musikbank / sta portb / jsr musikspielen / pla / sta portb": "lda portb / pha / lda #musikbank / sta portb / jsr musikspielen / pla / sta portb",
+"musikaus schaltet ab. Zero Page: musikzp (§ Bytes) – bei Bedarf anpassen.": "musikaus switches off. Zero page: musikzp (§ bytes) – adjust if needed.",
+"§ Positionen, § Patterns à § Zeilen, Tempo §.": "§ positions, § patterns of § rows, tempo §.",
+"Bank § (PORTB) – hier liegen Player und Daten": "bank § (PORTB) – player and data live here",
+"§ Bytes Zero Page: Zeiger in das Pattern": "§ bytes zero page: pointer into the pattern",
+"§ = Song läuft": "§ = song playing",
+"Position in der Reihenfolge": "position in the order list",
+"Zeile im Pattern": "row in the pattern",
+"Bildzähler innerhalb der Zeile": "frame counter within the row",
+"je Kanal: klingt?": "per channel: sounding?",
+"Note §-§": "note §-§",
+"Instrument §-§": "instrument §-§",
+"Lautstärke §-§": "volume §-§",
+"Bilder seit Anschlag (Hüllkurve/Arpeggio)": "frames since note start (envelope/arpeggio)",
+"§-kHz-Takt, keine Verbindungen": "§ kHz clock, no linked channels",
+"neue Zeile? dann Noten lesen": "new row? then read notes",
+"Zeile fertig: Zeiger § Bytes weiter": "row done: pointer § bytes further",
+"Pattern fertig: nächste Position": "pattern done: next position",
+"Song zu Ende: von vorn ...": "song finished: from the start ...",
+"... oder (Jingle) anhalten": "... or stop (jingle)",
+"Note": "note",
+"§ = Note aus": "§ = note off",
+"Instrument (oben) und Lautstärke (unten)": "instrument (high) and volume (low)",
+"Registerabstand §, §, §, §": "register offset §, §, §, §",
+"still": "silent",
+"Instrument * §": "instrument * §",
+"Hüllkurve: Schritt §-§, danach bleibt der letzte": "envelope: step §-§, then the last one stays",
+"Hüllkurve * Lautstärke / §": "envelope * volume / §",
+"AUDC merken": "remember AUDC",
+"Tonhöhe: Note + Arpeggio (läuft im Kreis)": "pitch: note + arpeggio (loops)",
+"unter § gerutscht?": "dropped below §?",
+"Note merken": "remember note",
+"Verzerrung § = tiefer Bass: eigene Tabelle": "distortion § = deep bass: own table",
+"AUDF für C-§ bis H-§ (§-kHz-Takt, PAL)": "AUDF for C-§ to B-§ (§ kHz clock, PAL)",
+"Oktave §": "octave §",
+"AUDF für den tiefen Bass (Verzerrung §): Note § = C-§, sauber bis C-§": "AUDF for the deep bass (distortion §): note § = C-§, clean up to C-§",
+"Lautstärke: Index = Hüllkurve*§ + Kanallautstärke": "volume: index = envelope*§ + channel volume",
+"Hüllkurve §": "envelope §",
+"Bilder (§/§ s) je Zeile": "frames (§/§ s) per row",
+"Zeilen je Pattern": "rows per pattern",
+"§ = Song wiederholen, § = am Ende anhalten (Jingle)": "§ = repeat song, § = stop at the end (jingle)",
+"Reihenfolge der Patterns": "order of the patterns",
+"Adressen der Patterns": "addresses of the patterns",
+"Instrumente: Verzerrung (AUDC-Bits §-§)": "instruments: distortion (AUDC bits §-§)",
+"Lautstärke-Hüllkurven: § Instrumente × § Bilder": "volume envelopes: § instruments × § frames",
+"§ Klavier": "§ piano",
+"§ Orgel": "§ organ",
+"§ Bass": "§ bass",
+"§ Snare": "§ snare",
+"§ Hi-Hat": "§ hi-hat",
+"§ Dur-Akkord": "§ major chord",
+"§ Moll-Akkord": "§ minor chord",
+"§ Kick": "§ kick",
+"§ Instrument §": "§ instrument §",
+"A Instrument §": "A instrument §",
+"B Instrument §": "B instrument §",
+"C Instrument §": "C instrument §",
+"D Instrument §": "D instrument §",
+"E Instrument §": "E instrument §",
+"F Instrument §": "F instrument §",
+"Arpeggio: § Instrumente × § Halbtonschritte (als Byte, -§ = §)": "arpeggio: § instruments × § semitone steps (as byte, -§ = §)",
+"Patterns: je Zeile § Kanäle × § Bytes (Note §-§ / § = leer / § = aus,": "patterns: per row § channels × § bytes (note §-§ / § = empty / § = off,",
+"dann Instrument*§ + Lautstärke)": "then instrument*§ + volume)",
+"Musik-Vorschau": "Music preview",
+"Engine und Song liegen in Bank § (§), gespielt im VBI": "engine and song live in bank § (§), played in the VBI",
+"VBI (verzögert) eintragen": "install VBI (deferred)",
+"Musik passt nicht mehr in Bank §!": "music no longer fits into bank §!",
+"--------------------------------------------------------- Hauptschleife": "--------------------------------------------------------- Main loop",
+"--------------------------------------------------------- Unterprogramme": "--------------------------------------------------------- Subroutines",
+"---- Bild §": "---- frame §",
+"PM0-§, PF0-§, COLBK": "PM0-§, PF0-§, COLBK",
+"--------------------------------------------------------- DLI: Kernel über alle Zeilenpaare": "--------------------------------------------------------- DLI: kernel over all line pairs",
+"--------------------------------------------------------- Variablen der Engine": "--------------------------------------------------------- Engine variables",
+"--------------------------------------------------------- musikinit: Song von vorn": "--------------------------------------------------------- musikinit: song from the start",
+"--------------------------------------------------------- musikaus: Song anhalten, Ton aus": "--------------------------------------------------------- musikaus: stop song, sound off",
+"--------------------------------------------------------- patternstart: Zeiger auf das Pattern an musikpos": "--------------------------------------------------------- patternstart: pointer to the pattern at musikpos",
+"--------------------------------------------------------- musikspielen: einmal je Bild (VBI) aufrufen": "--------------------------------------------------------- musikspielen: call once per frame (VBI)",
+"--------------------------------------------------------- zeilelesen: § Zellen der aktuellen Zeile": "--------------------------------------------------------- zeilelesen: § cells of the current row",
+"--------------------------------------------------------- kanalklang: AUDF/AUDC für Kanal X": "--------------------------------------------------------- kanalklang: AUDF/AUDC for channel X",
+"--------------------------------------------------------- Tabellen der Engine": "--------------------------------------------------------- Engine tables",
+"--------------------------------------------------------- Songdaten": "--------------------------------------------------------- Song data",
+"--------------------------------------------------------- Bank § einschalten, Musik nach § laden": "--------------------------------------------------------- switch on bank §, load music to §"
 };
 const ZAHL = /\$[0-9A-Fa-f]+|%[01]+|\b\d+\b/g;
 function kommentar(k) {
@@ -47687,6 +47849,50 @@ const DIREKTIVEN = {
   '.get': [".get 'datei'", 'Lädt eine Datei in einen Puffer; Werte mit .get[i] lesen.'], '.put': ['.put[i] = wert', 'Schreibt einen Wert in den .get-Puffer.'], '.sav': ['.sav [i] länge', 'Legt Bytes aus dem Puffer im Code ab.'],
   '.array': ['.array name … .enda', 'Tabelle mit Index.'], 'ert': ["ert bedingung, 'Meldung'", 'Bricht mit Fehler ab, wenn die Bedingung wahr ist (z. B. ert * > $4000).'],
 };
+// ---- Englische Fassung der Erklärungen (Befehle kommen aus Eris6502.I, englische Spalte)
+const EN_ = () => !!(window.ErisSprache && ErisSprache.englisch && ErisSprache.englisch());
+const FLAGNAMEN_EN = { N: 'negative', V: 'overflow', Z: 'zero', C: 'carry', I: 'interrupt disable', D: 'decimal', B: 'break' };
+const ARTNAME_EN = { imp: 'implied', acc: 'accumulator', imm: 'immediate', zp: 'zero page', zpx: 'zero page,X', zpy: 'zero page,Y', abs: 'absolute', abx: 'absolute,X', aby: 'absolute,Y', ind: 'indirect', izx: '(zero page,X)', izy: '(zero page),Y', rel: 'relative' };
+const DIREKTIVEN_EN = {
+  'org': ['org address', 'Sets the address where the following code goes. With “org adr,load” it is loaded somewhere else than it runs.'],
+  '.by': ['.by value, value …', 'Stores bytes. "Text" is stored as screen code, \'Text\' as ATASCII. Careful in MADS: a sign at the start (.by -1,2) is an offset for all values.'],
+  '.byte': ['.byte value, value …', 'Stores bytes (like .by, but without the MADS offset quirk).'],
+  'dta': ['dta b(1),a(adr),c\'Text\'', 'Store data: b() byte, a() word, l()/h() low/high, c string ATASCII, d screen code.'],
+  '.wo': ['.wo value, …', 'Stores 16-bit words (low byte first).'], '.word': ['.word value, …', 'Stores 16-bit words (low byte first).'],
+  '.he': ['.he 00 ff 3c', 'Hex bytes without $ in a row.'], '.sb': ['.sb "Text"', 'Stores screen code.'],
+  '.ds': ['.ds count', 'Reserves space without producing bytes.'], 'icl': ["icl 'file.asm'", 'Includes another source file.'], 'ins': ["ins 'file.bin'[,from[,length]]", 'Inserts a binary file unchanged.'],
+  '.proc': ['.proc name … .endp', 'Subroutine with its own namespace: labels inside are called name.label from outside. Call with jsr name.'],
+  '.endp': ['.endp', 'End of a .proc block.'], '.local': ['.local name … .endl', 'Own namespace without a subroutine.'],
+  '.macro': ['.macro name … .endm', 'Macro: inserted where it is called. Parameters are :1, :2 …'], '.rept': ['.rept n … .endr', 'Repeats the block n times (counter: #).'],
+  '.if': ['.if condition … .else … .endif', 'Conditional assembly.'], '.align': ['.align $100', 'Advances to the next boundary (without value: $100).'],
+  'run': ['run address', 'Start address of the program (vector $2E0).'], 'ini': ['ini address', 'Init routine that is already called while loading (vector $2E2).'],
+  '.struct': ['.struct name … .ends', 'Data structure: fields name.field get their offset.'], '.enum': ['.enum name … .ende', 'Enumeration: names get 0, 1, 2 …'],
+  'opt': ['opt h+', 'Assembler options: h+ = Atari header (default), h- = no header, l+ = listing.'], 'equ': ['name equ value', 'Gives a value a name (like =).'],
+  '.get': [".get 'file'", 'Loads a file into a buffer; read values with .get[i].'], '.put': ['.put[i] = value', 'Writes a value into the .get buffer.'], '.sav': ['.sav [i] length', 'Stores bytes from the buffer in the code.'],
+  '.array': ['.array name … .enda', 'Table with index.'], 'ert': ["ert condition, 'message'", 'Stops with an error if the condition is true (e.g. ert * > $4000).'],
+};
+const PSEUDO_EN = {
+  BASICOFF: ['basicoff', 'Eris command: switch BASIC off (PORTB bit 1 = 1, BASICF = 1, RAMTOP = $C0). Before the first org: its own segment at $0600 that runs as INI right while loading (also reopens E:) – then $A000–$BFFF is free RAM without holding OPTION. After an org: the code goes exactly at this spot. Real MADS does not know it.'],
+  BASICON: ['basicon', 'Eris command: switch BASIC back on (PORTB bit 1 = 0, BASICF = 0, RAMTOP = $A0) and reopen E:, so the screen is not in ROM. Changes A, X, Y.'],
+  VBION: ['vbion routine[,sofort]', 'Eris command: install a VBI via SETVBV (ldy #< / ldx #> / lda #7 / jsr $E45C). A deferred VBI ends with jmp $E462 (XITVBV); with ,sofort or ,immediate (A = 6) it ends with jmp $E45F (SYSVBV). Changes A, X, Y.'],
+  VBIOFF: ['vbioff [sofort]', 'Eris command: remove your own VBI – resets the vector via SETVBV to $E462 (or $E45F with sofort / immediate).'],
+  DLION: ['dlion [routine]', 'Eris command: switch DLIs on. With a routine: first NMIEN = $40 (DLIs off), set VDSLST ($200), then NMIEN = $C0. Without a routine only NMIEN = $C0. Changes A.'],
+  DLIOFF: ['dlioff', 'Eris command: DLIs off, the VBI stays on (NMIEN = $40).'],
+  PMON: ['pmon [2]', 'Eris command: Player/Missiles on. Eris places the memory itself on the next suitable boundary behind your program, sets PMBASE, clears it, sets HPOSP0–3/HPOSM0–3 to 0, switches on the DMA in SDMCTL and sets GRACTL = 3. pmon = single line (2 KB), pmon 2 = double line (1 KB). Afterwards the names Player0, Player1, Player2, Player3 and Missiles exist, e.g. sta Player0+60,x. Changes A and X.'],
+  PMOFF: ['pmoff', 'Eris command: Player/Missiles off (GRACTL = 0, DMA bits in SDMCTL off, positions to 0).'],
+  MVA: ['mva source target', 'lda source / sta target'], MVX: ['mvx source target', 'ldx / stx'], MVY: ['mvy source target', 'ldy / sty'],
+  MWA: ['mwa source target', 'Copy 16 bits: lda/sta for low and high byte (with #value)'], MWX: ['mwx', '16 bits via X'], MWY: ['mwy', '16 bits via Y'],
+  INW: ['inw address', 'Increase a 16-bit value by 1 (inc, on overflow also the high byte)'], DEW: ['dew address', 'Decrease a 16-bit value by 1'],
+  ADW: ['adw a b [target]', '16-bit addition (clc, adc for both bytes)'], SBW: ['sbw a b [target]', '16-bit subtraction (sec, sbc)'],
+  ADB: ['adb a b [target]', '8-bit addition with target'], SBB: ['sbb a b [target]', '8-bit subtraction with target'],
+  ADD: ['add value', 'clc + adc'], SUB: ['sub value', 'sec + sbc'], PHR: ['phr', 'A, X, Y onto the stack'], PLR: ['plr', 'Y, X, A from the stack'],
+  JEQ: ['jeq target', 'Long branch if equal – becomes beq or bne+jmp'], JNE: ['jne target', 'Long branch if not equal'], JCC: ['jcc target', 'Long branch if C = 0'], JCS: ['jcs target', 'Long branch if C = 1'],
+  JMI: ['jmi target', 'Long branch if negative'], JPL: ['jpl target', 'Long branch if positive'], JVC: ['jvc target', 'Long branch if V = 0'], JVS: ['jvs target', 'Long branch if V = 1'],
+  REQ: ['req', 'Back to the previous instruction if equal (e.g. lda:cmp:req $14)'], RNE: ['rne', 'Back to the previous instruction if not equal (e.g. dex:rne)'],
+  SEQ: ['seq', 'Skip the next instruction if equal'], SNE: ['sne', 'Skip the next instruction if not equal'],
+};
+const pseudoText = (n, p) => EN_() && PSEUDO_EN[n] ? PSEUDO_EN[n] : p;
+const befehlEN = mn => { const x = window.Eris6502 && Eris6502.I && Eris6502.I[String(mn).toUpperCase()]; return x ? { kurz: x[0], text: x[5] } : null; };
 const FLAGNAMEN = { N: 'Negativ', V: 'Überlauf', Z: 'Null', C: 'Übertrag', I: 'Interrupt aus', D: 'Dezimal', B: 'Break' };
 const ARTNAME = { imp: 'ohne Operand', acc: 'Akku', imm: 'sofort', zp: 'Nullseite', zpx: 'Nullseite,X', zpy: 'Nullseite,Y', abs: 'absolut', abx: 'absolut,X', aby: 'absolut,Y', ind: 'indirekt', izx: '(Nullseite,X)', izy: '(Nullseite),Y', rel: 'relativ' };
 
@@ -47709,19 +47915,19 @@ function zahlVon(w) {
 function registerHtml(r, kopf) {
   let h = '<div class="hkarte"><div class="hkopf"><b>' + esc(r.name) + '</b> <span class="hadr">' + h4(r.adr) + ' · ' + r.adr + '</span>' + (kopf || '') + '</div>';
   h += '<div class="htext">' + esc(r.text || '') + '</div>';
-  if (r.lesen) h += '<div class="hzeile"><span>Lesen</span>' + esc(r.lesen) + '</div>';
-  if (r.schreiben) h += '<div class="hzeile"><span>Schreiben</span>' + esc(r.schreiben) + '</div>';
+  if (r.lesen) h += '<div class="hzeile"><span>' + TH('Lesen', 'Read') + '</span>' + esc(r.lesen) + '</div>';
+  if (r.schreiben) h += '<div class="hzeile"><span>' + TH('Schreiben', 'Write') + '</span>' + esc(r.schreiben) + '</div>';
   if (r.bits) h += '<div class="hzeile"><span>Bits</span>' + esc(r.bits) + '</div>';
   return h + '</div>';
 }
 function zahlHtml(v) {
   let h = '<div class="hkarte"><div class="hkopf"><b>' + (v > 255 ? h4(v) : h2(v)) + '</b></div><table class="htab">';
-  h += '<tr><td>dezimal</td><td>' + v + (v > 127 && v < 256 ? ' (als Vorzeichen: ' + (v - 256) + ')' : '') + '</td></tr>';
+  h += '<tr><td>' + TH('dezimal', 'decimal') + '</td><td>' + v + (v > 127 && v < 256 ? TH(' (als Vorzeichen: ', ' (signed: ') + (v - 256) + ')' : '') + '</td></tr>';
   h += '<tr><td>hex</td><td>' + hx(v) + '</td></tr>';
-  if (v < 65536) h += '<tr><td>binär</td><td>%' + v.toString(2).padStart(v > 255 ? 16 : 8, '0').replace(/(.{4})(?=.)/g, '$1 ') + '</td></tr>';
+  if (v < 65536) h += '<tr><td>' + TH('binär', 'binary') + '</td><td>%' + v.toString(2).padStart(v > 255 ? 16 : 8, '0').replace(/(.{4})(?=.)/g, '$1 ') + '</td></tr>';
   if (v > 255 && v < 65536) h += '<tr><td>Bytes</td><td>&lt; ' + h2(v & 255) + ' &nbsp; &gt; ' + h2(v >> 8) + '</td></tr>';
-  if (v >= 32 && v < 127) h += '<tr><td>Zeichen</td><td>„' + esc(String.fromCharCode(v)) + '“ (ATASCII) · Bildschirmcode ' + (v < 96 ? v - 32 : v) + '</td></tr>';
-  if (v < 256 && v >= 0) h += '<tr><td>Farbe</td><td><span class="hfarbe" style="background:' + farbeCss(v) + '"></span> Farbton ' + (v >> 4) + ', Helligkeit ' + (v & 15) + '</td></tr>';
+  if (v >= 32 && v < 127) h += '<tr><td>' + TH('Zeichen', 'Character') + '</td><td>„' + esc(String.fromCharCode(v)) + '“ (ATASCII) · ' + TH('Bildschirmcode ', 'screen code ') + (v < 96 ? v - 32 : v) + '</td></tr>';
+  if (v < 256 && v >= 0) h += '<tr><td>' + TH('Farbe', 'Colour') + '</td><td><span class="hfarbe" style="background:' + farbeCss(v) + '"></span> ' + TH('Farbton ', 'hue ') + (v >> 4) + TH(', Helligkeit ', ', luminance ') + (v & 15) + '</td></tr>';
   return h + '</table></div>';
 }
 let PAL = null;
@@ -47733,17 +47939,18 @@ function farbeCss(v) {
 function befehlHtml(mn, operand) {
   const b = D.BEFEHLE[mn.toUpperCase()];
   const aktiv = operand !== undefined ? artAusText(mn, operand) : null;
-  let h = '<div class="hkarte"><div class="hkopf"><b>' + mn.toUpperCase() + '</b> – ' + esc(b.kurz) + '</div><div class="htext">' + esc(b.text) + '</div>';
-  h += '<div class="hflags">' + 'NVBDIZC'.split('').map(f => '<span class="' + (b.flags.includes(f) ? 'an' : '') + '" title="' + FLAGNAMEN[f] + '">' + f + '</span>').join('') + '<em>' + (b.flags ? 'verändert ' + b.flags.split('').map(f => FLAGNAMEN[f]).join(', ') : 'verändert keine Flags') + '</em></div>';
-  h += '<table class="htab"><tr><th>Art</th><th>Schreibweise</th><th>Opcode</th><th>Bytes</th><th>Takte</th></tr>';
+  const en = EN_(), be = en ? befehlEN(mn) : null, FN = en ? FLAGNAMEN_EN : FLAGNAMEN, AN = en ? ARTNAME_EN : ARTNAME;
+  let h = '<div class="hkarte" data-roh="1"><div class="hkopf"><b>' + mn.toUpperCase() + '</b> – ' + esc(be ? be.kurz : b.kurz) + '</div><div class="htext">' + esc(be ? be.text : b.text) + '</div>';
+  h += '<div class="hflags">' + 'NVBDIZC'.split('').map(f => '<span class="' + (b.flags.includes(f) ? 'an' : '') + '" title="' + FN[f] + '">' + f + '</span>').join('') + '<em>' + (b.flags ? TH('verändert ', 'changes ') + b.flags.split('').map(f => FN[f]).join(', ') : TH('verändert keine Flags', 'changes no flags')) + '</em></div>';
+  h += '<table class="htab"><tr><th>' + TH('Art', 'Mode') + '</th><th>' + TH('Schreibweise', 'Syntax') + '</th><th>Opcode</th><th>Bytes</th><th>' + TH('Takte', 'Cycles') + '</th></tr>';
   for (const a of b.arten) {
     const t = a.art === 'rel' ? '2 / 3 / 4' : a.takte + (a.plus ? ' (+1)' : '');
-    h += '<tr' + (aktiv && aktiv.op === a.op ? ' class="hier"' : '') + '><td>' + ARTNAME[a.art] + '</td><td><code>' + mn.toLowerCase() + ' ' + esc(D.ARTEN[a.art][1]) + '</code></td><td>' + h2(a.op) + '</td><td>' + a.bytes + '</td><td>' + t + '</td></tr>';
+    h += '<tr' + (aktiv && aktiv.op === a.op ? ' class="hier"' : '') + '><td>' + AN[a.art] + '</td><td><code>' + mn.toLowerCase() + ' ' + esc(D.ARTEN[a.art][1]) + '</code></td><td>' + h2(a.op) + '</td><td>' + a.bytes + '</td><td>' + t + '</td></tr>';
   }
   h += '</table>';
-  if (b.arten.some(a => a.art === 'rel')) h += '<div class="hnotiz">Takte: 2 wenn nicht gesprungen, 3 wenn gesprungen, 4 wenn das Ziel auf einer anderen Seite liegt. Reichweite −128 … +127 Bytes (sonst j' + mn.slice(1).toLowerCase() + ' benutzen).</div>';
-  else if (b.arten.some(a => a.plus)) h += '<div class="hnotiz">(+1) = ein Takt mehr, wenn Adresse + Index über eine Seitengrenze ($xxFF → $xx00) geht.</div>';
-  if (aktiv) h += '<div class="hnotiz">In dieser Zeile: <b>' + ARTNAME[aktiv.art] + '</b>, ' + aktiv.bytes + ' Bytes, ' + aktiv.takte + (aktiv.plus && aktiv.art !== 'rel' ? '(+1)' : '') + ' Takte.</div>';
+  if (b.arten.some(a => a.art === 'rel')) h += '<div class="hnotiz">' + TH('Takte: 2 wenn nicht gesprungen, 3 wenn gesprungen, 4 wenn das Ziel auf einer anderen Seite liegt. Reichweite −128 … +127 Bytes (sonst j' + mn.slice(1).toLowerCase() + ' benutzen).', 'Cycles: 2 if not taken, 3 if taken, 4 if the target is on another page. Range −128 … +127 bytes (otherwise use j' + mn.slice(1).toLowerCase() + ').') + '</div>';
+  else if (b.arten.some(a => a.plus)) h += '<div class="hnotiz">' + TH('(+1) = ein Takt mehr, wenn Adresse + Index über eine Seitengrenze ($xxFF → $xx00) geht.', '(+1) = one more cycle if address + index crosses a page boundary ($xxFF → $xx00).') + '</div>';
+  if (aktiv) h += '<div class="hnotiz">' + TH('In dieser Zeile: ', 'In this line: ') + '<b>' + AN[aktiv.art] + '</b>, ' + aktiv.bytes + ' Bytes, ' + aktiv.takte + (aktiv.plus && aktiv.art !== 'rel' ? '(+1)' : '') + TH(' Takte.', ' cycles.') + '</div>';
   return h + '</div>';
 }
 function erklaere(wort, zeileText) {
@@ -47753,9 +47960,9 @@ function erklaere(wort, zeileText) {
   const x = zeileText !== undefined ? zerlege(zeileText) : null;
   // 1. Befehl (auch Teile wie lda:sta)
   if (MNEM.has(lw)) return befehlHtml(lw, x && x.befehl.split(':').includes(lw) ? x.operand : undefined);
-  if (D.PSEUDO[w.toUpperCase()]) { const p = D.PSEUDO[w.toUpperCase()]; return '<div class="hkarte"><div class="hkopf"><b>' + w.toUpperCase() + '</b> – MADS-Befehl</div><div class="htext"><code>' + esc(p[0]) + '</code></div><div class="htext">' + esc(p[1]) + '</div><div class="hnotiz">Der Assembler macht daraus mehrere 6502-Befehle.</div></div>'; }
+  if (D.PSEUDO[w.toUpperCase()]) { const n = w.toUpperCase(), p = pseudoText(n, D.PSEUDO[n]), eris = ['BASICOFF', 'BASICON', 'VBION', 'VBIOFF', 'DLION', 'DLIOFF', 'PMON', 'PMOFF'].includes(n); return '<div class="hkarte" data-roh="1"><div class="hkopf"><b>' + n + '</b> – ' + (eris ? TH('Eris-Befehl', 'Eris command') : TH('MADS-Befehl', 'MADS command')) + '</div><div class="htext"><code>' + esc(p[0]) + '</code></div><div class="htext">' + esc(p[1]) + '</div><div class="hnotiz">' + TH('Der Assembler macht daraus mehrere 6502-Befehle.', 'The assembler turns this into several 6502 instructions.') + '</div></div>'; }
   const dir = DIREKTIVEN[lw] || DIREKTIVEN['.' + lw.replace(/^\./, '')] && lw[0] === '.' && DIREKTIVEN[lw];
-  if (dir) return '<div class="hkarte"><div class="hkopf"><b>' + esc(w) + '</b> – Anweisung an den Assembler</div><div class="htext"><code>' + esc(dir[0]) + '</code></div><div class="htext">' + esc(dir[1]) + '</div></div>';
+  if (dir) { const de = EN_() ? (DIREKTIVEN_EN[lw] || DIREKTIVEN_EN['.' + lw.replace(/^\./, '')] || dir) : dir; return '<div class="hkarte" data-roh="1"><div class="hkopf"><b>' + esc(w) + '</b> – ' + TH('Anweisung an den Assembler', 'assembler directive') + '</div><div class="htext"><code>' + esc(de[0]) + '</code></div><div class="htext">' + esc(de[1]) + '</div></div>'; }
   // 2. Zahl
   const z = zahlVon(w);
   if (z !== undefined) {
@@ -47766,32 +47973,32 @@ function erklaere(wort, zeileText) {
   // 3. Register mit bekanntem Namen
   const reg = D.REG_NAME.get(lw);
   const v = S.symbolWert(w);
-  if (reg && (v === undefined || v === reg.adr)) return registerHtml(reg) + (v === undefined && B.NAMEN[lw] === undefined ? '<div class="hnotiz">Dieser Name ist im Projekt noch nicht definiert: ' + lw + ' = ' + h4(reg.adr) + '</div>' : '');
+  if (reg && (v === undefined || v === reg.adr)) return registerHtml(reg) + (v === undefined && B.NAMEN[lw] === undefined ? '<div class="hnotiz">' + TH('Dieser Name ist im Projekt noch nicht definiert: ', 'This name is not defined in the project yet: ') + lw + ' = ' + h4(reg.adr) + '</div>' : '');
   // 4. Label / Symbol aus dem letzten Bau
   if (v !== undefined) {
     const r = P.ergebnis, k = lw;
     const ort = r && r.orte ? (r.orte[k] || Object.entries(r.orte).find(([n]) => n.endsWith('.' + k))?.[1]) : null;
     const istKonst = r && r.konstanten && (r.konstanten.has ? r.konstanten.has(k) : false);
     const istProc = r && r.procs && r.procs.includes(k);
-    let h = '<div class="hkarte"><div class="hkopf"><b>' + esc(w) + '</b> <span class="hadr">' + (istProc ? 'Unterprogramm' : istKonst ? 'Konstante' : 'Label') + '</span></div><table class="htab">';
-    h += '<tr><td>Wert</td><td>' + hx(v) + ' · ' + v + '</td></tr>';
-    if (ort) h += '<tr><td>Definiert</td><td><a href="#" class="hsprung" data-f="' + esc(ort.f) + '" data-n="' + ort.n + '">' + esc(ort.f) + ':' + ort.n + '</a></td></tr>';
-    if (istProc && r.asm && r.asm.laengen && r.asm.laengen[k] !== undefined) h += '<tr><td>Länge</td><td>' + r.asm.laengen[k] + ' Bytes</td></tr>';
+    let h = '<div class="hkarte"><div class="hkopf"><b>' + esc(w) + '</b> <span class="hadr">' + (istProc ? TH('Unterprogramm', 'Subroutine') : istKonst ? TH('Konstante', 'Constant') : 'Label') + '</span></div><table class="htab">';
+    h += '<tr><td>' + TH('Wert', 'Value') + '</td><td>' + hx(v) + ' · ' + v + '</td></tr>';
+    if (ort) h += '<tr><td>' + TH('Definiert', 'Defined') + '</td><td><a href="#" class="hsprung" data-f="' + esc(ort.f) + '" data-n="' + ort.n + '">' + esc(ort.f) + ':' + ort.n + '</a></td></tr>';
+    if (istProc && r.asm && r.asm.laengen && r.asm.laengen[k] !== undefined) h += '<tr><td>' + TH('Länge', 'Length') + '</td><td>' + r.asm.laengen[k] + ' Bytes</td></tr>';
     h += '</table></div>';
-    const reg2 = D.REG_ADR.get(v); if (reg2 && v >= 0x10 && !istProc) h += registerHtml(reg2, ' <span class="hadr">(gleiche Adresse)</span>');
+    const reg2 = D.REG_ADR.get(v); if (reg2 && v >= 0x10 && !istProc) h += registerHtml(reg2, ' <span class="hadr">' + TH('(gleiche Adresse)', '(same address)') + '</span>');
     return h;
   }
   if (reg) return registerHtml(reg);
-  if (B.NAMEN[lw] !== undefined) return '<div class="hkarte"><div class="hkopf"><b>' + esc(w) + '</b></div><div class="htext">Standardname ' + h4(B.NAMEN[lw]) + '</div></div>';
-  return '<div class="hleer">„' + esc(w) + '“ ist noch unbekannt' + (P.ergebnis ? '' : ' – nach dem Bauen (⌘B) kenne ich auch deine Labels') + '.</div>';
+  if (B.NAMEN[lw] !== undefined) return '<div class="hkarte"><div class="hkopf"><b>' + esc(w) + '</b></div><div class="htext">' + TH('Standardname ', 'Standard name ') + h4(B.NAMEN[lw]) + '</div></div>';
+  return '<div class="hleer">' + TH('„' + esc(w) + '“ ist noch unbekannt' + (P.ergebnis ? '' : ' – nach dem Bauen (⌘B) kenne ich auch deine Labels') + '.', '“' + esc(w) + '” is not known yet' + (P.ergebnis ? '' : ' – after building (⌘B) I also know your labels') + '.') + '</div>';
 }
 // Kurzer Text für den Tooltip im Editor
 function kurzInfo(wort) {
   if (!aktiv) return '';
   const lw = wort.toLowerCase();
   const b = D.BEFEHLE[wort.toUpperCase()];
-  if (b) return '<b>' + wort.toUpperCase() + '</b> – ' + esc(b.kurz) + (b.flags ? ' <span class="ttflags">' + b.flags + '</span>' : '');
-  const p = D.PSEUDO[wort.toUpperCase()]; if (p) return '<b>' + wort.toUpperCase() + '</b> – ' + esc(p[1]);
+  if (b) return '<b>' + wort.toUpperCase() + '</b> – ' + esc((EN_() && befehlEN(wort) || b).kurz) + (b.flags ? ' <span class="ttflags">' + b.flags + '</span>' : '');
+  const p = D.PSEUDO[wort.toUpperCase()]; if (p) return '<b>' + wort.toUpperCase() + '</b> – ' + esc(pseudoText(wort.toUpperCase(), p)[1]);
   const r = D.REG_NAME.get(lw); if (r) return '<b>' + esc(r.name) + '</b> ' + h4(r.adr) + ' – ' + esc(r.text);
   return '';
 }
@@ -47967,7 +48174,7 @@ async function basicAusEinfuegen(hauptF) {
 }
 function zeichnePruefen() {
   const kopf = el('div', 'hbkopf');
-  const jetzt = el('button', 'knopf klein', '⟳ Bauen und prüfen'); jetzt.onclick = () => S.bauen();
+  const jetzt = el('button', 'knopf klein', TH('⟳ Bauen und prüfen', '⟳ Build and check')); jetzt.onclick = () => S.bauen();
   kopf.append(el('b', null, P.ergebnis ? funde.length ? funde.length + ' Hinweis' + (funde.length === 1 ? '' : 'e') : 'Alles in Ordnung' : 'Noch nicht gebaut'), el('span', 'hluecke'), jetzt);
   inhalt.appendChild(kopf);
   if (!P.ergebnis) { inhalt.appendChild(el('div', 'hleer', 'Nach jedem Bau sucht der Helfer nach typischen Fallen: DLI ohne pha/rti, VBI mit rts, Displayliste über einer 1-KB-Grenze, Bildschirm über 4 KB, adc ohne clc, Schreiben ins Hardware- statt ins Schattenregister, fehlendes run …')); return; }
@@ -48053,8 +48260,8 @@ function zeichneTakte() {
   const [von, bis] = auswahlZeilen();
   const r = takteZaehlen(von, bis);
   const kopf = el('div', 'htaktkopf');
-  kopf.innerHTML = '<div class="hgross">' + takteText(r.min, r.max) + ' <small>Takte</small></div><div>Zeile ' + (von === bis ? von : von + '–' + bis) + ' · ' + r.bytes + ' Bytes' +
-    (r.max ? ' · ' + (r.max / 114).toFixed(r.max < 114 ? 2 : 1) + ' Rasterzeilen' : '') + '</div>';
+  kopf.innerHTML = '<div class="hgross">' + takteText(r.min, r.max) + ' <small>' + TH('Takte', 'cycles') + '</small></div><div>' + TH('Zeile ', 'Line ') + (von === bis ? von : von + '–' + bis) + ' · ' + r.bytes + ' Bytes' +
+    (r.max ? ' · ' + (r.max / 114).toFixed(r.max < 114 ? 2 : 1) + TH(' Rasterzeilen', ' raster lines') : '') + '</div>';
   inhalt.appendChild(kopf);
   if (r.geschaetzt) inhalt.appendChild(el('div', 'hnotiz', P.ergebnis ? 'Die Datei wurde seit dem letzten Bau geändert – Werte aus dem Text geschätzt. ' + (istMac ? '⌘' : 'Strg+') + 'B für genaue Werte.' : 'Noch nicht gebaut – Werte aus dem Text geschätzt. Nach dem Bauen zählt der Helfer die echten Bytes.'));
   if (!r.zeilen.length) { inhalt.appendChild(el('div', 'hleer', 'Markiere Zeilen im Editor – hier stehen dann die Takte jedes Befehls und die Summe.')); }
@@ -48074,7 +48281,7 @@ function zeichneTakte() {
     }
     inhalt.appendChild(t);
   }
-  inhalt.appendChild(el('div', 'hnotiz', 'Zum Vergleich: eine Rasterzeile hat 114 Takte, ein PAL-Bild 312 Zeilen (35 568 Takte). Bildschirm-DMA stiehlt davon einen Teil – bei Text etwa 9–40 Takte je Zeile. Schleifen werden einmal gezählt.'));
+  inhalt.appendChild(el('div', 'hnotiz', TH('Zum Vergleich: eine Rasterzeile hat 114 Takte, ein PAL-Bild 312 Zeilen (35 568 Takte). Bildschirm-DMA stiehlt davon einen Teil – bei Text etwa 9–40 Takte je Zeile. Schleifen werden einmal gezählt.', 'For comparison: one raster line has 114 cycles, a PAL frame 312 lines (35,568 cycles). Screen DMA steals part of that – with text about 9–40 cycles per line. Loops are counted once.')));
 }
 // Summe in der Statuszeile, wenn mehrere Zeilen markiert sind
 let stTakte = $('#stTakte');
@@ -48307,8 +48514,8 @@ function kiZeichnenVerlauf() {
 }
 function zeichneKi() {
   if (!kiDa) {
-    inhalt.appendChild(el('div', 'hleer', window.claude ? 'Der KI-Assistent ist hier gerade nicht verfügbar (Zugriff nicht erlaubt oder Claude für dieses Konto aus).' :
-      'Der KI-Assistent läuft in der claude.ai-Fassung von Eris Studio (Artifact) über dein Claude-Konto. In der Mac-/Windows-App und der HTML-Datei gibt es ihn noch nicht.'));
+    inhalt.appendChild(el('div', 'hleer', window.claude ? TH('Der KI-Assistent ist hier gerade nicht verfügbar (Zugriff nicht erlaubt oder Claude für dieses Konto aus).', 'The AI assistant is not available here right now (access not allowed or Claude switched off for this account).') :
+      TH('Der KI-Assistent läuft in der claude.ai-Fassung von Eris Studio (Artifact) über dein Claude-Konto. In der Mac-/Windows-App und der HTML-Datei gibt es ihn noch nicht.', 'The AI assistant runs in the claude.ai version of Eris Studio (artifact) via your Claude account. The Mac/Windows app and the HTML file do not have it yet.')));
     return;
   }
   const kopf = el('div', 'hbkopf');
@@ -48752,12 +48959,15 @@ function dateiLesen(accept, f, alsText) {
   i.onchange = async () => { const d = i.files[0]; if (!d) return; f(alsText ? await d.text() : new Uint8Array(await d.arrayBuffer()), d.name); };
   i.click();
 }
+// Quelltext für das Projekt: in der englischen Oberfläche mit englischen Kommentaren
+const kommentareEN = (name, t) => typeof t === 'string' && /\.(asm|inc|s|a65)$/i.test(name || '') && window.ErisHelferEN && window.ErisSprache && ErisSprache.englisch() ? ErisHelferEN.text(t) : t;
 function herunterladen(name, daten, typ) {
+  daten = kommentareEN(name, daten);
   const b = typeof daten === 'string' ? new TextEncoder().encode(daten) : daten;
   if (window.ErisStudio && ErisStudio.herunterladen) ErisStudio.herunterladen(name, b, typ);
 }
 function insProjekt(name, text) {
-  if (window.ErisStudio && ErisStudio.dateiUebernehmen) { ErisStudio.dateiUebernehmen(name, text); schliessen(); }
+  if (window.ErisStudio && ErisStudio.dateiUebernehmen) { ErisStudio.dateiUebernehmen(name, kommentareEN(name, text)); schliessen(); }
 }
 // Programm aus Quelltext bauen und im Emulator starten
 function imEmulator(quelltext, name) {
@@ -48783,7 +48993,7 @@ function verlauf(holen, setzen) {
 function farbwahl(anker, wert, fertig, titel) {
   document.querySelectorAll('.wzpalette').forEach(m => m.remove());
   const m = el('div', 'wzpalette');
-  m.appendChild(el('div', 'wzpaltitel', (titel || 'Farbe') + ' wählen'));
+  { const TP = (de, en) => window.ErisSprache && ErisSprache.T ? ErisSprache.T(de, en) : de; m.appendChild(el('div', 'wzpaltitel', TP((titel || 'Farbe') + ' wählen', 'Choose ' + (titel === 'Rahmenfarbe' ? 'border colour' : titel || 'colour')))); }
   const g = el('div', 'wzpalgitter');
   for (let farbton = 0; farbton < 16; farbton++) for (let hell = 0; hell < 16; hell += 2) {
     const v = farbton * 16 + hell, f = el('div', 'wzpalfeld' + (v === (wert & 0xFE) ? ' an' : ''));
@@ -50053,14 +50263,14 @@ const TRACKER = (() => {
     raster.innerHTML = z.join('');
     const cz = raster.querySelector('.cursorzeile'); if (cz) { const r = cz.offsetTop, h = raster.clientHeight; if (r < raster.scrollTop + 30 || r > raster.scrollTop + h - 40) raster.scrollTop = r - h / 2; }
     zuletztGezeigt = spielZeile;
-    if (infoZeile) infoZeile.textContent = 'Pattern ' + MU.folge[MU.folgePos] + ' (Position ' + MU.folgePos + ' von ' + MU.folge.length + ')   ·   Oktave ' + (MU.oktave + 3) + '   ·   Schritt ' + MU.schritt + '   ·   Instrument ' + MU.aktIns.toString(16).toUpperCase() + ' ' + MU.instrumente[MU.aktIns].name + '   ·   ' + (SPIELER.laeuft ? '▶ spielt' : '■ steht');
+    if (infoZeile) { const TM = (de, en) => window.ErisSprache && ErisSprache.T ? ErisSprache.T(de, en) : de, insN = MU.instrumente[MU.aktIns].name; infoZeile.textContent = 'Pattern ' + MU.folge[MU.folgePos] + TM(' (Position ' + MU.folgePos + ' von ' + MU.folge.length + ')   ·   Oktave ', ' (position ' + MU.folgePos + ' of ' + MU.folge.length + ')   ·   Octave ') + (MU.oktave + 3) + TM('   ·   Schritt ', '   ·   Step ') + MU.schritt + '   ·   Instrument ' + MU.aktIns.toString(16).toUpperCase() + ' ' + (window.ErisSprache && ErisSprache.t ? ErisSprache.t(insN) : insN) + '   ·   ' + (SPIELER.laeuft ? TM('▶ spielt', '▶ playing') : TM('■ steht', '■ stopped')); }
   }
   function folgeMalen() {
     if (!folgeBox) return;
     folgeBox.innerHTML = '';
     MU.folge.forEach((pn, i) => {
       const b = el('div', 'mzfolge' + (i === MU.folgePos ? ' an' : '') + (SPIELER.laeuft && SPIELER.pos === i ? ' spielt' : ''), String(pn).padStart(2, '0'));
-      b.title = 'Position ' + i + ': Pattern ' + pn + ' – Klick wählt, Mausrad ändert die Nummer';
+      b.title = window.ErisSprache && ErisSprache.T ? ErisSprache.T('Position ' + i + ': Pattern ' + pn + ' – Klick wählt, Mausrad ändert die Nummer', 'Position ' + i + ': pattern ' + pn + ' – click selects, mouse wheel changes the number') : 'Position ' + i + ': Pattern ' + pn + ' – Klick wählt, Mausrad ändert die Nummer';
       b.onclick = () => { MU.folgePos = i; MU.zeile = Math.min(MU.zeile, MU.laenge - 1); alles(); };
       b.onwheel = e => { e.preventDefault(); V.merken(); MU.folge[i] = Math.max(0, Math.min(MU.patterns.length - 1, pn + (e.deltaY < 0 ? 1 : -1))); alles(); };
       folgeBox.appendChild(b);
@@ -52162,7 +52372,9 @@ function codeAusgabe(box, text, dateiname) {
 // ================================================================== Displaylisten-Editor
 const ZEILEN = { 2: 8, 3: 10, 4: 8, 5: 16, 6: 8, 7: 16, 8: 8, 9: 4, 10: 4, 11: 2, 12: 1, 13: 2, 14: 1, 15: 1 };
 const BYTES = { 2: 40, 3: 40, 4: 40, 5: 40, 6: 20, 7: 20, 8: 10, 9: 10, 10: 20, 11: 20, 12: 20, 13: 40, 14: 40, 15: 40 };
-const MODUSNAME = { 2: 'Text 40×24 (GR.0)', 3: 'Text 40, 10 Zeilen hoch', 4: 'Text 4 Farben (ANTIC 4)', 5: 'Text 4 Farben, doppelt hoch', 6: 'Text 20 Zeichen (GR.1)', 7: 'Text 20, doppelt hoch (GR.2)', 8: 'Grafik 40×24 (GR.3)', 9: 'Grafik 80, 1 Farbe (GR.4)', 10: 'Grafik 80, 4 Farben (GR.5)', 11: 'Grafik 160, 1 Farbe (GR.6)', 12: 'Grafik 160, 1 Farbe, 1 Zeile', 13: 'Grafik 160, 4 Farben (GR.7)', 14: 'Grafik 160, 4 Farben, 1 Zeile (ANTIC E)', 15: 'Grafik 320, 1 Farbe (GR.8 / ANTIC F)' };
+const MODUSNAME_DE = { 2: 'Text 40×24 (GR.0)', 3: 'Text 40, 10 Zeilen hoch', 4: 'Text 4 Farben (ANTIC 4)', 5: 'Text 4 Farben, doppelt hoch', 6: 'Text 20 Zeichen (GR.1)', 7: 'Text 20, doppelt hoch (GR.2)', 8: 'Grafik 40×24 (GR.3)', 9: 'Grafik 80, 1 Farbe (GR.4)', 10: 'Grafik 80, 4 Farben (GR.5)', 11: 'Grafik 160, 1 Farbe (GR.6)', 12: 'Grafik 160, 1 Farbe, 1 Zeile', 13: 'Grafik 160, 4 Farben (GR.7)', 14: 'Grafik 160, 4 Farben, 1 Zeile (ANTIC E)', 15: 'Grafik 320, 1 Farbe (GR.8 / ANTIC F)' };
+const MODUSNAME_EN = { 2: 'Text 40×24 (GR.0)', 3: 'Text 40, 10 lines high', 4: 'Text 4 colours (ANTIC 4)', 5: 'Text 4 colours, double height', 6: 'Text 20 characters (GR.1)', 7: 'Text 20, double height (GR.2)', 8: 'Graphics 40×24 (GR.3)', 9: 'Graphics 80, 1 colour (GR.4)', 10: 'Graphics 80, 4 colours (GR.5)', 11: 'Graphics 160, 1 colour (GR.6)', 12: 'Graphics 160, 1 colour, 1 line', 13: 'Graphics 160, 4 colours (GR.7)', 14: 'Graphics 160, 4 colours, 1 line (ANTIC E)', 15: 'Graphics 320, 1 colour (GR.8 / ANTIC F)' };
+const MODUSNAME = new Proxy({}, { get: (o, k) => TT(MODUSNAME_DE[k] || '', MODUSNAME_EN[k] || '') });   // je nach Sprache
 const VORLAGEN = {
   gr0: { name: 'Text GR.0', zeilen: [{ art: 'leer', n: 8, wdh: 3 }, { art: 'modus', m: 2, lms: true, adr: 'bildschirm', wdh: 1 }, { art: 'modus', m: 2, wdh: 23 }, { art: 'jvb' }] },
   ant4: { name: 'Text 4 Farben (ANTIC 4)', zeilen: [{ art: 'leer', n: 8, wdh: 3 }, { art: 'modus', m: 4, lms: true, adr: 'bildschirm', wdh: 1 }, { art: 'modus', m: 4, wdh: 23 }, { art: 'jvb' }] },
@@ -52766,11 +52978,121 @@ warte	cmp rtclok+2
 ];
 
 let fenster = null;
+// Englische Kommentare und Bildschirmtexte der Beispiele (Kommentar → Übersetzung; Texte gleich lang)
+const KOMMENTARE_EN = {
+"DLI-Farbbalken – Beispiel aus der Eris-Studio-Galerie": "DLI colour bars – example from the Eris Studio gallery",
+"Jede Textzeile löst einen DLI aus, der die Hintergrundfarbe": "Every text line triggers a DLI that changes the",
+"wechselt. Der VBI schiebt die Startfarbe jedes Bild weiter.": "background colour. The VBI moves the start colour every frame.",
+"Variablen": "Variables",
+"Farbe der obersten Zeile, zählt jedes Bild weiter": "colour of the top line, counts up every frame",
+"Farbe für den nächsten DLI": "colour for the next DLI",
+"Displayliste: 24 Leerzeilen, dann 24 Textzeilen mit DLI-Bit": "Display list: 24 blank lines, then 24 text lines with DLI bit",
+"24 Leerzeilen": "24 blank lines",
+"Modus 2 + LMS (64) + DLI (128)": "mode 2 + LMS (64) + DLI (128)",
+"23 × Modus 2 + DLI": "23 × mode 2 + DLI",
+"JVB: zurück zum Anfang, auf das nächste Bild warten": "JVB: back to the start, wait for the next frame",
+"Rest des Bildschirms leer": "rest of the screen empty",
+"Hauptprogramm": "Main program",
+"eigene Displayliste einschalten": "switch on our own display list",
+"erst den DLI-Vektor setzen ...": "first set the DLI vector ...",
+"VBI verzögert einhängen": "install deferred VBI",
+"... dann DLI und VBI einschalten": "... then switch on DLI and VBI",
+"alles Weitere passiert in VBI und DLI": "everything else happens in VBI and DLI",
+"Unterprogramme": "Subroutines",
+"einmal pro Bild": "once per frame",
+"Startfarbe weiterzählen": "count the start colour up",
+"der erste DLI beginnt damit": "the first DLI starts with it",
+"am Ende jeder Textzeile": "at the end of every text line",
+"A sichern": "save A",
+"auf den Zeilenanfang warten": "wait for the start of the line",
+"neue Hintergrundfarbe der Textzeile": "new background colour of the text line",
+"und gleich auch der Rand": "and the border as well",
+"nächster Farbton": "next hue",
+"A zurückholen": "restore A",
+"Feinscrolling – Beispiel aus der Eris-Studio-Galerie": "Fine scrolling – example from the Eris Studio gallery",
+"HSCROL schiebt die Zeile um 0–3 Farbtakte (ein Zeichen im": "HSCROL shifts the line by 0–3 colour clocks (one character in",
+"Modus 2 = 4 Farbtakte). Danach rückt LMS ein Zeichen weiter.": "mode 2 = 4 colour clocks). Then LMS moves on by one character.",
+"aktueller HSCROL-Wert (3 → 0)": "current HSCROL value (3 → 0)",
+"Displayliste: Laufschrift in der Bildmitte": "Display list: scrolling text in the middle of the screen",
+"96 Leerzeilen": "96 blank lines",
+"Modus 2 + LMS (64) + HSCROL (16)": "mode 2 + LMS (64) + HSCROL (16)",
+"diese Adresse ändert der VBI": "the VBI changes this address",
+"eigene Displayliste": "our own display list",
+"einmal pro Bild: einen Farbtakt weiter": "once per frame: one colour clock further",
+"noch innerhalb eines Zeichens": "still inside one character",
+"Zeichen fertig: HSCROL zurück ...": "character done: HSCROL back ...",
+"... und LMS ein Zeichen weiter": "... and LMS one character further",
+"am Ende angekommen?": "reached the end?",
+"wieder von vorn": "start again",
+"HSCROL hat kein Schattenregister": "HSCROL has no shadow register",
+"Player mit Joystick – Beispiel aus der Eris-Studio-Galerie": "Player with joystick – example from the Eris Studio gallery",
+"Player 0 in einzeiliger Auflösung, gesteuert mit Joystick 1.": "Player 0 in single-line resolution, controlled with joystick 1.",
+"waagerechte Position (HPOSP0)": "horizontal position (HPOSP0)",
+"Zeile im Player-Speicher": "line in player memory",
+"Player/Missile-Bereich (2-KB-Grenze, einzeilig)": "player/missile area (2 KB boundary, single line)",
+"Player 0 liegt 1 KB hinter PMBASE": "player 0 is 1 KB behind PMBASE",
+"8 Zeilen der Figur": "8 lines of the figure",
+"wo ANTIC die Player findet": "where ANTIC finds the players",
+"Spielfeld + Player-DMA, einzeilige Auflösung": "playfield + player DMA, single-line resolution",
+"Player und Missiles einschalten": "switch on players and missiles",
+"Farbe von Player 0": "colour of player 0",
+"auf das nächste Bild warten": "wait for the next frame",
+"Joystick auswerten": "read the joystick",
+"waagerecht: Hardware-Register": "horizontal: hardware register",
+"senkrecht: Figur im Speicher verschieben": "vertical: move the figure in memory",
+"STICK0: Bit 0 hoch, 1 runter, 2 links, 3 rechts (0 = gedrückt)": "STICK0: bit 0 up, 1 down, 2 left, 3 right (0 = pressed)",
+"Player-Speicher löschen und Figur bei ypos zeichnen": "clear player memory and draw the figure at ypos",
+"Musik in Bank 4 – Beispiel aus der Eris-Studio-Galerie": "Music in bank 4 – example from the Eris Studio gallery",
+"Abspielroutine und Noten liegen in Bank 4 des 130XE ($4000).": "Player routine and notes live in bank 4 of the 130XE ($4000).",
+"Beim Laden blendet ein INI-Segment die Bank ein, danach wieder aus.": "While loading, an INI segment switches the bank in, then out again.",
+"PORTB: Bank 4 für die CPU einblenden (OS an)": "PORTB: bank 4 visible to the CPU (OS on)",
+"PORTB: normaler Speicher": "PORTB: normal memory",
+"Ladehilfe: Bank 4 einschalten, bevor die Musik geladen wird": "Loading helper: switch on bank 4 before the music is loaded",
+"Musik – wird in Bank 4 geladen": "Music – loaded into bank 4",
+"einmal pro Bild aufrufen": "call once per frame",
+"Melodie klingt aus": "melody fades out",
+"reiner Ton + Lautstärke": "pure tone + volume",
+"noch nicht Zeit für die nächste Note?": "not yet time for the next note?",
+"Tempo: alle 8 Bilder eine Note": "tempo: one note every 8 frames",
+"0 = Ende der Melodie": "0 = end of the melody",
+"Melodie auf Kanal 1": "melody on channel 1",
+"Bass auf Kanal 2": "bass on channel 2",
+"Bass: verzerrt, leise": "bass: distorted, quiet",
+"neue Note: wieder laut": "new note: loud again",
+"Ladehilfe: wieder normalen Speicher einblenden": "Loading helper: switch normal memory back in",
+"POKEY vorbereiten": "prepare POKEY",
+"Bank 4 einblenden, einen Musikschritt spielen, zurück": "switch in bank 4, play one music step, switch back",
+"Grundgerüst – Beispiel aus der Eris-Studio-Galerie": "Basic frame – example from the Eris Studio gallery",
+"Aufbau: Variablen → Displayliste → Init (VBI, DLI) →": "Structure: variables → display list → init (VBI, DLI) →",
+"Hauptschleife → Unterprogramme": "main loop → subroutines",
+"zählt im VBI mit (50 × pro Sekunde)": "counted in the VBI (50 × per second)",
+"Displayliste": "Display list",
+"Modus 2 + LMS": "mode 2 + LMS",
+"22 × Modus 2": "22 × mode 2",
+"Modus 2 + DLI (für eine Statuszeile)": "mode 2 + DLI (for a status line)",
+"Hauptprogramm: Init": "Main program: init",
+"DLI-Vektor vor NMIEN setzen": "set the DLI vector before NMIEN",
+"DLI + VBI an": "DLI + VBI on",
+"Hauptschleife: einmal pro Bild": "Main loop: once per frame",
+"... hier Spielablauf: Joystick, Bewegung, Treffer ...": "... game logic goes here: joystick, movement, hits ...",
+"50 × pro Sekunde: Musik, Zähler": "50 × per second: music, counter",
+"letzte Zeile andersfarbig (Statuszeile)": "last line in another colour (status line)"
+};
+const TEXTE_EN = {"       ERIS STUDIO  DLI-FARBBALKEN      ": "      ERIS STUDIO  DLI COLOUR BARS      ", "ERIS STUDIO ZEIGT FEINSCROLLING - WEICH UND OHNE RUCKELN ... ": "ERIS STUDIO SHOWS FINE SCROLLING - SMOOTH AND WITHOUT JERKS  ", "  MEIN SPIEL                            ": "  MY GAME                               "};
+function codeFuer(b) {
+  if (!(window.ErisSprache && ErisSprache.englisch && ErisSprache.englisch())) return b.code;
+  return b.code.split('\n').map(z => {
+    for (const [de, en] of Object.entries(TEXTE_EN)) if (z.includes('"' + de + '"')) z = z.replace('"' + de + '"', '"' + en + '"');
+    const i = z.indexOf(';'); if (i < 0) return z;
+    const vorne = z.slice(0, i + 1), k = z.slice(i + 1), lead = k.match(/^\s*/)[0], t = k.trim();
+    return KOMMENTARE_EN[t] ? vorne + lead + KOMMENTARE_EN[t] : z;
+  }).join('\n');
+}
 async function oeffnenBeispiel(b) {
   const S = window.ErisStudio; if (!S) return;
   const name = 'galerie/' + b.datei;
   if (!S.P.dateien.size) S.beispielLaden();
-  await S.dateiUebernehmen(name, b.code);
+  await S.dateiUebernehmen(name, codeFuer(b));
   if (S.hauptSetzen) await S.hauptSetzen(name); else S.P.haupt = name;
   S.oeffne(name);
   const r = await S.bauen(true);
