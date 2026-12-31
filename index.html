@@ -1183,6 +1183,7 @@ html.ohneGl #griffGl { visibility: hidden !important; width: 0 !important; }
 .paddialog .padstand{font:700 26px var(--mono,monospace);text-align:center;padding:10px;background:var(--bg3);border-radius:8px;margin:8px 0}
 .paddialog .padauf{min-height:2.6em;font-weight:600;color:var(--akzent)}
 .paddialog .padroh{white-space:pre-wrap;font:11px var(--mono,monospace);color:var(--text3);margin:6px 0 12px;min-height:2.8em}
+.wzscroll{background:var(--bg2)}.wzkarte{outline:1px solid var(--text3)}
 </style>
 </head>
 <body>
@@ -9387,6 +9388,7 @@ function normFuer(name) {
 }
 // Kassette (.cas): mit Original-OS echt laden (START halten beim Einschalten, dann RETURN – wie am Atari),
 // mit Eris-OS die Blöcke direkt in den Speicher holen und wie das OS starten
+const UET = x => window.ErisSprache && ErisSprache.t ? ErisSprache.t(x) : x;
 const TK = (de, en) => window.ErisSprache && ErisSprache.T ? ErisSprache.T(de, en) : de;
 function kassetteStarten(cas, name) {
   if (emu.eigenesOS) {
@@ -10579,7 +10581,7 @@ function quelleSetzen(n, q) {
   E.quelle[n] = q; merk.set('quelle' + (n + 1), q);
   eingabeLoslassen();
   if (canvas) canvas.style.cursor = E.quelle.some(x => x === 'maus' || x === 'paddle') ? 'crosshair' : '';
-  if (window.ErisStudio) ErisStudio.konsole('Joystick-Port ' + (n + 1) + ': ' + QUELLEN[q] + ({ tastatur: ' (' + joyBelegung(n) + ')', maus: ' (Maus über dem Bild bewegen, Klick = Feuer)', paddle: ' (Maus waagrecht = Drehknopf, Klick = Knopf)', gamepad: ' (USB-Joystick/Gamepad anschließen und einen Knopf drücken)' }[q] || ''), 'info');
+  if (window.ErisStudio) ErisStudio.konsole('Joystick-Port ' + (n + 1) + ': ' + UET(QUELLEN[q]) + ({ tastatur: ' (' + UET(joyBelegung(n)) + ')', maus: TK(' (Maus über dem Bild bewegen, Klick = Feuer)', ' (move the mouse over the picture, click = fire)'), paddle: TK(' (Maus waagrecht = Drehknopf, Klick = Knopf)', ' (mouse left/right = knob, click = button)'), gamepad: TK(' (USB-Joystick/Gamepad anschließen und einen Knopf drücken)', ' (connect the USB joystick/gamepad and press a button)') }[q] || ''), 'info');
 }
 // Laufwerks-Menü D1–D4
 function laufwerkMenue(anker) {
@@ -11012,7 +11014,7 @@ function dbgZeichnen() {
       d.appendChild(weg); box.appendChild(d);
     }
     if (E.letzteWache) box.appendChild(el('div', 'emuklein', 'Zuletzt: ' + E.letzteWache));
-    box.appendChild(el('div', 'emuklein', 'Bedingungen: A X Y S P, [$adr] = Speicher, ==  !=  <  >  <=  >=  &&  ||  &, Zahlen als $hex, %bin oder dezimal, auch Labelnamen. Bei & bitte Klammern setzen: ([$14] & 15) == 0.'));
+    box.appendChild(el('div', 'emuklein', TK('Bedingungen: A X Y S P, [$adr] = Speicher, ==  !=  <  >  <=  >=  &&  ||  &, Zahlen als $hex, %bin oder dezimal, auch Labelnamen. Bei & bitte Klammern setzen: ([$14] & 15) == 0.', 'Conditions: A X Y S P, [$adr] = memory, ==  !=  <  >  <=  >=  &&  ||  &, numbers as $hex, %bin or decimal, label names too. With & please use brackets: ([$14] & 15) == 0.')));
   } else if (E.ansicht === 'verlauf') {
     const v = emu.verlauf(E.laeuft ? 40 : 300);
     if (E.laeuft) box.appendChild(el('div', 'emuklein', 'Läuft – zum genauen Ansehen anhalten (F8). Angezeigt werden die letzten Befehle, der neueste unten.'));
@@ -11189,7 +11191,7 @@ function einstellungen() {
     sel.onchange = () => {
       emu.modellSetzen(sel.value); merk.set('modell', sel.value); romSetzen(); neuStart();
       { const h = document.getElementById('eHelp'); if (h) h.style.display = emu.alt ? 'none' : ''; }
-      if (window.ErisStudio) ErisStudio.konsole('Rechner: ' + MODELLE[sel.value] + ' – neu gestartet' + (emu.alt && !rom800 ? '  (läuft mit Eris-OS; für exakte 400/800-Emulation das Original-OS-B laden, ⚙ → OS-ROM laden)' : ''), 'info');
+      if (window.ErisStudio) ErisStudio.konsole(TK('Rechner: ', 'Computer: ') + MODELLE[sel.value] + TK(' – neu gestartet', ' – restarted') + (emu.alt && !rom800 ? TK('  (läuft mit Eris-OS; für exakte 400/800-Emulation das Original-OS-B laden, ⚙ → OS-ROM laden)', '  (runs with Eris OS; for exact 400/800 emulation load the original OS B, ⚙ → Load OS ROM)') : ''), 'info');
       s.remove(); einstellungen();
     };
     l.appendChild(sel); d.appendChild(l);
@@ -11372,7 +11374,7 @@ function romDatei(b, name) {
   if (fuer800) rom800 = b; else eigenesRom = b;
   try { let t = ''; for (const x of b) t += String.fromCharCode(x); merk.set(fuer800 ? 'rom800' : 'rom', btoa(t)); } catch (e) { }
   romSetzen(); neuStart();
-  if (window.ErisStudio) ErisStudio.konsole('OS-ROM geladen: ' + name + (fuer800 ? (emu.alt ? ' (Atari 400/800)' : ' – gilt für den Atari 400/800 (⚙ → Rechner)') : (emu.alt ? ' – gilt für XL/XE (⚙ → Rechner)' : '')), 'info');
+  if (window.ErisStudio) ErisStudio.konsole(TK('OS-ROM geladen: ', 'OS ROM loaded: ') + name + (fuer800 ? (emu.alt ? ' (Atari 400/800)' : TK(' – gilt für den Atari 400/800 (⚙ → Rechner)', ' – used for the Atari 400/800 (⚙ → Computer)')) : (emu.alt ? TK(' – gilt für XL/XE (⚙ → Rechner)', ' – used for XL/XE (⚙ → Computer)') : '')), 'info');
 }
 (function () {
   for (const [k, setz] of [['rom', v => { eigenesRom = v; }], ['rom800', v => { rom800 = v; }]]) { const r = merk.get(k, null); if (r) { try { setz(Uint8Array.from(atob(r), c => c.charCodeAt(0))); } catch (e) { } } }
@@ -11535,6 +11537,8 @@ function setzen(neu) {
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else setTimeout(start, 0);
 // englisch(): „nicht Deutsch“ – alle anderen Sprachen bauen auf der englischen Fassung auf
+// Rückfragen des Browsers (prompt/confirm/alert) gehören nicht zur Seite und müssen vorher übersetzt werden
+for (const n of ['prompt', 'confirm', 'alert']) { const alt = window[n]; if (typeof alt === 'function') window[n] = (text, ...rest) => alt.call(window, typeof text === 'string' ? t(text) : text, ...rest); }
 window.ErisSprache = { get sprache() { return sprache; }, SPRACHEN, t, tEN, T: TT, setzen, englisch: () => sprache !== 'de' };
 })();
 
@@ -11618,7 +11622,7 @@ window.ErisWoerter = {
 "Atkinson (knackig)": "Atkinson (crisp)",
 "Auf dunklen Hintergrund umschalten": "Switch to dark background",
 "Auf weißen Hintergrund umschalten": "Switch to white background",
-"Auf welchen Platz (0–F)?": "Which slot (0–F)?",
+"Auf welchen Platz (0–F)?": "To which slot (0–F)?",
 "BASIC / TBXL als String": "BASIC / TBXL as string",
 "BASIC-Lader startet den Code selbst": "the BASIC loader starts the code itself",
 "Ballade": "Ballad",
@@ -13278,7 +13282,7 @@ window.ErisWoerter = {
 "Bild → Zeichensatz": "Picture → charset",
 "Beispiel-Galerie: kleine fertige Programme zum Ausprobieren (DLI, Feinscrolling, Player, Musik in Bank 4, Grundgerüst)": "Example gallery: small finished programs to try out (DLI, fine scrolling, player, music in bank 4, skeleton)",
 "Ziehen: Editor und Gliederung breiter oder schmaler": "Drag: make editor and outline wider or narrower",
-"Überschneidung / Gefahr   Hintergrund: Zero Page, Stapel, OS-Bereich, DOS, Bankfenster, BASIC, OS-ROM, Hardware": "Overlap / danger   Background: zero page, stack, OS area, DOS, bank window, BASIC, OS ROM, hardware",
+"Überschneidung / Gefahr   Hintergrund: Zero Page, Stapel, OS-Bereich, DOS, Bankfenster, BASIC, OS-ROM, Hardware": "overlap / danger   Background: zero page, stack, OS area, DOS, bank window, BASIC, OS ROM, hardware",
 "Rückwärts: eine Quelltextzeile zurück (⇧F10) – das Programm wird genau nachgespielt": "Backwards: one source line back (⇧F10) – the program is replayed exactly",
 "Rückwärts: ein Maschinenbefehl zurück (⌥⇧F11)": "Backwards: one machine instruction back (⌥⇧F11)",
 "Rückwärts: ein ganzes Bild zurück (an den Anfang des vorigen Bildes)": "Backwards: one whole frame back (to the start of the previous frame)",
@@ -13375,9 +13379,181 @@ window.ErisWoerter = {
 "Höchstwert: Seitengrenze bei abs,x / abs,y / (zp),y überschritten, Verzweigungen genommen": "Maximum: page boundary crossed with abs,x / abs,y / (zp),y, branches taken",
 "der letzte Durchlauf (ohne Sprung) ist 1 Takt kürzer": "the last pass (without the branch) is 1 cycle shorter",
 "Unterprogramme (jsr) sind nur mit 6 Takten für den Aufruf gezählt, ihr Inhalt nicht.": "Subroutines (jsr) are counted only with the 6 cycles of the call, not their contents.",
-"Spielt den Song und nimmt die POKEY-Register auf – in der Werkstatt (Musik → RMT/SAP → LZSS) beendest du die Aufnahme und legst die .lzss ins Projekt": "Plays the song and records the POKEY registers – in the workshop (Music → RMT/SAP → LZSS) you stop the recording and put the .lzss into the project"
+"Spielt den Song und nimmt die POKEY-Register auf – in der Werkstatt (Musik → RMT/SAP → LZSS) beendest du die Aufnahme und legst die .lzss ins Projekt": "Plays the song and records the POKEY registers – in the workshop (Music → RMT/SAP → LZSS) you stop the recording and put the .lzss into the project",
+"Aktives Projekt (enthält die Hauptdatei)": "Active project (contains the main file)",
+"XEGS-Steckmodul 32 KB (4 Bänke)": "XEGS cartridge 32 KB (4 banks)",
+"⚠ Überschneidungen!": "⚠ Overlaps!",
+"Überschneidung / Gefahr   Hintergrund: Zero Page, Stapel, OS-Bereich, DOS, Bankfenster, BASIC, OS-ROM, Hardware": "overlap / danger   Background: zero page, stack, OS area, DOS, bank window, BASIC, OS ROM, hardware",
+"Einen Schritt vor": "One step forward",
+"Bedingungen: A X Y S P, [$adr] = Speicher, == != < > <= >= & |": "Conditions: A X Y S P, [$adr] = memory, == != < > <= >= & |",
+"Adresse/Label": "Address/label",
+"Farbe wählen": "Choose colour",
+"2 Punkte": "2 pixels",
+"4 Punkte": "4 pixels",
+"8 Punkte": "8 pixels",
+"Schritt": "Step",
+"Instrumente (Doppelklick = anhören)": "Instruments (double click = listen)",
+"Die Aufnahme ist nur Stille": "The recording is only silence",
+"– (alle Register ändern sich)": "– (all registers change)",
+"Gepackte Spur entpacken (zum Anhören, Prüfen oder Neupacken)": "Unpack a packed track (to listen, check or repack)",
+"Nimmt die POKEY-Register auf, solange Musik im Emulator spielt (SAP-Player, RMT-Ansicht, eigenes Programm)": "Records the POKEY registers while music plays in the emulator (SAP player, RMT view, your own program)",
+"Nichts aufgenommen – läuft der Emulator?": "Nothing recorded – is the emulator running?",
+"⏺ Aufnahme läuft – spiel die Musik einmal ganz durch, dann beenden": "⏺ Recording – play the music through once, then stop",
+"Stille am Anfang und Ende abschneiden": "Cut off silence at the start and end",
+"Die Spur im Emulator abspielen (Schleife)": "Play the track in the emulator (loop)",
+"Noch keine Spur": "No track yet",
+"Gepackte Spur als Datei ins Projekt legen (für ins)": "Put the packed track into the project as a file (for ins)",
+"Als Datei speichern": "Save as a file"
 },
 "muster": [
+[
+"▤ Ordner angelegt: (.+?)( \\(nur in Eris Studio, kein Ordner geöffnet\\))",
+"▤ Folder created: $1 (only in Eris Studio, no folder open)"
+],
+[
+"👁 Ansehen / anhören",
+"👁 View / listen"
+],
+[
+"Kassette \\((\\d+) Blöcke\\)",
+"Tape ($1 blocks)"
+],
+[
+"✓ Kassette \\((\\d+) Blöcke\\): (.+)",
+"✓ Tape ($1 blocks): $2"
+],
+[
+"✓ XEGS-Steckmodul 32 KB \\(4 Bänke\\): (.+)",
+"✓ XEGS cartridge 32 KB (4 banks): $1"
+],
+[
+"überschneidet sich mit (.+)",
+"overlaps with $1"
+],
+[
+"in (\\d+) Blöcken · Zusatzbänke: (.+?) ·",
+"in $1 blocks · extra banks: $2 ·"
+],
+[
+"in (\\d+) Blöcken · Zusatzbänke: (.+)",
+"in $1 blocks · extra banks: $2"
+],
+[
+"＋ Größer darstellen  \\((.+)\\)",
+"＋ Larger  ($1)"
+],
+[
+"○ Normale Größe  \\((.+)\\)",
+"○ Normal size  ($1)"
+],
+[
+"Zuletzt: (.+)",
+"Last: $1"
+],
+[
+"Vorschau ließ sich nicht bauen: (.+)",
+"Could not build the preview: $1"
+],
+[
+"Datei nicht lesbar: (.+)",
+"File not readable: $1"
+],
+[
+"Zeichen (\\d+) \\((\\$\\w+)\\) – invers \\(Bit 7\\)  ·  Adresse im Zeichensatz: \\+(\\d+)",
+"Character $1 ($2) – inverse (bit 7)  ·  Address in the font: +$3"
+],
+[
+"Zeichen (\\d+) \\((\\$\\w+)\\)  ·  Adresse im Zeichensatz: \\+(\\d+)",
+"Character $1 ($2)  ·  Address in the font: +$3"
+],
+[
+"Zeichen (\\d+) kopiert",
+"Character $1 copied"
+],
+[
+"Ein Zeichensatz braucht 1024 Bytes – die Datei hat (.+)",
+"A font needs 1024 bytes – the file has $1"
+],
+[
+"Bild (\\d+) von (\\d+)   ·   (\\d+) Zeilen, ein Player",
+"Frame $1 of $2   ·   $3 lines, one player"
+],
+[
+"Bild (\\d+) Zeilenpaare = (\\d+) Zeilen   ·   Zeile (\\d+) \\(Paar (\\d+), Modus (\\d+)\\)   ·   Punkt (\\d+)   ·   Helligkeit Modus 11: (\\d+)",
+"Picture $1 line pairs = $2 lines   ·   Line $3 (pair $4, mode $5)   ·   Pixel $6   ·   Brightness mode 11: $7"
+],
+[
+"Bild (\\d+) Zeilenpaare = (\\d+) Zeilen",
+"Picture $1 line pairs = $2 lines"
+],
+[
+"Wert (\\d+): (.+)",
+"Value $1: $2"
+],
+[
+"Bild umgerechnet: (.+)",
+"Picture converted: $1"
+],
+[
+"(\\d+) Instrumente – der Tracker hat 16, die übrigen spielen mit Instrument 15",
+"$1 instruments – the tracker has 16, the others play with instrument 15"
+],
+[
+"Ton nicht verfügbar: (.+)",
+"Sound not available: $1"
+],
+[
+"Akkord für Takt (\\d+)",
+"Chord for bar $1"
+],
+[
+"(\\d+) MIDI-Gerät\\(e\\) verbunden – spiel einfach los, falsche Töne rutschen in die Tonart\\.",
+"$1 MIDI device(s) connected – just play, wrong notes slide into the key."
+],
+[
+"MIDI nicht erlaubt: (.+)",
+"MIDI not allowed: $1"
+],
+[
+"Neues Lied: (.+) – ▶ Song zum Anhören",
+"New song: $1 – ▶ Song to listen"
+],
+[
+"SAP Typ (.+) kann Eris nicht abspielen – bitte in RMT als Typ B oder SAP-R exportieren",
+"Eris cannot play SAP type $1 – please export it from RMT as type B or SAP-R"
+],
+[
+"SAP „(.+)“ \\(Typ B, (\\d+) Lied(?:er)?\\) – spielt im Emulator\\. Mit ⏺ aufnehmen\\.",
+"SAP “$1” (type B, $2 song(s)) – playing in the emulator. Record with ⏺."
+],
+[
+"✓ (.+) \\((\\d+) Bytes\\) im Projekt – einbinden mit: (.+)",
+"✓ $1 ($2 bytes) in the project – include it with: $3"
+],
+[
+"✓ Verbunden mit (.+)",
+"✓ Connected to $1"
+],
+[
+"Nicht gefunden – nehme den Zeichensatz des OS-Zeigers CHBAS: (.+)",
+"Not found – using the font of the OS pointer CHBAS: $1"
+],
+[
+"Helligkeit der Punkte \\(PF1\\): (.+)",
+"Brightness of the pixels (PF1): $1"
+],
+[
+"Fehler: (.+)",
+"Error: $1"
+],
+[
+"ANTIC 2: links = Punkt \\(PF1-Helligkeit\\), rechts = Hintergrund \\(PF2\\)\\. Bit 7 im Bildschirmcode = invers\\.",
+"ANTIC 2: left = pixel (PF1 brightness), right = background (PF2). Bit 7 in the screen code = inverse."
+],
+[
+"Zeilen = Farbton 0–15, Spalten = Helligkeit 0–14",
+"Rows = hue 0–15, columns = brightness 0–14"
+],
 [
 "Division durch 0",
 "Division by 0"
@@ -17658,7 +17834,9 @@ window.ErisWoerterSprachen = {
 "Fehler und Warnungen (Empfehlung)": "Errores y avisos (recomendado)",
 "Alles, auch Hinweise und Stilfragen": "Todo, también notas y cuestiones de estilo",
 "Einzelne Meldungen schaltest du mit „; ok“ im Kommentar der Zeile ab.": "Desactiva un aviso concreto con «; ok» en el comentario de la línea.",
-"Bild → Zeichensatz": "Imagen → juego de caracteres"
+"Bild → Zeichensatz": "Imagen → juego de caracteres",
+"🗑 Karte leeren": "🗑 Vaciar mapa",
+"Ganze Karte löschen (Zeichen 0 = Leerzeichen). Größe und Zeichensatz bleiben, „Zurück“ holt sie wieder.": "Borrar todo el mapa (carácter 0 = espacio). El tamaño y la fuente se conservan, «Deshacer» lo recupera."
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "“$1” no está en la carpeta abierta. El navegador solo puede mirar en carpetas que permitas – añade la carpeta superior (p. ej. “Atari”) como carpeta de búsqueda:",
@@ -21057,7 +21235,9 @@ window.ErisWoerterSprachen = {
 "Fehler und Warnungen (Empfehlung)": "Erreurs et avertissements (recommandé)",
 "Alles, auch Hinweise und Stilfragen": "Tout, y compris les remarques et questions de style",
 "Einzelne Meldungen schaltest du mit „; ok“ im Kommentar der Zeile ab.": "Désactive un message précis avec « ; ok » dans le commentaire de la ligne.",
-"Bild → Zeichensatz": "Image → jeu de caractères"
+"Bild → Zeichensatz": "Image → jeu de caractères",
+"🗑 Karte leeren": "🗑 Vider la carte",
+"Ganze Karte löschen (Zeichen 0 = Leerzeichen). Größe und Zeichensatz bleiben, „Zurück“ holt sie wieder.": "Effacer toute la carte (caractère 0 = espace). La taille et la police restent, « Annuler » la rétablit."
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "“$1” n'est pas dans le dossier ouvert. Le navigateur ne peut regarder que dans les dossiers que tu autorises – ajoute le dossier parent (p. ex. “Atari”) comme dossier de recherche :",
@@ -24456,7 +24636,9 @@ window.ErisWoerterSprachen = {
 "Fehler und Warnungen (Empfehlung)": "Błędy i ostrzeżenia (zalecane)",
 "Alles, auch Hinweise und Stilfragen": "Wszystko, także wskazówki i kwestie stylu",
 "Einzelne Meldungen schaltest du mit „; ok“ im Kommentar der Zeile ab.": "Pojedyncze komunikaty wyłączysz, pisząc „; ok” w komentarzu wiersza.",
-"Bild → Zeichensatz": "Obraz → zestaw znaków"
+"Bild → Zeichensatz": "Obraz → zestaw znaków",
+"🗑 Karte leeren": "🗑 Wyczyść mapę",
+"Ganze Karte löschen (Zeichen 0 = Leerzeichen). Größe und Zeichensatz bleiben, „Zurück“ holt sie wieder.": "Wyczyść całą mapę (znak 0 = spacja). Rozmiar i zestaw znaków zostają, „Cofnij” ją przywraca."
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "„$1” nie znajduje się w otwartym folderze. Przeglądarka może zaglądać tylko do folderów, na które pozwolisz – dodaj folder nadrzędny (np. „Atari”) jako folder wyszukiwania:",
@@ -28089,6 +28271,7 @@ kap('workspace', 'Eris Workspace and projects', G.start, `
 <li><b>🎮 XEGS cartridge 32 KB (.car)</b> – 4 banks: <code>org $8000,$0000</code> … <code>$4000</code> for banks 0–2, <code>org $A000,$6000</code> for the fixed bank 3; switch with <code>sta $D500</code>.</li>
 </ul>
 <p>Which file the build produces is set by the line <code>; AUSGABE: ATR</code> (or CAS, CAR8, CAR16, XEGS32) in the main file – you can put it into your own projects too. F5 starts the result accordingly: disk in D1, tape, or the cartridge gets plugged in.</p>
+<p>Eris Studio recognizes your own boot programs by <code>opt h-</code> and the boot header at the start (flag, number of 128-byte blocks, load address, init address). F5 starts them as if booting from tape or disk.</p>
 <p><b>ROM from the MADS OPTs:</b> with <code>opt f+h-</code> (no Atari header, fill the gaps) and the cartridge header at <code>$BFFA</code> Eris detects by itself that you are building a cartridge: 8 KB from <code>$A000</code> or 16 KB from <code>$8000</code>. It then writes <i>name.rom</i> instead of <i>name.xex</i>, and F5 plugs the cartridge into the emulator. <b>Banked cartridges:</b> simply write the banks one after another, each with its own <code>org $8000</code> (XEGS: 8 KB banks, the last one at <code>$A000</code>; MegaCart: 16 KB banks) or <code>org $A000</code> (Atarimax). Every bank must be completely filled, e.g. with <code>:($A000-*) .byte $FF</code>. Eris detects the type and does not report the repeated addresses as an overlap.</p>
 <h4>The tree</h4>
 <ul>
@@ -28726,7 +28909,8 @@ kap('wzlandschaft', 'Landscape', G.wz, `
 <li>Tools: pen, fill rectangle, flood fill, eyedropper (also right-click or ${k('⌥')}).</li>
 <li>Character selection on the right, inverse via checkbox.</li>
 <li>“Into project” creates the map data line by line with comments.</li>
-</ul>`);
+</ul>
+<p>Width and height take effect as soon as you leave the field. The content stays at the top left. <b>Fill all</b> fills the whole map with the pen, <b>🗑 Clear map</b> clears it. <b>Undo</b> brings both back.</p>`);
 
 kap('wzsprites', 'Sprites', G.wz, `
 <ul>
@@ -29615,6 +29799,7 @@ const HILFE = [
 <li><b>🎮 XEGS-Modul 32 KB (.car)</b> – 4 Bänke: <code>org $8000,$0000</code> … <code>$4000</code> für Bank 0–2, <code>org $A000,$6000</code> für die feste Bank 3; umschalten mit <code>sta $D500</code>.</li>
 </ul>
 <p>Welche Datei beim Bauen entsteht, bestimmt die Zeile <code>; AUSGABE: ATR</code> (bzw. CAS, CAR8, CAR16, XEGS32) in der Hauptdatei – die kannst du auch in eigene Projekte schreiben. F5 startet das Ergebnis passend: Diskette in D1, Kassette, oder das Modul wird eingesteckt.</p>
+<p>Eigene Boot-Programme mit <code>opt h-</code> und Boot-Kopf am Anfang (Kennung, Zahl der 128-Byte-Blöcke, Ladeadresse, Init-Adresse) erkennt Eris Studio von selbst. F5 startet sie wie beim Booten von Kassette oder Diskette.</p>
 <p><b>ROM aus den MADS-OPTs:</b> Mit <code>opt f+h-</code> (kein Atari-Kopf, Lücken füllen) und dem Modulkopf bei <code>$BFFA</code> erkennt Eris selbst, dass ein Steckmodul entsteht: 8 KB ab <code>$A000</code> oder 16 KB ab <code>$8000</code>. Es schreibt dann <i>name.rom</i> statt <i>name.xex</i>, und F5 steckt das Modul in den Emulator. <b>Bank-Module:</b> Mehrere Bänke schreibst du einfach hintereinander, jede wieder mit <code>org $8000</code> (XEGS: 8-KB-Bänke, die letzte bei <code>$A000</code>; MegaCart: 16-KB-Bänke) oder <code>org $A000</code> (Atarimax). Jede Bank muss ganz gefüllt sein, z. B. mit <code>:($A000-*) .byte $FF</code>. Eris erkennt den Typ und meldet die gleichen Adressen dann nicht als Überschneidung.</p>
 <h4>Der Baum</h4>
 <ul>
@@ -30290,7 +30475,8 @@ hallo   jsr printf
 <li>Werkzeuge: Stift, Rechteck füllen, Füllen, Pipette (auch Rechtsklick oder ${k('⌥')}).</li>
 <li>Rechts die Zeichenauswahl, invers per Häkchen.</li>
 <li>„Ins Projekt“ erzeugt die Kartendaten zeilenweise mit Kommentaren.</li>
-</ul>` },
+</ul>
+<p>Breite und Höhe gelten, sobald du das Feld verlässt. Der Inhalt bleibt oben links stehen. <b>Alles füllen</b> füllt die ganze Karte mit dem Stift, <b>🗑 Karte leeren</b> löscht sie. Beides holt <b>Zurück</b> wieder.</p>` },
 
 { id: 'wzsprites', titel: 'Sprites', gruppe: 'Werkstatt', html: `
 <ul>
@@ -31114,7 +31300,29 @@ function modulKarte(r, rm) {
   }
   return { stuecke, baenke, gross, einfach, art: rm.art || 'Standard', kb: d.length / 1024, kopf: kopf < 0 ? null : { init: d[kopf + 4] | d[kopf + 5] << 8, start: d[kopf] | d[kopf + 1] << 8, optionen: d[kopf + 3] } };
 }
-const API = { romErkennen, modulKarte, atrBauen, basicAusVorschalten, BASIC_AUS_QUELLE, basicLader, hochspracheLader, stringLader, xexSegmente, befehlsLaenge };
+// Boot-Programm (Kassette oder Diskette ohne DOS): „opt h-“ und vorn der Boot-Kopf – Kennung, Zahl der 128-Byte-Blöcke,
+// Ladeadresse, Init-Adresse. Das OS lädt die Blöcke, ruft Ladeadresse+6 auf und danach die Init-Adresse.
+function bootErkennen(r) {
+  if (!r || !r.asm || r.asm.rl || r.asm.sdx) return null;
+  const segs = (r.asm.segs || []).filter(s => s.ende > s.start); if (!segs.length) return null;
+  const art = window.ErisStudio && ErisStudio.ausgabeArt ? ErisStudio.ausgabeArt() : null, von = Math.min(...segs.map(s => s.start)), bis = Math.max(...segs.map(s => s.ende));
+  let d = r.datei;
+  if (art === 'ATR' || art === 'CAS') { d = new Uint8Array(bis - von); for (const s of segs) d.set(s.daten, s.start - von); }
+  else if (art || !d || typeof d === 'string' || d === r.xex || romErkennen(r)) return null;
+  if (d.length < 8 || !d[1] || (d[2] | d[3] << 8) !== von) return null;
+  const init = d[4] | d[5] << 8; if (init < von || init > bis) return null;
+  return { daten: d, von, start: von + 6, init, bloecke: d[1], passt: d.length <= d[1] * 128, art };
+}
+// für den Emulator: wie der Boot des OS – laden, JSR Startadresse+6, JSR Init, JMP (DOSVEC)
+function bootXex(daten) {
+  const n = Math.ceil(daten.length / 128) * 128, img = new Uint8Array(n); img.set(daten);
+  const start = img[2] | (img[3] << 8), s6 = start + 6, ende = start + n - 1;
+  const stub = [0xA9, img[4], 0x85, 0x02, 0xA9, img[5], 0x85, 0x03,   // CASINI = Init-Adresse aus dem Kopf
+    0x20, 0x14, 0x01, 0x20, 0x17, 0x01, 0x6C, 0x0A, 0x00, 0, 0, 0,     // JSR Start+6, JSR (CASINI), JMP (DOSVEC)
+    0x4C, s6 & 255, (s6 >> 8) & 255, 0x6C, 0x02, 0x00];
+  return new Uint8Array([0xFF, 0xFF, start & 255, start >> 8, ende & 255, (ende >> 8) & 255, ...img, 0x00, 0x01, stub.length - 1, 0x01, ...stub, 0xE0, 0x02, 0xE1, 0x02, 0x00, 0x01]);
+}
+const API = { bootErkennen, bootXex, romErkennen, modulKarte, atrBauen, basicAusVorschalten, BASIC_AUS_QUELLE, basicLader, hochspracheLader, stringLader, xexSegmente, befehlsLaenge };
 if (typeof module !== 'undefined' && module.exports) module.exports = API; else wurzel.ErisAtr = API;
 })(typeof window !== 'undefined' ? window : this);
 
@@ -41084,6 +41292,12 @@ async function bauen(danachStarten) {
   if (r.asm && r.asm.sdx) { konsole(T('ℹ Das ist ein Programm für SpartaDOS X (blk sparta/reloc). Es läuft nur unter SpartaDOS X und wird hier nicht gestartet. Zum Ausprobieren ' + xexName.split('/').pop() + ' auf eine SpartaDOS-X-Diskette kopieren (Endung .COM oder .SYS).', 'ℹ This is a SpartaDOS X program (blk sparta/reloc). It only runs under SpartaDOS X, so it is not started here. To try it, copy ' + xexName.split('/').pop() + ' to a SpartaDOS X disk (extension .COM or .SYS).'), 'info'); return r; }
   if (r.asm && r.asm.rl) { konsole(T('ℹ Das ist ein verschiebbares Modul (.reloc). Es läuft nicht allein: im Hauptprogramm mit „.link \'' + xexName.split('/').pop() + '\'“ einbinden.', 'ℹ This is a relocatable module (.reloc). It does not run on its own: link it into the main program with “.link \'' + xexName.split('/').pop() + '\'”.'), 'info'); return r; }
   if (danachStarten && r.asm && r.asm.hat816) konsole(T('ℹ Das Programm nutzt 65816-Befehle (opt c+). Der Emulator hier rechnet mit einem 6502 und kann sie nicht ausführen.', 'ℹ The program uses 65816 instructions (opt c+). The emulator here has a 6502 and cannot run them.'), 'info');
+  const boot = ErisAtr.bootErkennen(r);
+  if (boot) {
+    konsole(T('📼 Boot-Programm erkannt (opt h- mit Boot-Kopf): lädt nach $' + boot.von.toString(16).toUpperCase() + ', F5 startet es so, wie der Atari von Kassette oder Diskette bootet. Für eine fertige .cas oder .atr oben in den Quelltext schreiben: „; AUSGABE: CAS“ oder „; AUSGABE: ATR“.', '📼 Boot program detected (opt h- with a boot header): loads to $' + boot.von.toString(16).toUpperCase() + ', F5 starts it the way the Atari boots from tape or disk. For a ready-made .cas or .atr add this line at the top of the source: “; AUSGABE: CAS” or “; AUSGABE: ATR”.'), 'info');
+    if (danachStarten) starten(boot.passt ? ErisAtr.bootXex(boot.daten) : ausgabeBauen(r, 'ATR').bytes, xexName);
+    return r;
+  }
   if (danachStarten) starten(r.xex, xexName);
   return r;
 }
@@ -41134,13 +41348,7 @@ function ausgabeBauen(r, art) {
   block(0xFE, new Uint8Array(128), 250);
   const cas = new Uint8Array(teile.reduce((a, c) => a + c.length, 0)); let o = 0; for (const c of teile) { cas.set(c, o); o += c.length; }
   // für den Emulator: wie der Kassetten-Boot des OS – laden, JSR Startadresse+6, JSR (CASINI), JMP (DOSVEC)
-  const start = img[2] | (img[3] << 8);
-  const s6 = start + 6;
-  const stub = [0xA9, img[4], 0x85, 0x02, 0xA9, img[5], 0x85, 0x03,   // CASINI = Init-Adresse aus dem Kopf
-    0x20, 0x14, 0x01, 0x20, 0x17, 0x01, 0x6C, 0x0A, 0x00, 0, 0, 0,     // JSR Start+6, JSR (CASINI), JMP (DOSVEC)
-    0x4C, s6 & 255, (s6 >> 8) & 255, 0x6C, 0x02, 0x00];
-  const x = [0xFF, 0xFF, start & 255, start >> 8, (start + laenge - 1) & 255, ((start + laenge - 1) >> 8) & 255, ...img, 0x00, 0x01, 0x00 + stub.length - 1, 0x01, ...stub, 0xE0, 0x02, 0xE1, 0x02, 0x00, 0x01];
-  return { bytes: cas, emu: new Uint8Array(x), endung: '.cas', text: 'Kassette (' + (laenge / 128) + ' Blöcke)' };
+  return { bytes: cas, emu: ErisAtr.bootXex(img), endung: '.cas', text: 'Kassette (' + (laenge / 128) + ' Blöcke)' };
 }
 // ---------------------------------------------------------------- Fehlende Variablen als .byte 0
 // A (Standard): Knöpfe in den Problemen schreiben „name .byte 0“ sichtbar in den Variablenbereich der Hauptdatei.
@@ -41917,7 +42125,7 @@ document.addEventListener('keydown', e => {
       let t = w + ' = ' + h4x(a) + ' (' + v + ')';
       if (window.ErisEmu && ErisEmu.E.letzteXex && !ErisEmu.E.fremd) {
         const b = ErisEmu.emu.spähen(a), b2 = ErisEmu.emu.spähen((a + 1) & 0xFFFF);
-        t += '\nim Speicher: ' + h2x(b) + ' = ' + b + '   als Wort: ' + h4x(b | (b2 << 8)) + '\n⌥-Klick: beobachten';
+        t += T('\nim Speicher: ', '\nin memory: ') + h2x(b) + ' = ' + b + T('   als Wort: ', '   as word: ') + h4x(b | (b2 << 8)) + T('\n⌥-Klick: beobachten', '\n⌥ click: watch');
       }
       tipp = document.createElement('div'); tipp.className = 'ee-tipp'; tipp.textContent = t;
       tipp.style.left = (ev.clientX + 14) + 'px'; tipp.style.top = (ev.clientY + 16) + 'px';
@@ -42498,7 +42706,7 @@ async function letztenOrdnerAnbieten() {
     if (!h) return;
     const karten = document.querySelector('.willkommen .karten'); if (!karten) return;
     const e = el('div', 'karte'); e.style.gridColumn = '1 / -1'; e.style.borderColor = 'var(--akzent)';
-    e.innerHTML = '<b>↺ Zuletzt: ' + esc(h.name) + '</b><span>Wieder öffnen, wo du aufgehört hast</span>';
+    e.innerHTML = '<b>' + T('↺ Zuletzt: ', '↺ Recent: ') + '<span data-roh style="display:inline;font:inherit;color:inherit">' + esc(h.name) + '</span></b><span>Wieder öffnen, wo du aufgehört hast</span>';
     e.onclick = async () => { if ((await h.requestPermission({ mode: 'readwrite' })) === 'granted') projektLaden(h, speicher.get('letzterModus', '') === 'workspace'); };
     karten.prepend(e);
   } catch (e) { }
@@ -42984,7 +43192,7 @@ function takteRechnen(pfad, z1, z2) {
   return { min, max, sprung, kurz, lang };
 }
 editor.on('cursorActivity', takteAnzeigen);
-window.ErisStudio = { VERSION, haltAdresse, haltepunkte, eintragUmziehen, ablageSetzen, einfuegen, hauptSetzen, projektLaden, ordnerUmbenennen, ordnerLoeschen, binaerLaden, neuesProjektDialog, projektVorlage, ausgabeBauen, markierungenSetzen, einbauen, atrErzeugen, dateiUebernehmen, binaerUebernehmen, P, bauen, oeffne, beispielLaden, projektAusDateiliste, editor, konsole, starten, emulatorZeigen, status, haltepunkteNeu, herunterladen, gehZu, gehZuQuelle, liveVersuch, ausBytesText, finde, textVon, symbolWert, speicherZeigen };
+window.ErisStudio = { ausgabeArt, VERSION, haltAdresse, haltepunkte, eintragUmziehen, ablageSetzen, einfuegen, hauptSetzen, projektLaden, ordnerUmbenennen, ordnerLoeschen, binaerLaden, neuesProjektDialog, projektVorlage, ausgabeBauen, markierungenSetzen, einbauen, atrErzeugen, dateiUebernehmen, binaerUebernehmen, P, bauen, oeffne, beispielLaden, projektAusDateiliste, editor, konsole, starten, emulatorZeigen, status, haltepunkteNeu, herunterladen, gehZu, gehZuQuelle, liveVersuch, ausBytesText, finde, textVon, symbolWert, speicherZeigen };
 })();
 
 
@@ -49431,7 +49639,8 @@ function pruefen(r) {
   // Steckmodul (OPT h- oder „; AUSGABE: CAR8“): startet über den Modulkopf bei $BFFA, BASIC ist dann ohnehin weg
   const istModul = !!(window.ErisAtr && ErisAtr.romErkennen && ErisAtr.romErkennen(r)) || dateien.some(f => /^\s*;\s*AUSGABE\s*:\s*(CAR8|CAR16|XEGS32)\b/im.test((f.d && f.d.text) || f.text || ''));
   // ---- 1. run / ini
-  if (r.ok && !istModul && segs.length && !segs.some(s => s.start <= 0x2E1 && s.ende > 0x2E0) && !segs.some(s => s.start <= 0x2E3 && s.ende > 0x2E2))
+  const istBoot = !!(window.ErisAtr && ErisAtr.bootErkennen && ErisAtr.bootErkennen(r));      // Boot-Kassette/-Diskette: startet über den Boot-Kopf
+  if (r.ok && !istModul && !istBoot && segs.length && !segs.some(s => s.start <= 0x2E1 && s.ende > 0x2E0) && !segs.some(s => s.start <= 0x2E3 && s.ende > 0x2E2))
     melde('warn', hauptF, 1, TL('Kein run und kein ini – das Programm wird geladen, aber nicht gestartet.', 'No run and no ini – the program is loaded but never started.'), TL('Am Ende der Datei: run start (Label deines Programmanfangs).', 'At the end of the file: run start (the label where your program begins).'));
 
   // ---- 2. Vektoren finden: DLI, VBI
@@ -50946,6 +51155,7 @@ function insProjekt(name, text) {
 }
 // Programm aus Quelltext bauen und im Emulator starten
 function imEmulator(quelltext, name) {
+  if (!quelltext) return false;
   const r = ErisAsm.assemble(n => n === name ? quelltext : null, name);
   if (!r.ok) { meld('Vorschau ließ sich nicht bauen: ' + r.fehler.map(f => (f.zeile || '') + ' ' + (f.text || f.meldung || f)).slice(0, 3).join(' | '), 'err'); console.log(r.fehler); return false; }
   schliessen();
@@ -50954,6 +51164,19 @@ function imEmulator(quelltext, name) {
 }
 
 // Rückgängig-Stapel je Werkzeug
+const TW = (de, en) => window.ErisSprache && ErisSprache.T ? ErisSprache.T(de, en) : de;
+// Name, der als Label taugt: nur Buchstaben und Ziffern, nicht mit einer Ziffer am Anfang, kein Befehl und kein Label,
+// das die erzeugten Programme selbst benutzen; „andere“ = Name, der schon vergeben ist
+const NAME_BELEGT = new Set(('adc and asl bcc bcs beq bit bmi bne bpl brk bvc bvs clc cld cli clv cmp cpx cpy dec dex dey eor inc inx iny jmp jsr lda ldx ldy lsr nop ora pha php pla plp rol ror rti rts sbc sec sed sei sta stx sty tax tay tsx txa txs tya ' +
+  'mva mwa mvx mvy mwx mwy adb sbb adw sbw inw dew inl ind phr plr req rne rpl rmi rcc rcs jne jeq jpl jmi jcc jcs jvc jvs sne seq spl smi scc scs org equ dta ins icl ert run ini opt end blk smb ext set not get put wait vbion vbioff dlion dlioff pmon pmoff basicon basicoff ' +
+  'start schleife warten warte farben farbe farbtabelle displayliste spalte zeile zeiger quelle ziel xpos ypos bildnr zaehler pmbereich spritemalen kopieren leeren zeichnen runter eintragen lmssetzen haupt vbi dli paar text musikbank musikinit musikaus musikspielen musikpos bildschirm a x y ' +
+  'sdlstl sdmctl chbas gprior color0 color1 color2 color3 color4 pcolr0 stick0 strig0 rtclok wsync nmien vdslst colpf0 colpf1 colpf2 colpf3 colbk pmbase chbase gractl hposp0 hposp1 sizep0 sizep1 audctl audf1 audc1 portb vcount').split(' '));
+function labelName(t, std, andere) {
+  let n = String(t || '').replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/Ä/g, 'Ae').replace(/Ö/g, 'Oe').replace(/Ü/g, 'Ue').replace(/ß/g, 'ss').normalize('NFD').replace(/[^a-zA-Z0-9_]/g, '') || std;
+  if (/^[0-9]/.test(n)) n = std + n;
+  if (NAME_BELEGT.has(n.toLowerCase()) || andere && n.toLowerCase() === String(andere).toLowerCase()) n += 'daten';
+  return n;
+}
 function verlauf(holen, setzen) {
   const st = [], vor = [];
   return {
@@ -50968,7 +51191,7 @@ function verlauf(holen, setzen) {
 function farbwahl(anker, wert, fertig, titel) {
   document.querySelectorAll('.wzpalette').forEach(m => m.remove());
   const m = el('div', 'wzpalette');
-  { const TP = (de, en) => window.ErisSprache && ErisSprache.T ? ErisSprache.T(de, en) : de; m.appendChild(el('div', 'wzpaltitel', TP((titel || 'Farbe') + ' wählen', 'Choose ' + (titel === 'Rahmenfarbe' ? 'border colour' : titel || 'colour')))); }
+  { const TP = (de, en) => window.ErisSprache && ErisSprache.T ? ErisSprache.T(de, en) : de; m.appendChild(el('div', 'wzpaltitel', TP((titel || 'Farbe') + ' wählen', 'Choose ' + (titel === 'Rahmenfarbe' ? 'border colour' : /^Helligkeit der Punkte/.test(titel || '') ? 'brightness of the pixels (PF1)' : titel || 'colour')))); }
   const g = el('div', 'wzpalgitter');
   for (let farbton = 0; farbton < 16; farbton++) for (let hell = 0; hell < 16; hell += 2) {
     const v = farbton * 16 + hell, f = el('div', 'wzpalfeld' + (v === (wert & 0xFE) ? ' an' : ''));
@@ -51235,11 +51458,11 @@ WERKZEUGE.zeichensatz = (() => {
     inv.appendChild(ic); inv.appendChild(el('span', null, ' Ansicht mit Bit 7 (invers / PF3)')); g.appendChild(inv);
     rechts.appendChild(g);
     g = gruppe('Zeichensatz');
-    const nm = el('input', 'wztext'); nm.value = ZS.name; nm.onchange = () => { ZS.name = nm.value.replace(/[^a-zA-Z0-9]/g, '') || 'zeichensatz'; nm.value = ZS.name; ZS.sichern(); };
+    const nm = el('input', 'wztext'); nm.value = ZS.name; nm.onchange = () => { ZS.name = labelName(nm.value, 'zeichensatz', LS.name); nm.value = ZS.name; ZS.sichern(); };
     g.appendChild(beschriftet('Label', nm));
     g.appendChild(knopf('Laden (.fnt) …', '1024-Byte-Zeichensatz laden (.fnt, .set, .bin)', () => dateiLesen('.fnt,.set,.bin,.chr', (b, n) => {
       if (b.length < 1024) { meld('Ein Zeichensatz braucht 1024 Bytes – die Datei hat ' + b.length, 'err'); return; }
-      V.merken(); ZS.font = b.slice(0, 1024); ZS.name = n.replace(/\.[^.]*$/, '').replace(/[^a-zA-Z0-9]/g, '') || 'zeichensatz'; nm.value = ZS.name; alles(); meld('Zeichensatz ' + n + ' geladen');
+      V.merken(); ZS.font = b.slice(0, 1024); ZS.name = labelName(n.replace(/\.[^.]*$/, ''), 'zeichensatz', LS.name); nm.value = ZS.name; alles(); meld('Zeichensatz ' + n + ' geladen');
     })));
     g.appendChild(knopf('Standard-Zeichensatz', 'Den Zeichensatz des Betriebssystems laden', () => { V.merken(); ZS.font = ZS.standard.slice(); alles(); }));
     g.appendChild(knopf('Leeren', 'Alle Zeichen löschen', () => { V.merken(); ZS.font = new Uint8Array(1024); alles(); }));
@@ -51305,11 +51528,14 @@ const LS = (() => {
 })();
 WERKZEUGE.landschaft = (() => {
   let leinwand, auswahl, start = null, maus = null, malt = false, info;
-  const V = verlauf(() => ({ k: LS.karte.slice(), b: LS.breite, h: LS.hoehe }), s => { LS.karte = s.k; LS.breite = s.b; LS.hoehe = s.h; LS.sichern(); malen(); });
-  const zb = () => 8 * LS.zoom;     // Zeichenbreite auf dem Schirm (ANTIC 2/4 sind 8 Hires-Punkte breit)
+  const V = verlauf(() => ({ k: LS.karte.slice(), b: LS.breite, h: LS.hoehe }), s => { LS.karte = s.k; LS.breite = s.b; LS.hoehe = s.h; LS.sichern(); felderSetzen(); malen(); });
+  let bi = null, hi = null; const felderSetzen = () => { if (bi) { bi.value = LS.breite; hi.value = LS.hoehe; } };
+  // sehr große Karten: Vergrößerung begrenzen, sonst wird die Zeichenfläche zu groß für den Browser
+  const zf = () => { let f = LS.zoom; while (f > 1 && (LS.breite * 8 * f > 16384 || LS.breite * LS.hoehe * 64 * f * f > 48e6)) f--; return f; };
+  const zb = () => 8 * zf();     // Zeichenbreite auf dem Schirm (ANTIC 2/4 sind 8 Hires-Punkte breit)
   function malen() {
     if (!leinwand) return;
-    const f = LS.zoom, W = LS.breite * 8 * f, H = LS.hoehe * 8 * f;
+    const f = zf(), W = LS.breite * 8 * f, H = LS.hoehe * 8 * f;
     leinwand.width = W; leinwand.height = H;
     const ctx = leinwand.getContext('2d'), img = ctx.createImageData(W, H), d = new Uint32Array(img.data.buffer);
     for (let y = 0; y < LS.hoehe; y++) for (let x = 0; x < LS.breite; x++) zeichenMalen(d, W, LS.karte[y * LS.breite + x], x * 8 * f, y * 8 * f, f);
@@ -51333,7 +51559,7 @@ WERKZEUGE.landschaft = (() => {
     ctx.putImageData(img, 0, 0);
     const c = ZS.zeichen & 0x7F;
     ctx.strokeStyle = '#e8a33d'; ctx.lineWidth = 2; ctx.strokeRect((c & 15) * 16 + 1, (c >> 4) * 16 + 1, 14, 14);
-    if (info) info.textContent = 'Stift: Zeichen ' + c + (ZS.zeichen & 0x80 ? ' + Bit 7' : '') + '   ·   Karte ' + LS.breite + '×' + LS.hoehe + ' = ' + LS.breite * LS.hoehe + ' Bytes' + (maus ? '   ·   Spalte ' + maus[0] + ', Zeile ' + maus[1] + ' (Byte ' + (maus[1] * LS.breite + maus[0]) + ')' : '');
+    if (info) info.textContent = TW('Stift: Zeichen ', 'Pen: character ') + c + (ZS.zeichen & 0x80 ? ' + Bit 7' : '') + TW('   ·   Karte ', '   ·   Map ') + LS.breite + '×' + LS.hoehe + ' = ' + LS.breite * LS.hoehe + ' Bytes' + (maus ? TW('   ·   Spalte ', '   ·   Column ') + maus[0] + TW(', Zeile ', ', row ') + maus[1] + ' (Byte ' + (maus[1] * LS.breite + maus[0]) + ')' : '');
   }
   const rechteck = () => [Math.min(start[0], maus[0]), Math.min(start[1], maus[1]), Math.max(start[0], maus[0]), Math.max(start[1], maus[1])];
   function feld(e) {
@@ -51343,10 +51569,11 @@ WERKZEUGE.landschaft = (() => {
   }
   function setzen(x, y, code) { LS.karte[y * LS.breite + x] = code; }
   function groesseAendern(b, h) {
+    b = Math.max(1, Math.min(1024, b | 0)); h = Math.max(1, Math.min(256, h | 0)); if (b === LS.breite && h === LS.hoehe) { felderSetzen(); return; }
     V.merken();
     const neu = new Uint8Array(b * h);
     for (let y = 0; y < Math.min(h, LS.hoehe); y++) for (let x = 0; x < Math.min(b, LS.breite); x++) neu[y * b + x] = LS.karte[y * LS.breite + x];
-    LS.karte = neu; LS.breite = b; LS.hoehe = h; LS.sichern(); malen();
+    LS.karte = neu; LS.breite = b; LS.hoehe = h; LS.sichern(); felderSetzen(); malen();
   }
   function zeigen(flaeche) {
     const { links, rechts } = geruest(flaeche);
@@ -51388,16 +51615,17 @@ WERKZEUGE.landschaft = (() => {
     g.appendChild(knopf('Zeichensatz bearbeiten', 'Zum Zeichensatz-Werkzeug', () => waehlen('zeichensatz')));
     rechts.appendChild(g);
     g = gruppe('Karte');
-    const bi = zahl(LS.breite, 1, 1024, () => { }, '70px'), hi = zahl(LS.hoehe, 1, 256, () => { }, '70px');
+    bi = zahl(LS.breite, 1, 1024, () => groesseAendern(+bi.value, +hi.value), '70px'); hi = zahl(LS.hoehe, 1, 256, () => groesseAendern(+bi.value, +hi.value), '70px');
     g.appendChild(beschriftet('Breite', bi)); g.appendChild(beschriftet('Höhe', hi));
     g.appendChild(knopf('Größe übernehmen', 'Karte vergrößern/verkleinern (Inhalt bleibt oben links)', () => groesseAendern(+bi.value, +hi.value)));
     g.appendChild(beschriftet('Zoom', wahl([[1, '1×'], [2, '2×'], [3, '3×'], [4, '4×']], LS.zoom, v => { LS.zoom = +v; LS.sichern(); malen(); })));
-    g.appendChild(knopf('Alles füllen', 'Ganze Karte mit dem Stift-Zeichen füllen', () => { V.merken(); LS.karte.fill(ZS.zeichen); LS.sichern(); malen(); }));
-    const nm = el('input', 'wztext'); nm.value = LS.name; nm.onchange = () => { LS.name = nm.value.replace(/[^a-zA-Z0-9]/g, '') || 'landschaft'; nm.value = LS.name; LS.sichern(); };
+    g.appendChild(knopf('Alles füllen', 'Ganze Karte mit dem Stift-Zeichen füllen', () => { groesseAendern(+bi.value, +hi.value); V.merken(); LS.karte.fill(ZS.zeichen); LS.sichern(); malen(); }));
+    g.appendChild(knopf(TW('🗑 Karte leeren', '🗑 Clear map'), TW('Ganze Karte löschen (Zeichen 0 = Leerzeichen). Größe und Zeichensatz bleiben, „Zurück“ holt sie wieder.', 'Clear the whole map (character 0 = space). Size and font stay, “Undo” brings it back.'), () => { groesseAendern(+bi.value, +hi.value); V.merken(); LS.karte.fill(0); LS.sichern(); malen(); }));
+    const nm = el('input', 'wztext'); nm.value = LS.name; nm.onchange = () => { LS.name = labelName(nm.value, 'landschaft', ZS.name); nm.value = LS.name; LS.sichern(); };
     g.appendChild(beschriftet('Label', nm));
     rechts.appendChild(g);
     g = gruppe('Datei');
-    g.appendChild(knopf('Karte laden (.bin) …', 'Rohe Kartendaten laden (Breite bleibt)', () => dateiLesen('.bin,.map,.dat', b => { V.merken(); const h = Math.ceil(b.length / LS.breite); const k = new Uint8Array(LS.breite * h); k.set(b.slice(0, k.length)); LS.karte = k; LS.hoehe = h; LS.sichern(); malen(); })));
+    g.appendChild(knopf('Karte laden (.bin) …', 'Rohe Kartendaten laden (Breite bleibt)', () => dateiLesen('.bin,.map,.dat', b => { V.merken(); const h = Math.ceil(b.length / LS.breite); const k = new Uint8Array(LS.breite * h); k.set(b.slice(0, k.length)); LS.karte = k; LS.hoehe = h; LS.sichern(); felderSetzen(); malen(); })));
     g.appendChild(knopf('Als .bin speichern', 'Kartendaten zeilenweise als Datei', () => herunterladen(LS.name + '.bin', LS.karte)));
     jsonKnoepfe(g, LS.name, () => ({ landschaft: { breite: LS.breite, hoehe: LS.hoehe, karte: Array.from(LS.karte) }, zeichensatz: { font: Array.from(ZS.font), modus: ZS.modus, farben: ZS.farben } }), o => {
       V.merken(); const l = o.landschaft || o; LS.breite = l.breite; LS.hoehe = l.hoehe; LS.karte = Uint8Array.from(l.karte);
@@ -51430,6 +51658,11 @@ function lsQuelltext(mitZeichensatz) {
 // Vorschau: 24 Zeilen ANTIC 4/2, LMS je Zeile, Joystick links/rechts/oben/unten scrollt grob
 function lsVorschau() {
   const ant = ZS.modus === 4 ? 4 : 2, n = LS.name, sichtbar = Math.min(24, LS.hoehe);
+  // Für die Vorschau hat jede Kartenzeile 64, 128, 256 … Bytes und die Karte beginnt an einer 4-KB-Grenze: So läuft keine
+  // Bildzeile über eine 4-KB-Grenze (das kann ANTIC nicht), und schmale Karten sind rechts mit Leerzeichen aufgefüllt.
+  let zeile = 64; while (zeile < LS.breite) zeile *= 2;
+  if (zeile * LS.hoehe > 0x8C00) { meld(TW('Die Karte ist für die Vorschau zu groß: ', 'The map is too big for the preview: ') + LS.breite + '×' + LS.hoehe + TW(' (höchstens 35 KB, je Zeile gerechnet mit ', ' (at most 35 KB, each row counted as ') + zeile + ' Bytes)', 'err'); return null; }
+  const kartenDaten = Array.from({ length: LS.hoehe }, (_, y) => { const q = new Uint8Array(zeile); q.set(LS.karte.slice(y * LS.breite, (y + 1) * LS.breite)); return '; Zeile ' + y + '\n' + byZeilen(q, 20, null); }).join('\n');
   const maxX = Math.max(0, LS.breite - 40), maxY = Math.max(0, LS.hoehe - sichtbar);
   const dl = ['displayliste\t.by 112,112,112'];
   for (let i = 0; i < sichtbar; i++) dl.push('\t\t.by ' + (64 + ant) + ',0,0\t\t; Zeile ' + i + ' (Adresse setzt lmssetzen)');
@@ -51437,7 +51670,7 @@ function lsVorschau() {
   return [kopf('Landschafts-Vorschau', ['Joystick scrollt die Karte (grob, zeichenweise)']), '',
     'sdlstl\t\t= 560', 'chbas\t\t= 756', 'color0\t\t= 708', 'sdmctl\t\t= 559', 'stick0\t\t= 632', 'rtclok\t\t= 20', 'zeiger\t\t= $CB', '',
     '\t\torg $2000',
-    'spalte\t\t.by 0', 'zeile\t\t.by 0', 'warte\t\t.by 0', '',
+    'spalte\t\t.by 0,0', 'zeile\t\t.by 0', 'warte\t\t.by 0', '',
     dl.join('\n'), '',
     'start\t\tlda #0', '\t\tsta sdmctl', '\t\tjsr lmssetzen',
     '\t\tlda #<displayliste', '\t\tsta sdlstl', '\t\tlda #>displayliste', '\t\tsta sdlstl+1',
@@ -51448,21 +51681,21 @@ function lsVorschau() {
     'schleife\tlda rtclok', 'warten\t\tcmp rtclok', '\t\tbeq warten', '\t\tinc warte', '\t\tlda warte', '\t\tand #3', '\t\tbne schleife',
     '\t\tlda stick0', '\t\tlsr', '\t\tbcs nichthoch', '\t\tldx zeile', '\t\tbeq nichthoch', '\t\tdec zeile',
     'nichthoch\tlda stick0', '\t\tand #2', '\t\tbne nichtrunter', '\t\tldx zeile', '\t\tcpx #' + maxY, '\t\tbcs nichtrunter', '\t\tinc zeile',
-    'nichtrunter\tlda stick0', '\t\tand #4', '\t\tbne nichtlinks', '\t\tldx spalte', '\t\tbeq nichtlinks', '\t\tdec spalte',
-    'nichtlinks\tlda stick0', '\t\tand #8', '\t\tbne nichtrechts', '\t\tldx spalte', '\t\tcpx #' + maxX, '\t\tbcs nichtrechts', '\t\tinc spalte',
+    'nichtrunter\tlda stick0', '\t\tand #4', '\t\tbne nichtlinks', '\t\tlda spalte', '\t\tora spalte+1', '\t\tbeq nichtlinks', '\t\tlda spalte', '\t\tbne linksniedrig', '\t\tdec spalte+1', 'linksniedrig\tdec spalte',
+    'nichtlinks\tlda stick0', '\t\tand #8', '\t\tbne nichtrechts', '\t\tlda spalte', '\t\tcmp #<' + maxX, '\t\tlda spalte+1', '\t\tsbc #>' + maxX, '\t\tbcs nichtrechts', '\t\tinc spalte', '\t\tbne nichtrechts', '\t\tinc spalte+1',
     'nichtrechts\tjsr lmssetzen', '\t\tjmp schleife', '',
     ';--------------------------------------------------------- Unterprogramme',
     '\t\t.proc lmssetzen\t\t; LMS-Adressen = Karte + Zeile*Breite + Spalte',
     '\t\tlda #<' + n, '\t\tsta zeiger', '\t\tlda #>' + n, '\t\tsta zeiger+1',
     '\t\tldx zeile', '\t\tbeq zeileda',
-    'runter\t\tclc', '\t\tlda zeiger', '\t\tadc #<' + LS.breite, '\t\tsta zeiger', '\t\tlda zeiger+1', '\t\tadc #>' + LS.breite, '\t\tsta zeiger+1', '\t\tdex', '\t\tbne runter',
-    'zeileda\t\tclc', '\t\tlda zeiger', '\t\tadc spalte', '\t\tsta zeiger', '\t\tbcc ohne', '\t\tinc zeiger+1',
-    'ohne\t\tldy #4', '\t\tldx #' + sichtbar,
+    'runter\t\tclc', '\t\tlda zeiger', '\t\tadc #<' + zeile, '\t\tsta zeiger', '\t\tlda zeiger+1', '\t\tadc #>' + zeile, '\t\tsta zeiger+1', '\t\tdex', '\t\tbne runter',
+    'zeileda\t\tclc', '\t\tlda zeiger', '\t\tadc spalte', '\t\tsta zeiger', '\t\tlda zeiger+1', '\t\tadc spalte+1', '\t\tsta zeiger+1',
+    '\t\tldy #4', '\t\tldx #' + sichtbar,
     'eintragen\tlda zeiger', '\t\tsta displayliste,y', '\t\tlda zeiger+1', '\t\tsta displayliste+1,y', '\t\tiny', '\t\tiny', '\t\tiny',
-    '\t\tclc', '\t\tlda zeiger', '\t\tadc #<' + LS.breite, '\t\tsta zeiger', '\t\tlda zeiger+1', '\t\tadc #>' + LS.breite, '\t\tsta zeiger+1',
+    '\t\tclc', '\t\tlda zeiger', '\t\tadc #<' + zeile, '\t\tsta zeiger', '\t\tlda zeiger+1', '\t\tadc #>' + zeile, '\t\tsta zeiger+1',
     '\t\tdex', '\t\tbne eintragen', '\t\trts', '\t\t.endp', '',
     'farbtabelle\t.by ' + [1, 2, 3, 4, 0].map(i => ZS.farben[i]).join(','), '',
-    lsQuelltext(true), '', '\t\trun start', ''].join('\n');
+    '\t\t.align $1000', n, kartenDaten, '', zsQuelltext(), '', '\t\trun start', ''].join('\n');
 }
 
 // ================================================================== Sprites
@@ -51605,7 +51838,7 @@ WERKZEUGE.sprites = (() => {
     g.appendChild(el('span', 'wzbeschr', 'Bildwechsel (1/50 s)'));
     rechts.appendChild(g);
     g = gruppe('Datei');
-    const nm = el('input', 'wztext'); nm.value = SP.name; nm.onchange = () => { SP.name = nm.value.replace(/[^a-zA-Z0-9]/g, '') || 'sprite'; nm.value = SP.name; SP.sichern(); };
+    const nm = el('input', 'wztext'); nm.value = SP.name; nm.onchange = () => { SP.name = labelName(nm.value, 'sprite'); nm.value = SP.name; SP.sichern(); };
     g.appendChild(beschriftet('Label', nm));
     jsonKnoepfe(g, SP.name, () => ({ sprites: { hoehe: SP.hoehe, mehrfarbig: SP.mehrfarbig, farben: SP.farben, breite: SP.breite, tempo: SP.tempo, bilder: SP.bilder } }), o => {
       V.merken(); const s = o.sprites || o; Object.assign(SP, { hoehe: s.hoehe, mehrfarbig: s.mehrfarbig, farben: s.farben, breite: s.breite, tempo: s.tempo, bilder: s.bilder, aktiv: 0 }); waehlen('sprites');
@@ -51925,7 +52158,7 @@ WERKZEUGE.hip = (() => {
     }));
     rechts.appendChild(g);
     g = gruppe('Datei');
-    const nm = el('input', 'wztext'); nm.value = HP.name; nm.onchange = () => { HP.name = nm.value.replace(/[^a-zA-Z0-9]/g, '') || 'bild'; nm.value = HP.name; HP.sichern(); };
+    const nm = el('input', 'wztext'); nm.value = HP.name; nm.onchange = () => { HP.name = labelName(nm.value, 'bild'); nm.value = HP.name; HP.sichern(); };
     g.appendChild(beschriftet('Label', nm));
     jsonKnoepfe(g, HP.name, () => ({ hip: { paare: HP.paare, farben: HP.farben, hell: HP.hell, z10: Array.from(HP.z10), z11: Array.from(HP.z11) } }), o => {
       V.merken(); const h = o.hip || o; HP.paare = h.paare; HP.farben = h.farben; HP.hell = h.hell; HP.z10 = Uint8Array.from(h.z10); HP.z11 = Uint8Array.from(h.z11); HP.sichern(); waehlen('hip');
@@ -52055,7 +52288,7 @@ function muNachRmt() {
     return { tabelle: mitArp ? arp.map(a => a & 255) : [0], tabelleLoop: 0, huelle: vol.map(v => [(v & 15) | ((v & 15) << 4), d, 0]), huelleLoop: 15,
       tspd: 0, tmode: 0, ttype: 0, audctl: 0, vslide: 0, vmin: 0, delay: 0, vibrato: 0, fshift: 0 };
   });
-  S.instrNamen = MU.instrumente.map(i => String(i.name || '').replace(/[^\x20-\x7e]/g, '?').slice(0, 32));
+  S.instrNamen = MU.instrumente.map(i => { const n = String(i.name || ''); return String(window.ErisSprache && ErisSprache.t ? ErisSprache.t(n) : n).normalize('NFD').replace(/([aouAOU])\u0308/g, '$1e').replace(/ß/g, 'ss').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7e]/g, '?').slice(0, 32); });
   const tracks = [], schluessel = new Map();
   const track = (p, k) => {
     const zeilen = new Array(S.laenge).fill(null); let belegt = false;
@@ -52374,7 +52607,7 @@ const TRACKER = (() => {
       MU.laenge = v; MU.zeile = Math.min(MU.zeile, v - 1); alles();
     }, '60px')));
     g.appendChild(beschriftet('Schritt', zahl(MU.schritt, 0, 16, v => { MU.schritt = v; MU.sichern(); rasterMalen(); }, '60px')));
-    const nm = el('input', 'wztext'); nm.value = MU.name; nm.onchange = () => { MU.name = nm.value.replace(/[^a-zA-Z0-9]/g, '') || 'musik'; nm.value = MU.name; MU.sichern(); };
+    const nm = el('input', 'wztext'); nm.value = MU.name; nm.onchange = () => { MU.name = labelName(nm.value, 'musik'); nm.value = MU.name; MU.sichern(); };
     g.appendChild(beschriftet('Label', nm));
     rechts.appendChild(g);
     insBox = gruppe('Instrumente (Doppelklick = anhören)'); rechts.appendChild(insBox);
@@ -52692,7 +52925,7 @@ const KOMPONIST = (() => {
       const a = akkord(t.akkorde[takt]), x = 56 + takt * 16 * SW;
       ctx.fillStyle = '#232731'; ctx.fillRect(x + 2, 4, 16 * SW - 4, OBEN - 8);
       ctx.fillStyle = '#e8a33d'; ctx.font = 'bold 13px sans-serif'; ctx.fillText(a.name, x + 10, 22);
-      ctx.fillStyle = '#6b7280'; ctx.font = '11px sans-serif'; ctx.fillText(a.roem + '   (Takt ' + (takt + 1) + ')', x + 10 + ctx.measureText(a.name).width + 14, 22);
+      ctx.fillStyle = '#6b7280'; ctx.font = '11px sans-serif'; ctx.fillText(a.roem + TW('   (Takt ', '   (bar ') + (takt + 1) + ')', x + 10 + ctx.measureText(a.name).width + 14, 22);
     }
     ctx.fillStyle = '#6b7280'; ctx.font = '10px sans-serif'; ctx.fillText('Akkord', 8, 22);
     // Noten
@@ -53847,7 +54080,7 @@ WERKZEUGE.foto = (() => {
     const t0 = performance.now();
     FT.ergebnis = FT.verfahren === 'rasta' ? fotoRasta() : FT.verfahren === 'zeilen' ? fotoZeilen() : FT.verfahren === 'grau' ? fotoGrau() : fotoHires();
     malen();
-    if (info) info.textContent = ({ rasta: 'GR.15 Rasta-Art: 160×192, Spieler-Streifen + ' + (rastaTakt ? rastaTakt.S : '?') + ' Farbwechsel je Zeile, auch mitten in der Zeile', zeilen: FT.spieler ? 'GR.15 + Spieler: 160×192, je Zeile 3 gemeinsame Farben + 5 Streifenfarben (bis 8 Farben je Zeile)' : 'GR.15: 160×192, je Zeile 3 eigene Farben + Hintergrund (DLI)', grau: 'GR.9: 80×192, 16 Helligkeiten', hires: 'GR.8: 320×192, eine Farbe' })[FT.verfahren] + '   ·   gerechnet in ' + Math.round(performance.now() - t0) + ' ms';
+    if (info) info.textContent = ({ rasta: TW('GR.15 Rasta-Art: 160×192, Spieler-Streifen + ', 'GR.15 Rasta style: 160×192, player stripes + ') + (rastaTakt ? rastaTakt.S : '?') + TW(' Farbwechsel je Zeile, auch mitten in der Zeile', ' colour changes per line, also within the line'), zeilen: FT.spieler ? TW('GR.15 + Spieler: 160×192, je Zeile 3 gemeinsame Farben + 5 Streifenfarben (bis 8 Farben je Zeile)', 'GR.15 + players: 160×192, 3 shared colours + 5 stripe colours per line (up to 8 colours per line)') : TW('GR.15: 160×192, je Zeile 3 eigene Farben + Hintergrund (DLI)', 'GR.15: 160×192, 3 own colours per line + background (DLI)'), grau: TW('GR.9: 80×192, 16 Helligkeiten', 'GR.9: 80×192, 16 brightness levels'), hires: TW('GR.8: 320×192, eine Farbe', 'GR.8: 320×192, one colour') })[FT.verfahren] + TW('   ·   gerechnet in ', '   ·   calculated in ') + Math.round(performance.now() - t0) + ' ms';
   }
   function malen() {
     const z = 2;
@@ -53867,7 +54100,7 @@ WERKZEUGE.foto = (() => {
   const spaeterRechnen = () => spaeter('foto', rechnen, 120);
   function laden(datei) {
     const img = new Image();
-    img.onload = () => { FT.quelle = img; FT.name = datei.name.replace(/\.[^.]*$/, '').toLowerCase().replace(/[^a-z0-9]/g, '') || 'foto'; FT.sichern(); waehlen('foto'); };
+    img.onload = () => { FT.quelle = img; FT.name = labelName(datei.name.replace(/\.[^.]*$/, '').toLowerCase(), 'foto'); FT.sichern(); waehlen('foto'); };
     img.onerror = () => meld('Bild ließ sich nicht lesen', 'err');
     img.src = URL.createObjectURL(datei);
   }
@@ -53918,7 +54151,7 @@ WERKZEUGE.foto = (() => {
     g.appendChild(beschriftet('Dither-Art', wahl([['fs', 'Floyd-Steinberg (weich)'], ['atkinson', 'Atkinson (knackig)'], ['geordnet', 'Raster (ruhig)']], FT.ditherArt, v => { FT.ditherArt = v; FT.sichern(); rechnen(); })));
     rechts.appendChild(g);
     g = gruppe('Ins Programm');
-    const nm = el('input', 'wztext'); nm.value = FT.name; nm.onchange = () => { FT.name = nm.value.toLowerCase().replace(/[^a-z0-9]/g, '') || 'foto'; nm.value = FT.name; FT.sichern(); };
+    const nm = el('input', 'wztext'); nm.value = FT.name; nm.onchange = () => { FT.name = labelName(nm.value.toLowerCase(), 'foto'); nm.value = FT.name; FT.sichern(); };
     g.appendChild(beschriftet('Label', nm));
     g.appendChild(knopf('▶ Im Emulator zeigen', 'Programm bauen und das Bild auf dem Atari zeigen', () => { if (!FT.ergebnis) return meld('Erst ein Bild laden'); imEmulator(fotoProgramm(true), 'fotovorschau.asm'); }));
     g.appendChild(knopf('→ Ins Projekt (' + FT.name + '.asm)', 'Komplettes Programm mit Displayliste, DLI und Bilddaten in deinem Style', () => { if (!FT.ergebnis) return meld('Erst ein Bild laden'); insProjekt(FT.name + '.asm', fotoProgramm(false)); }));
@@ -54295,7 +54528,7 @@ function liveGruppe(rechts, art, links) {
   const zeigeOrte = () => {
     if (!L.an) { info.textContent = 'Starte dein Spiel im Emulator, öffne den Zeichensatz bzw. die Sprites (die gleichen Daten wie im Spiel) und schalte das hier ein.'; return; }
     if (!L.orte.length) { info.textContent = '⚠ Im Speicher nicht gefunden. Lade hier dieselben Daten, die dein Spiel benutzt, oder gib die Adresse ein.'; return; }
-    info.textContent = (L.orte[0].geraten ? 'Nicht gefunden – nehme den Zeichensatz des OS-Zeigers CHBAS: ' : '✓ Verbunden mit ') + [...new Set(L.orte.map(o => (o.bild !== undefined ? 'Bild ' + (o.bild + 1) + o.teil.toUpperCase() + ' ' : '') + ortText(o)))].slice(0, 6).join(', ') + (L.orte.length > 6 ? ' …' : '');
+    info.textContent = (L.orte[0].geraten ? 'Nicht gefunden – nehme den Zeichensatz des OS-Zeigers CHBAS: ' : '✓ Verbunden mit ') + [...new Set(L.orte.map(o => (o.bild !== undefined ? TW('Bild ', 'frame ') + (o.bild + 1) + o.teil.toUpperCase() + ' ' : '') + ortText(o)))].slice(0, 6).join(', ') + (L.orte.length > 6 ? ' …' : '');
   };
   const verbinden = () => { if (!emuKern()) { info.textContent = 'Emulator nicht bereit.'; return; } art === 'zeichensatz' ? liveZsVerbinden() : liveSpVerbinden(); zeigeOrte(); };
   c.onchange = () => { L.an = c.checked; if (L.an) verbinden(); zeigeOrte(); };
@@ -54318,7 +54551,7 @@ function liveGruppe(rechts, art, links) {
 }
 
 // ------------------------------------------------------------------ Anbindung
-window.ErisWerkstatt = { FT, fotoProgramm, SAPWERK, RMTWERK, muNachRmt, rmtNachMu, oeffnen, schliessen, WERKZEUGE, ZS, LS, SP, HP, MU, SPIELER, KP, kompilieren, stilErzeugen, STILE, quelltext: { zs: zsQuelltext, zsVorschau, ls: lsQuelltext, lsVorschau, sp: spQuelltext, spVorschau, hip: hipQuelltext, hipVorschau, mu: muQuelltext, muVorschau } };
+window.ErisWerkstatt = { labelName, FT, fotoProgramm, SAPWERK, RMTWERK, muNachRmt, rmtNachMu, oeffnen, schliessen, WERKZEUGE, ZS, LS, SP, HP, MU, SPIELER, KP, kompilieren, stilErzeugen, STILE, quelltext: { zs: zsQuelltext, zsVorschau, ls: lsQuelltext, lsVorschau, sp: spQuelltext, spVorschau, hip: hipQuelltext, hipVorschau, mu: muQuelltext, muVorschau } };
 })();
 
 // ============================================================================
@@ -54355,7 +54588,7 @@ const VORLAGEN = {
   ant4: { name: 'Text 4 Farben (ANTIC 4)', zeilen: [{ art: 'leer', n: 8, wdh: 3 }, { art: 'modus', m: 4, lms: true, adr: 'bildschirm', wdh: 1 }, { art: 'modus', m: 4, wdh: 23 }, { art: 'jvb' }] },
   gr8: { name: 'Grafik 320×192 (GR.8)', zeilen: [{ art: 'leer', n: 8, wdh: 3 }, { art: 'modus', m: 15, lms: true, adr: 'bildschirm', wdh: 1 }, { art: 'modus', m: 15, wdh: 101 }, { art: 'modus', m: 15, lms: true, adr: 'bildschirm+4080', wdh: 1 }, { art: 'modus', m: 15, wdh: 89 }, { art: 'jvb' }] },
   antE: { name: 'Grafik 160×192, 4 Farben (ANTIC E)', zeilen: [{ art: 'leer', n: 8, wdh: 3 }, { art: 'modus', m: 14, lms: true, adr: 'bildschirm', wdh: 1 }, { art: 'modus', m: 14, wdh: 101 }, { art: 'modus', m: 14, lms: true, adr: 'bildschirm+4080', wdh: 1 }, { art: 'modus', m: 14, wdh: 89 }, { art: 'jvb' }] },
-  status: { name: 'Spielfeld + Statuszeile', zeilen: [{ art: 'leer', n: 8, wdh: 3 }, { art: 'modus', m: 4, lms: true, adr: 'spielfeld', wdh: 1 }, { art: 'modus', m: 4, wdh: 20, dli: false }, { art: 'modus', m: 4, wdh: 1, dli: true }, { art: 'leer', n: 2, wdh: 1 }, { art: 'modus', m: 6, lms: true, adr: 'statuszeile', wdh: 2 }, { art: 'jvb' }] },
+  status: { name: 'Spielfeld + Statuszeile', zeilen: [{ art: 'leer', n: 8, wdh: 3 }, { art: 'modus', m: 4, lms: true, adr: 'spielfeld', wdh: 1 }, { art: 'modus', m: 4, wdh: 20, dli: false }, { art: 'modus', m: 4, wdh: 1, dli: true }, { art: 'leer', n: 2, wdh: 1 }, { art: 'modus', m: 6, lms: true, adr: 'statuszeile', wdh: 1 }, { art: 'jvb' }] },
 };
 let DL = merk.get('dl', null) || { name: 'dlist', breite: 2, zeilen: JSON.parse(JSON.stringify(VORLAGEN.gr0.zeilen)) };
 function dlBytes(z) {
@@ -54412,6 +54645,23 @@ function dlPruefen() {
     const proZeile = Math.round(BYTES[z.m] * (z.hs ? Math.min(1.2, faktor + 0.2) : faktor));
     for (let i = 0; i < wdh; i++) { if ((adr & 0xF000) !== ((adr + proZeile - 1) & 0xF000)) { f.push(['fehler', TT('Bildspeicher überschreitet bei $' + ((adr + proZeile - 1) & 0xF000).toString(16).toUpperCase() + ' eine 4-KB-Grenze – dort eine neue LMS-Zeile setzen.', 'Screen memory crosses a 4 KB boundary at $' + ((adr + proZeile - 1) & 0xF000).toString(16).toUpperCase() + ' – put a new LMS line there.')]); adr = null; break; } adr += proZeile; }
   }
+  // … bei Labels: Wo muss das Label liegen, damit keine Bildzeile über eine 4-KB-Grenze läuft?
+  const stuecke = new Map(); let lab = null, ab = 0;
+  for (const z of DL.zeilen) {
+    if (z.art !== 'modus') continue;
+    const wdh = Math.max(1, z.wdh || 1), pz = Math.round(BYTES[z.m] * (z.hs ? Math.min(1.2, faktor + 0.2) : faktor));
+    if (z.lms) { const m = String(z.adr || 'bildschirm').trim().match(/^([A-Za-z_@?][\w@?.]*)(?:\s*\+\s*(\$[0-9a-f]+|\d+))?$/i); lab = m ? m[1] : null; ab = m && m[2] ? (m[2][0] === '$' ? parseInt(m[2].slice(1), 16) : +m[2]) : 0; }
+    if (lab === null) continue;
+    if (!stuecke.has(lab)) stuecke.set(lab, []);
+    for (let i = 0; i < wdh; i++) { stuecke.get(lab).push([ab, pz]); ab += pz; }
+  }
+  for (const [l, q] of stuecke) {
+    const passt = b => q.every(([a, n]) => ((a + b) & 0xF000) === ((a + b + n - 1) & 0xF000));
+    if (passt(0) && q.every(([a]) => a < 0x1000)) { const n = Math.max(...q.map(([a, k]) => a + k)); if (n > 2048) f.push(['info', TT('„' + l + '“ (' + n + ' Bytes) am besten an eine 4-KB-Grenze legen: org $x000.', '“' + l + '” (' + n + ' bytes) is best placed on a 4 KB boundary: org $x000.')]); continue; }
+    let b = 0; while (b < 0x1000 && !passt(b)) b += 16;
+    f.push(b < 0x1000 ? ['info', TT('„' + l + '“ muss bei $x' + b.toString(16).toUpperCase().padStart(3, '0') + ' beginnen (z. B. org $6' + b.toString(16).toUpperCase().padStart(3, '0') + '), damit keine Bildzeile über eine 4-KB-Grenze läuft.', '“' + l + '” must start at $x' + b.toString(16).toUpperCase().padStart(3, '0') + ' (e.g. org $6' + b.toString(16).toUpperCase().padStart(3, '0') + ') so that no line crosses a 4 KB boundary.')]
+      : ['fehler', TT('„' + l + '“: Egal wo der Bildspeicher liegt, eine Zeile läuft über eine 4-KB-Grenze – dort eine neue LMS-Zeile setzen.', '“' + l + '”: wherever the screen memory is, one line crosses a 4 KB boundary – put a new LMS line there.')]);
+  }
   if (!lmsDa) f.push(['fehler', TT('Keine Zeile mit LMS.', 'No line with LMS.')]);
   return { f, zeilen, bytesDL };
 }
@@ -54421,7 +54671,7 @@ W.WERKZEUGE.displayliste = {
     const neu = () => { merk.set('dl', DL); flaeche.innerHTML = ''; W.WERKZEUGE.displayliste.zeigen(flaeche); };
     // Kopf: Name, Breite, Vorlage
     const kopf = gruppe(TT('Displayliste', 'Display list'));
-    const nm = el('input', 'wzzahl'); nm.value = DL.name; nm.style.width = '120px'; nm.onchange = () => { DL.name = nm.value.trim() || 'dlist'; neu(); };
+    const nm = el('input', 'wzzahl'); nm.value = DL.name; nm.style.width = '120px'; nm.onchange = () => { DL.name = W.labelName(nm.value, 'dlist'); neu(); };
     const br = WAHL(el('select', 'wzwahl')); for (const [v, t] of [[1, TT('schmal (32 Zeichen)', 'narrow (32 chars)')], [2, TT('normal (40 Zeichen)', 'normal (40 chars)')], [3, TT('breit (48 Zeichen)', 'wide (48 chars)')]]) { const o = el('option', null, t); o.value = v; o.selected = v === DL.breite; br.appendChild(o); }
     br.onchange = () => { DL.breite = +br.value; neu(); };
     const vor = WAHL(el('select', 'wzwahl')); vor.appendChild(el('option', null, TT('Vorlage laden …', 'Load template …'))); for (const k in VORLAGEN) { const o = el('option', null, VORLAGEN[k].name); o.value = k; vor.appendChild(o); }
@@ -54479,8 +54729,8 @@ W.WERKZEUGE.displayliste = {
     vg.appendChild(el('div', 'wzbeschr', TT('Weiß links = LMS, Rot rechts = DLI, gestrichelt = Ende eines Standardbildes', 'White left = LMS, red right = DLI, dashed = end of a standard picture')));
     rechts.appendChild(vg);
     const pg = gruppe(TT('Prüfung', 'Check'));
-    if (!p.f.length) pg.appendChild(el('div', 'wzbeschr', '✓ ' + TT('Alles in Ordnung.', 'All fine.')));
-    for (const [art, t] of p.f) { const d = el('div', 'wzbeschr', (art === 'fehler' ? '⛔ ' : '⚠ ') + t); d.style.color = art === 'fehler' ? '#e5534b' : '#d4a72c'; pg.appendChild(d); }
+    if (!p.f.some(x => x[0] !== 'info')) pg.appendChild(el('div', 'wzbeschr', '✓ ' + TT('Alles in Ordnung.', 'All fine.')));
+    for (const [art, t] of p.f) { const d = el('div', 'wzbeschr', (art === 'fehler' ? '⛔ ' : art === 'info' ? 'ℹ ' : '⚠ ') + t); if (art !== 'info') d.style.color = art === 'fehler' ? '#e5534b' : '#d4a72c'; pg.appendChild(d); }
     rechts.appendChild(pg);
     merk.set('dl', DL);
   }
@@ -54558,7 +54808,7 @@ W.WERKZEUGE.zsbild = {
     const neu = () => { flaeche.innerHTML = ''; W.WERKZEUGE.zsbild.zeigen(flaeche); };
     const g = gruppe(TT('Bild laden', 'Load picture'));
     const datei = el('input'); datei.type = 'file'; datei.accept = 'image/*';
-    datei.onchange = () => { const f = datei.files[0]; if (!f) return; const img = new Image(); img.onload = () => { ZB.bild = img; ZB.name = (f.name.replace(/\.[^.]+$/, '').replace(/[^A-Za-z0-9]/g, '') || 'bild'); neu(); }; img.src = URL.createObjectURL(f); };
+    datei.onchange = () => { const f = datei.files[0]; if (!f) return; const img = new Image(); img.onload = () => { ZB.bild = img; ZB.name = W.labelName(f.name.replace(/\.[^.]+$/, ''), 'bild'); neu(); }; img.src = URL.createObjectURL(f); };
     const md = WAHL(el('select', 'wzwahl')); for (const [v, t] of [[2, TT('Textmodus 2 – 1 Farbe, 320 Punkte breit', 'Text mode 2 – 1 colour, 320 pixels wide')], [4, TT('ANTIC 4 – 4 Farben, 160 Punkte breit', 'ANTIC 4 – 4 colours, 160 pixels wide')]]) { const o = el('option', null, t); o.value = v; o.selected = v === ZB.modus; md.appendChild(o); }
     md.onchange = () => { ZB.modus = +md.value; neu(); };
     const sw = el('input'); sw.type = 'range'; sw.min = 10; sw.max = 245; sw.value = ZB.schwelle; sw.oninput = () => { ZB.schwelle = +sw.value; clearTimeout(sw.t); sw.t = setTimeout(neu, 120); };
@@ -56377,6 +56627,8 @@ function codeAnalyse(r) {
   // Einstiege: run, ini, Interrupt-Routinen und Adressen, die als #<label / #>label / mwa #label geladen werden
   const einstiege = new Map();            // adr -> 'haupt' | 'unter' | 'int' | 'ref'
   const intArt = new Map();               // adr -> 'dli' | 'vbi' | 'nmi' | 'irq'
+  const boot = runAdr === null && window.ErisAtr && ErisAtr.bootErkennen ? ErisAtr.bootErkennen(r) : null;
+  if (boot) { einstiege.set(boot.init, 'unter'); einstiege.set(boot.start, 'haupt'); }      // Boot-Kopf: Start bei Ladeadresse+6, dann Init
   if (runAdr !== null) einstiege.set(runAdr, 'haupt');
   for (const a of iniAdr) einstiege.set(a, 'unter');
   for (const d of P.dateien.values()) {
@@ -58140,7 +58392,8 @@ async function durchtesten(r, sekunden, fortschritt) {
   EM.E.aus = false; await new Promise(z => setTimeout(z, 50));
   document.querySelectorAll('.emuoverlay').forEach(ov => ov.style.display = 'none');   // Startbild weg, damit man den Lauf sieht
   if (window.ErisBasic) ErisBasic.ausschalten(emu);
-  emu.kaltstart(); emu.ladeXex(new Uint8Array(r.xex)); emu.angehalten = false;
+  const boot = window.ErisAtr && ErisAtr.bootErkennen ? ErisAtr.bootErkennen(r) : null;
+  emu.kaltstart(); emu.ladeXex(boot ? ErisAtr.bootXex(boot.daten) : new Uint8Array(r.xex)); emu.angehalten = false;
   emu.profil = new Uint32Array(65536); emu.profilN = new Uint32Array(65536); emu.profilI = new Float64Array(65536); emu.profilIN = new Uint32Array(65536); emu.profilCnt = null; emu.profilRuf = null; emu.profilBilder = 0;
   const bilder = Math.round(sekunden * 50), erg = { funde: [], bilder: 0 };
   let codeVorher = null, sMin = 0xFF, stapelVerlauf = [], joy = [0, 0], fire = [0, 0], start = 0, absturz = null, startBild = -1;
