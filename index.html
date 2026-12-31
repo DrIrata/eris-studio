@@ -71,6 +71,8 @@ button { font: inherit; color: inherit; }
 .eintrag .ico.asm { color: var(--akzent); }
 .eintrag .ico.ordner { color: #7aa2d6; }
 .eintrag .name { overflow: hidden; text-overflow: ellipsis; }
+.eintrag .format { color: var(--akzent2); margin-left: auto; padding-left: 8px; font-size: 11px; font-weight: 600; flex: none; }
+.eintrag .format + .stern { margin-left: 8px; flex: none; }
 .eintrag .stern { color: var(--akzent); margin-left: auto; font-size: 11px; }
 .eintrag .geaendert { color: var(--akzent2); margin-left: 4px; }
 .leerhinweis { padding: 14px; color: var(--text3); font-size: 12px; line-height: 1.6; }
@@ -13403,7 +13405,11 @@ window.ErisWoerter = {
 "Die Spur im Emulator abspielen (Schleife)": "Play the track in the emulator (loop)",
 "Noch keine Spur": "No track yet",
 "Gepackte Spur als Datei ins Projekt legen (für ins)": "Put the packed track into the project as a file (for ins)",
-"Als Datei speichern": "Save as a file"
+"Als Datei speichern": "Save as a file",
+"Ausgabe: Diskette (.atr)": "Output: disk (.atr)",
+"Ausgabe: Kassette (.cas)": "Output: tape (.cas)",
+"Ausgabe: Steckmodul (.car/.rom)": "Output: cartridge (.car/.rom)",
+"Ausgabe: Programm (.xex)": "Output: program (.xex)"
 },
 "muster": [
 [
@@ -17836,7 +17842,11 @@ window.ErisWoerterSprachen = {
 "Einzelne Meldungen schaltest du mit „; ok“ im Kommentar der Zeile ab.": "Desactiva un aviso concreto con «; ok» en el comentario de la línea.",
 "Bild → Zeichensatz": "Imagen → juego de caracteres",
 "🗑 Karte leeren": "🗑 Vaciar mapa",
-"Ganze Karte löschen (Zeichen 0 = Leerzeichen). Größe und Zeichensatz bleiben, „Zurück“ holt sie wieder.": "Borrar todo el mapa (carácter 0 = espacio). El tamaño y la fuente se conservan, «Deshacer» lo recupera."
+"Ganze Karte löschen (Zeichen 0 = Leerzeichen). Größe und Zeichensatz bleiben, „Zurück“ holt sie wieder.": "Borrar todo el mapa (carácter 0 = espacio). El tamaño y la fuente se conservan, «Deshacer» lo recupera.",
+"Ausgabe: Diskette (.atr)": "Salida: disco (.atr)",
+"Ausgabe: Kassette (.cas)": "Salida: casete (.cas)",
+"Ausgabe: Steckmodul (.car/.rom)": "Salida: cartucho (.car/.rom)",
+"Ausgabe: Programm (.xex)": "Salida: programa (.xex)"
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "“$1” no está en la carpeta abierta. El navegador solo puede mirar en carpetas que permitas – añade la carpeta superior (p. ej. “Atari”) como carpeta de búsqueda:",
@@ -21237,7 +21247,11 @@ window.ErisWoerterSprachen = {
 "Einzelne Meldungen schaltest du mit „; ok“ im Kommentar der Zeile ab.": "Désactive un message précis avec « ; ok » dans le commentaire de la ligne.",
 "Bild → Zeichensatz": "Image → jeu de caractères",
 "🗑 Karte leeren": "🗑 Vider la carte",
-"Ganze Karte löschen (Zeichen 0 = Leerzeichen). Größe und Zeichensatz bleiben, „Zurück“ holt sie wieder.": "Effacer toute la carte (caractère 0 = espace). La taille et la police restent, « Annuler » la rétablit."
+"Ganze Karte löschen (Zeichen 0 = Leerzeichen). Größe und Zeichensatz bleiben, „Zurück“ holt sie wieder.": "Effacer toute la carte (caractère 0 = espace). La taille et la police restent, « Annuler » la rétablit.",
+"Ausgabe: Diskette (.atr)": "Sortie : disquette (.atr)",
+"Ausgabe: Kassette (.cas)": "Sortie : cassette (.cas)",
+"Ausgabe: Steckmodul (.car/.rom)": "Sortie : cartouche (.car/.rom)",
+"Ausgabe: Programm (.xex)": "Sortie : programme (.xex)"
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "“$1” n'est pas dans le dossier ouvert. Le navigateur ne peut regarder que dans les dossiers que tu autorises – ajoute le dossier parent (p. ex. “Atari”) comme dossier de recherche :",
@@ -24638,7 +24652,11 @@ window.ErisWoerterSprachen = {
 "Einzelne Meldungen schaltest du mit „; ok“ im Kommentar der Zeile ab.": "Pojedyncze komunikaty wyłączysz, pisząc „; ok” w komentarzu wiersza.",
 "Bild → Zeichensatz": "Obraz → zestaw znaków",
 "🗑 Karte leeren": "🗑 Wyczyść mapę",
-"Ganze Karte löschen (Zeichen 0 = Leerzeichen). Größe und Zeichensatz bleiben, „Zurück“ holt sie wieder.": "Wyczyść całą mapę (znak 0 = spacja). Rozmiar i zestaw znaków zostają, „Cofnij” ją przywraca."
+"Ganze Karte löschen (Zeichen 0 = Leerzeichen). Größe und Zeichensatz bleiben, „Zurück“ holt sie wieder.": "Wyczyść całą mapę (znak 0 = spacja). Rozmiar i zestaw znaków zostają, „Cofnij” ją przywraca.",
+"Ausgabe: Diskette (.atr)": "Wynik: dyskietka (.atr)",
+"Ausgabe: Kassette (.cas)": "Wynik: kaseta (.cas)",
+"Ausgabe: Steckmodul (.car/.rom)": "Wynik: kartridż (.car/.rom)",
+"Ausgabe: Programm (.xex)": "Wynik: program (.xex)"
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "„$1” nie znajduje się w otwartym folderze. Przeglądarka może zaglądać tylko do folderów, na które pozwolisz – dodaj folder nadrzędny (np. „Atari”) jako folder wyszukiwania:",
@@ -25171,7 +25189,7 @@ kap('workspace', 'Eris Workspace y proyectos', G.start, `
 </ul>
 <h4>Nuevo proyecto: programa, disquete de arranque, cinta o cartucho</h4>
 <p><b>✨ Nuevo proyecto</b> pide nombre y tipo. Cada plantilla es un solo archivo (variables, display list, programa principal, bucle principal, subrutinas) y funciona al instante con F5: <b>Programa (.xex)</b>, <b>Disquete de arranque (.atr)</b> con cabecera de 6 bytes, <b>Cinta (.cas)</b> con bloques de 128 bytes (600 baudios), <b>Cartucho 8/16 KB (.car)</b> con cabecera en $BFFA y <b>Cartucho XEGS 32 KB</b> con 4 bancos (<code>org $8000,$0000</code> … , cambio con <code>sta $D500</code>).</p>
-<p>El archivo que se genera lo decide la línea <code>; AUSGABE: ATR</code> (o CAS, CAR8, CAR16, XEGS32) en el archivo principal; también puedes ponerla en tus propios proyectos.</p>
+<p>El archivo que se genera lo decide la línea <code>; OUTPUT: ATR</code> (o CAS, CAR8, CAR16, XEGS32) en el archivo principal; también puedes ponerla en tus propios proyectos. En el árbol de archivos, una letra junto a la ★ indica el formato: <b>A</b> = ATR, <b>C</b> = CAS, <b>R</b> = ROM/cartucho, <b>X</b> = XEX.</p>
 <h4>El árbol</h4>
 <ul>
 <li><b>▣</b> = proyecto (carpeta con fuentes), <b>▤</b> = carpeta, <b>◆</b> = archivo fuente, <b>≡</b> = archivo de texto, <b>▶</b> = programa (.xex), <b>◙</b> = disco (.atr).</li>
@@ -25506,7 +25524,7 @@ kap('laufwerke', 'Disco, casete y bus serie', G.emu, `
 <p>En ⚙ Ajustes, <b>«Carga rápida de disco (atajo SIO)»</b> termina al instante las cargas normales del OS. Desactivada, el emulador carga sector a sector por el bus, lo mismo que una unidad real. Los cargadores propios siempre usan el bus real. El indicador arriba a la derecha muestra «💾 D1: carga – sector 123 / 720».</p>
 <h4>Casete (.cas)</h4>
 <p>Arrastra un archivo <b>.cas</b> a la imagen del emulador o cárgalo con 💾. Con la ROM original (⚙) arranca como antes: el emulador mantiene <b>START</b> al encender, espera el pitido y pulsa <b>RETURN</b>. Los bloques entran a 600 baudios, bit a bit por POKEY. El indicador muestra «📼 C: bloque 3 / 10». ⏩ Turbo avanza más rápido. Con Eris-OS una cinta de arranque se carga directamente en memoria y se inicia.</p>
-<p>El menú 🗂 tiene un <b>casete</b>: <b>Insertar …</b> (sin reiniciar, p. ej. para <code>CLOAD</code> o <code>RUN "C:"</code> en el BASIC original), <b>Arrancar …</b>, <b>⏮</b> rebobinar y <b>⏏</b> expulsar. Tus programas con <code>; AUSGABE: CAS</code> se generan como archivos .cas reales.</p>`);
+<p>El menú 🗂 tiene un <b>casete</b>: <b>Insertar …</b> (sin reiniciar, p. ej. para <code>CLOAD</code> o <code>RUN "C:"</code> en el BASIC original), <b>Arrancar …</b>, <b>⏮</b> rebobinar y <b>⏏</b> expulsar. Tus programas con <code>; OUTPUT: CAS</code> se generan como archivos .cas reales.</p>`);
 
 kap('fujinet', 'FujiNet', G.emu, `
 <p>Eris Studio tiene un <b>FujiNet</b> integrado – el dispositivo Wi-Fi para el Atari, con una interfaz moderna. Se enciende y apaga con 🛜 en la barra del emulador; al encenderlo se abre la ventana de FujiNet (Esc la cierra, FujiNet sigue encendido).</p>
@@ -26164,7 +26182,7 @@ kap('workspace', 'Eris Workspace et projets', G.start, `
 </ul>
 <h4>Nouveau projet : programme, disquette de boot, cassette ou cartouche</h4>
 <p><b>✨ Nouveau projet</b> demande un nom et un type. Chaque modèle tient dans un fichier (variables, display list, programme principal, boucle principale, sous-programmes) et tourne aussitôt avec F5 : <b>Programme (.xex)</b>, <b>Disquette de boot (.atr)</b> avec en-tête de 6 octets, <b>Cassette (.cas)</b> avec blocs de 128 octets (600 bauds), <b>Cartouche 8/16 Ko (.car)</b> avec en-tête en $BFFA et <b>Cartouche XEGS 32 Ko</b> à 4 banques (<code>org $8000,$0000</code> … , changement avec <code>sta $D500</code>).</p>
-<p>Le fichier produit est choisi par la ligne <code>; AUSGABE: ATR</code> (ou CAS, CAR8, CAR16, XEGS32) dans le fichier principal – tu peux aussi l'ajouter à tes propres projets.</p>
+<p>Le fichier produit est choisi par la ligne <code>; OUTPUT: ATR</code> (ou CAS, CAR8, CAR16, XEGS32) dans le fichier principal – tu peux aussi l'ajouter à tes propres projets. Dans l'arborescence, une lettre à côté de la ★ indique le format : <b>A</b> = ATR, <b>C</b> = CAS, <b>R</b> = ROM/cartouche, <b>X</b> = XEX.</p>
 <h4>L'arbre</h4>
 <ul>
 <li><b>▣</b> = projet (dossier avec sources), <b>▤</b> = dossier, <b>◆</b> = fichier source, <b>≡</b> = fichier texte, <b>▶</b> = programme (.xex), <b>◙</b> = disquette (.atr).</li>
@@ -26499,7 +26517,7 @@ kap('laufwerke', 'Disquette, cassette et bus série', G.emu, `
 <p>Dans ⚙ Réglages, <b>« Chargement rapide de disquette (raccourci SIO) »</b> termine aussitôt les chargements normaux de l'OS. Désactivé, l'émulateur lit secteur par secteur sur le bus, aussi longtemps qu'un vrai lecteur. Les chargeurs personnels utilisent toujours le vrai bus. Le badge en haut à droite affiche « 💾 D1: chargement – secteur 123 / 720 ».</p>
 <h4>Magnétophone (.cas)</h4>
 <p>Glisse un fichier <b>.cas</b> sur l'image de l'émulateur ou charge-le avec 💾. Avec la ROM d'origine (⚙), il démarre comme autrefois : l'émulateur maintient <b>START</b> à l'allumage, attend le bip et appuie sur <b>RETURN</b>. Les blocs arrivent à 600 bauds, bit par bit via POKEY. Le badge affiche « 📼 C: bloc 3 / 10 ». ⏩ Turbo accélère. Avec Eris-OS, une cassette de démarrage est chargée directement en mémoire et lancée.</p>
-<p>Le menu 🗂 contient un <b>magnétophone</b> : <b>Insérer …</b> (sans redémarrage, p. ex. pour <code>CLOAD</code> ou <code>RUN "C:"</code> dans le BASIC d'origine), <b>Démarrer …</b>, <b>⏮</b> rembobiner et <b>⏏</b> éjecter. Tes programmes avec <code>; AUSGABE: CAS</code> sont générés en vrais fichiers .cas.</p>`);
+<p>Le menu 🗂 contient un <b>magnétophone</b> : <b>Insérer …</b> (sans redémarrage, p. ex. pour <code>CLOAD</code> ou <code>RUN "C:"</code> dans le BASIC d'origine), <b>Démarrer …</b>, <b>⏮</b> rembobiner et <b>⏏</b> éjecter. Tes programmes avec <code>; OUTPUT: CAS</code> sont générés en vrais fichiers .cas.</p>`);
 
 kap('fujinet', 'FujiNet', G.emu, `
 <p>Eris Studio contient un <b>FujiNet</b> intégré – le périphérique Wi-Fi pour l'Atari, avec une interface moderne. On l'active et le désactive avec 🛜 dans la barre de l'émulateur ; l'activation ouvre la fenêtre FujiNet (Échap la ferme, FujiNet reste actif).</p>
@@ -27157,7 +27175,7 @@ kap('workspace', 'Eris Workspace i projekty', G.start, `
 </ul>
 <h4>Nowy projekt: program, dyskietka startowa, kaseta lub moduł</h4>
 <p><b>✨ Nowy projekt</b> pyta o nazwę i rodzaj. Każdy szablon to jeden plik (zmienne, display list, program główny, pętla główna, podprogramy) i od razu działa z F5: <b>Program (.xex)</b>, <b>Dyskietka startowa (.atr)</b> z 6-bajtowym nagłówkiem, <b>Kaseta (.cas)</b> z blokami po 128 bajtów (600 bodów), <b>Moduł 8/16 KB (.car)</b> z nagłówkiem pod $BFFA oraz <b>Moduł XEGS 32 KB</b> z 4 bankami (<code>org $8000,$0000</code> … , przełączanie <code>sta $D500</code>).</p>
-<p>O tym, jaki plik powstaje, decyduje wiersz <code>; AUSGABE: ATR</code> (lub CAS, CAR8, CAR16, XEGS32) w pliku głównym – można go dopisać także do własnych projektów.</p>
+<p>O tym, jaki plik powstaje, decyduje wiersz <code>; OUTPUT: ATR</code> (lub CAS, CAR8, CAR16, XEGS32) w pliku głównym – można go dopisać także do własnych projektów. W drzewie plików litera obok ★ pokazuje format: <b>A</b> = ATR, <b>C</b> = CAS, <b>R</b> = ROM/kartridż, <b>X</b> = XEX.</p>
 <h4>Drzewo</h4>
 <ul>
 <li><b>▣</b> = projekt (folder ze źródłami), <b>▤</b> = folder, <b>◆</b> = plik źródłowy, <b>≡</b> = plik tekstowy, <b>▶</b> = program (.xex), <b>◙</b> = dyskietka (.atr).</li>
@@ -27492,7 +27510,7 @@ kap('laufwerke', 'Dyskietka, kaseta i magistrala szeregowa', G.emu, `
 <p>W ⚙ Ustawieniach opcja <b>„Szybkie ładowanie z dyskietki (skrót SIO)”</b> natychmiast kończy zwykłe ładowanie przez OS. Po wyłączeniu emulator czyta sektor po sektorze przez magistralę, tak długo jak prawdziwa stacja. Własne loadery zawsze używają prawdziwej magistrali. Znaczek w prawym górnym rogu obrazu pokazuje „💾 D1: ładuje – sektor 123 / 720”.</p>
 <h4>Magnetofon (.cas)</h4>
 <p>Plik <b>.cas</b> przeciągnij na obraz emulatora lub wczytaj przez 💾. Z oryginalnym ROM-em (⚙) startuje jak dawniej: emulator przytrzymuje <b>START</b> przy włączeniu, czeka na sygnał dźwiękowy i naciska <b>RETURN</b>. Bloki wczytują się z prędkością 600 bodów, bit po bicie przez POKEY. Znaczek pokazuje „📼 C: blok 3 / 10”. ⏩ Turbo przyspiesza. Z Eris-OS kaseta startowa jest ładowana wprost do pamięci i uruchamiana.</p>
-<p>W menu 🗂 jest <b>magnetofon</b>: <b>Włóż …</b> (bez restartu, np. dla <code>CLOAD</code> lub <code>RUN "C:"</code> w oryginalnym BASIC-u), <b>Uruchom …</b>, <b>⏮</b> przewiń na początek i <b>⏏</b> wysuń. Własne programy z <code>; AUSGABE: CAS</code> są budowane jako prawdziwe pliki .cas.</p>`);
+<p>W menu 🗂 jest <b>magnetofon</b>: <b>Włóż …</b> (bez restartu, np. dla <code>CLOAD</code> lub <code>RUN "C:"</code> w oryginalnym BASIC-u), <b>Uruchom …</b>, <b>⏮</b> przewiń na początek i <b>⏏</b> wysuń. Własne programy z <code>; OUTPUT: CAS</code> są budowane jako prawdziwe pliki .cas.</p>`);
 
 kap('fujinet', 'FujiNet', G.emu, `
 <p>Eris Studio ma wbudowany <b>FujiNet</b> – urządzenie Wi-Fi dla Atari, z nowoczesnym interfejsem. Włączasz i wyłączasz go przez 🛜 na pasku emulatora; włączenie otwiera okno FujiNet (Esc je zamyka, FujiNet pozostaje włączony).</p>
@@ -28270,7 +28288,7 @@ kap('workspace', 'Eris Workspace and projects', G.start, `
 <li><b>🎮 Cartridge 8 KB / 16 KB (.car)</b> – ROM at $A000 or $8000, cartridge header at $BFFA (start, options, init).</li>
 <li><b>🎮 XEGS cartridge 32 KB (.car)</b> – 4 banks: <code>org $8000,$0000</code> … <code>$4000</code> for banks 0–2, <code>org $A000,$6000</code> for the fixed bank 3; switch with <code>sta $D500</code>.</li>
 </ul>
-<p>Which file the build produces is set by the line <code>; AUSGABE: ATR</code> (or CAS, CAR8, CAR16, XEGS32) in the main file – you can put it into your own projects too. F5 starts the result accordingly: disk in D1, tape, or the cartridge gets plugged in.</p>
+<p>Which file the build produces is set by the line <code>; OUTPUT: ATR</code> (or CAS, CAR8, CAR16, XEGS32) in the main file – you can put it into your own projects too. F5 starts the result accordingly: disk in D1, tape, or the cartridge gets plugged in. The file tree shows the format as a letter next to the ★: <b>A</b> = ATR, <b>C</b> = CAS, <b>R</b> = ROM/cartridge, <b>X</b> = XEX.</p>
 <p>Eris Studio recognizes your own boot programs by <code>opt h-</code> and the boot header at the start (flag, number of 128-byte blocks, load address, init address). F5 starts them as if booting from tape or disk.</p>
 <p><b>ROM from the MADS OPTs:</b> with <code>opt f+h-</code> (no Atari header, fill the gaps) and the cartridge header at <code>$BFFA</code> Eris detects by itself that you are building a cartridge: 8 KB from <code>$A000</code> or 16 KB from <code>$8000</code>. It then writes <i>name.rom</i> instead of <i>name.xex</i>, and F5 plugs the cartridge into the emulator. <b>Banked cartridges:</b> simply write the banks one after another, each with its own <code>org $8000</code> (XEGS: 8 KB banks, the last one at <code>$A000</code>; MegaCart: 16 KB banks) or <code>org $A000</code> (Atarimax). Every bank must be completely filled, e.g. with <code>:($A000-*) .byte $FF</code>. Eris detects the type and does not report the repeated addresses as an overlap.</p>
 <h4>The tree</h4>
@@ -28743,7 +28761,7 @@ kap('laufwerke', 'Disk, cassette and serial bus', G.emu, `
 <p>Under ⚙ Settings, <b>“Fast disk loading (SIO shortcut)”</b> finishes normal OS loads at once. Switched off, the emulator loads sector by sector over the bus, as long as a real drive takes. Custom loaders always use the real bus. The badge at the top right of the screen shows “💾 D1: loading – sector 123 / 720”.</p>
 <h4>Cassette recorder (.cas)</h4>
 <p>Drag a <b>.cas</b> file onto the emulator screen or load it with 💾. With the original ROM (⚙) it boots like back then: the emulator holds <b>START</b> at power-on, waits for the beep and presses <b>RETURN</b>. The blocks then come in at 600 baud, bit by bit through POKEY. The badge shows “📼 C: block 3 / 10”. ⏩ Turbo fast-forwards. With Eris OS a boot tape is loaded straight into memory and started.</p>
-<p>The 🗂 menu has a <b>cassette recorder</b>: <b>Insert …</b> (no restart, e.g. for <code>CLOAD</code> or <code>RUN "C:"</code> in the original BASIC), <b>Boot …</b>, <b>⏮</b> rewind and <b>⏏</b> eject. Your own programs with <code>; AUSGABE: CAS</code> are built as real .cas files.</p>`);
+<p>The 🗂 menu has a <b>cassette recorder</b>: <b>Insert …</b> (no restart, e.g. for <code>CLOAD</code> or <code>RUN "C:"</code> in the original BASIC), <b>Boot …</b>, <b>⏮</b> rewind and <b>⏏</b> eject. Your own programs with <code>; OUTPUT: CAS</code> are built as real .cas files.</p>`);
 
 kap('fujinet', 'FujiNet', G.emu, `
 <p>Eris Studio has a built-in <b>FujiNet</b> – the Wi-Fi device for the Atari, with a modern interface. Switch it on and off with 🛜 in the emulator bar; switching on opens the FujiNet window (Esc closes it, FujiNet stays on).</p>
@@ -29798,7 +29816,7 @@ const HILFE = [
 <li><b>🎮 Steckmodul 8 KB / 16 KB (.car)</b> – ROM bei $A000 bzw. $8000, Modulkopf bei $BFFA (Start, Optionen, Init).</li>
 <li><b>🎮 XEGS-Modul 32 KB (.car)</b> – 4 Bänke: <code>org $8000,$0000</code> … <code>$4000</code> für Bank 0–2, <code>org $A000,$6000</code> für die feste Bank 3; umschalten mit <code>sta $D500</code>.</li>
 </ul>
-<p>Welche Datei beim Bauen entsteht, bestimmt die Zeile <code>; AUSGABE: ATR</code> (bzw. CAS, CAR8, CAR16, XEGS32) in der Hauptdatei – die kannst du auch in eigene Projekte schreiben. F5 startet das Ergebnis passend: Diskette in D1, Kassette, oder das Modul wird eingesteckt.</p>
+<p>Welche Datei beim Bauen entsteht, bestimmt die Zeile <code>; AUSGABE: ATR</code> (bzw. CAS, CAR8, CAR16, XEGS32, auf Englisch geht auch <code>; OUTPUT: ATR</code>) in der Hauptdatei – die kannst du auch in eigene Projekte schreiben. F5 startet das Ergebnis passend: Diskette in D1, Kassette, oder das Modul wird eingesteckt. Im Dateibaum steht das Format als Buchstabe neben dem ★: <b>A</b> = ATR, <b>C</b> = CAS, <b>R</b> = ROM/Steckmodul, <b>X</b> = XEX.</p>
 <p>Eigene Boot-Programme mit <code>opt h-</code> und Boot-Kopf am Anfang (Kennung, Zahl der 128-Byte-Blöcke, Ladeadresse, Init-Adresse) erkennt Eris Studio von selbst. F5 startet sie wie beim Booten von Kassette oder Diskette.</p>
 <p><b>ROM aus den MADS-OPTs:</b> Mit <code>opt f+h-</code> (kein Atari-Kopf, Lücken füllen) und dem Modulkopf bei <code>$BFFA</code> erkennt Eris selbst, dass ein Steckmodul entsteht: 8 KB ab <code>$A000</code> oder 16 KB ab <code>$8000</code>. Es schreibt dann <i>name.rom</i> statt <i>name.xex</i>, und F5 steckt das Modul in den Emulator. <b>Bank-Module:</b> Mehrere Bänke schreibst du einfach hintereinander, jede wieder mit <code>org $8000</code> (XEGS: 8-KB-Bänke, die letzte bei <code>$A000</code>; MegaCart: 16-KB-Bänke) oder <code>org $A000</code> (Atarimax). Jede Bank muss ganz gefüllt sein, z. B. mit <code>:($A000-*) .byte $FF</code>. Eris erkennt den Typ und meldet die gleichen Adressen dann nicht als Überschneidung.</p>
 <h4>Der Baum</h4>
@@ -40383,7 +40401,7 @@ function baumZeichnen() {
       e.appendChild(el('span', 'ico datei ' + dateiArt(d.name) + (asm ? ' asm' : ''), asm ? '◆' : ext === 'xex' ? '▶' : ext === 'atr' ? '◙' : ext === 'lab' ? '#' : ext === 'rmt' ? '♫' : /^(fnt|set|chr)$/.test(ext) ? 'A' : /^(mic|pic|gr8|gr15)$/.test(ext) ? '▦' : ext === 'txt' || ext === 'md' ? '≡' : '·'));
       e.appendChild(el('span', 'name', d.name));
       if (d.geaendert) e.appendChild(el('span', 'geaendert', '●'));
-      if (d.pfad === P.haupt) { const s = el('span', 'stern', '★'); s.title = 'Hauptdatei (wird gebaut)'; e.appendChild(s); }
+      if (d.pfad === P.haupt) { const f = ausgabeBuchstabe(), a = el('span', 'format', f); a.dataset.format = f; a.title = AUSGABEFORMATE[f] || ''; e.appendChild(a); const s = el('span', 'stern', '★'); s.title = 'Hauptdatei (wird gebaut)'; e.appendChild(s); }
       e.onclick = async () => {
         P.gewOrdner = d.pfad.split('/').slice(0, -1).join('/'); baumAuswahl = { pfad: d.pfad, ordner: false };
         if (d.text !== null || TEXTENDUNGEN.test(d.name)) { await projektSicherstellen(d.pfad); oeffne(d.pfad); }
@@ -40524,7 +40542,7 @@ async function projektAktivieren(name) {
 }
 // ---------------------------------------------------------------- Projektvorlagen: XEX, Bootdiskette, Kassette, Steckmodule
 // Peters Style: alles in einer Datei, zuerst Variablen, dann Displayliste, Hauptprogramm, Hauptschleife, Unterprogramme.
-// Die Zeile „; AUSGABE: …“ sagt dem Bauen, welche Datei entsteht (ATR, CAS, CAR).
+// Die Zeile „; AUSGABE: …“ (englisch „; OUTPUT: …“, beides gilt immer) sagt dem Bauen, welche Datei entsteht (ATR, CAS, CAR).
 const PROJEKTARTEN = [
   ['XEX', '💾 Programm (.xex)', 'Normales Programm, wird von DOS oder direkt geladen – Start bei $2000', 'Normal program, loaded by DOS or directly – starts at $2000'],
   ['ATR', '💿 Bootdiskette (.atr)', 'Bootet direkt von Diskette, ohne DOS (Bootsektoren mit Kopf)', 'Boots straight from disk, without DOS (boot sectors with header)'],
@@ -40536,7 +40554,7 @@ const PROJEKTARTEN = [
 function projektVorlage(art, name) {
   const en = !!(window.ErisSprache && ErisSprache.englisch()), L = (de, e) => en ? e : de;
   if (art === 'XEX') return VORLAGE.replace(/Neues Projekt|New project/, name);
-  const kopf = (titel, zeilen) => [';=====================================================================', '; ' + name + ' – ' + titel, ...zeilen.map(z => '; ' + z), ';=====================================================================', '; AUSGABE: ' + art, ''];
+  const kopf = (titel, zeilen) => [';=====================================================================', '; ' + name + ' – ' + titel, ...zeilen.map(z => '; ' + z), ';=====================================================================', '; ' + L('AUSGABE', 'OUTPUT') + ': ' + art, ''];
   const variablen = (extra) => [
     ';--------------------------------------------------------- ' + L('Variablen', 'Variables'),
     'sdmctl\t= $022F\t\t; ' + L('DMA-Schatten', 'DMA shadow'),
@@ -41249,6 +41267,7 @@ async function bauen(danachStarten) {
   const rohAtr = !!(r.datei && r.datei.length > 16 && r.datei[0] === 0x96 && r.datei[1] === 0x02 && r.datei !== r.xex);
   const rom = window.ErisAtr && ErisAtr.romErkennen ? ErisAtr.romErkennen(r, wudsnEndung) : null, istRom = !!(rom && rom.endung);   // OPT f+h-: Steckmodul statt .xex
   const xexName = P.haupt.replace(/\.[^.\/]+$/, '') + (rohAtr ? '.atr' : istRom ? rom.endung : wudsnEndung && /^(xex|com|exe|bin|obx|atr)$/i.test(wudsnEndung) && r.datei !== r.xex ? '.' + wudsnEndung.toLowerCase() : '.xex');
+  speicher.set('gebautart.' + P.name + '/' + P.haupt, rohAtr ? 'A' : istRom ? 'R' : 'X'); ausgabeBuchstabeZeigen();
   const labName = P.haupt.replace(/\.[^.\/]+$/, '') + '.lab';
   let geschrieben = false;
   const sonderAusgabe = ausgabeArt();      // Bootdiskette, Kassette, Steckmodul: keine .xex schreiben
@@ -41294,7 +41313,7 @@ async function bauen(danachStarten) {
   if (danachStarten && r.asm && r.asm.hat816) konsole(T('ℹ Das Programm nutzt 65816-Befehle (opt c+). Der Emulator hier rechnet mit einem 6502 und kann sie nicht ausführen.', 'ℹ The program uses 65816 instructions (opt c+). The emulator here has a 6502 and cannot run them.'), 'info');
   const boot = ErisAtr.bootErkennen(r);
   if (boot) {
-    konsole(T('📼 Boot-Programm erkannt (opt h- mit Boot-Kopf): lädt nach $' + boot.von.toString(16).toUpperCase() + ', F5 startet es so, wie der Atari von Kassette oder Diskette bootet. Für eine fertige .cas oder .atr oben in den Quelltext schreiben: „; AUSGABE: CAS“ oder „; AUSGABE: ATR“.', '📼 Boot program detected (opt h- with a boot header): loads to $' + boot.von.toString(16).toUpperCase() + ', F5 starts it the way the Atari boots from tape or disk. For a ready-made .cas or .atr add this line at the top of the source: “; AUSGABE: CAS” or “; AUSGABE: ATR”.'), 'info');
+    konsole(T('📼 Boot-Programm erkannt (opt h- mit Boot-Kopf): lädt nach $' + boot.von.toString(16).toUpperCase() + ', F5 startet es so, wie der Atari von Kassette oder Diskette bootet. Für eine fertige .cas oder .atr oben in den Quelltext schreiben: „; AUSGABE: CAS“ oder „; AUSGABE: ATR“.', '📼 Boot program detected (opt h- with a boot header): loads to $' + boot.von.toString(16).toUpperCase() + ', F5 starts it the way the Atari boots from tape or disk. For a ready-made .cas or .atr add this line at the top of the source: “; OUTPUT: CAS” or “; OUTPUT: ATR”.'), 'info');
     if (danachStarten) starten(boot.passt ? ErisAtr.bootXex(boot.daten) : ausgabeBauen(r, 'ATR').bytes, xexName);
     return r;
   }
@@ -41309,9 +41328,29 @@ function modulStarten(r, bytes, name, typ) {
 // ---------------------------------------------------------------- Ausgabe: Bootdiskette (ATR), Kassette (CAS), Steckmodul (CAR)
 function ausgabeArt() {
   const d = P.dateien.get(P.haupt); if (!d) return null;
-  const m = textVon(d).slice(0, 20000).match(/^\s*;\s*AUSGABE\s*:\s*(XEX|ATR|CAS|CAR8|CAR16|XEGS32)\b/im);
-  return m && m[1].toUpperCase() !== 'XEX' ? m[1].toUpperCase() : null;
+  const m = ausgabeZeile(d);
+  return m && m !== 'XEX' ? m : null;
 }
+function ausgabeZeile(d) {
+  const m = textVon(d).slice(0, 20000).match(/^\s*;\s*(?:AUSGABE|OUTPUT)\s*:\s*(XEX|ATR|CAS|CAR8|CAR16|XEGS32)\b/im);
+  return m ? m[1].toUpperCase() : null;
+}
+// Buchstabe im Dateibaum neben dem Stern: was beim Bauen herauskommt (A = ATR, C = CAS, R = ROM/Steckmodul, X = XEX).
+// Ohne die Zeile „; OUTPUT: …“ gilt, was das letzte Bauen ergeben hat (z. B. Steckmodul durch opt h-).
+const AUSGABEFORMATE = { A: 'Ausgabe: Diskette (.atr)', C: 'Ausgabe: Kassette (.cas)', R: 'Ausgabe: Steckmodul (.car/.rom)', X: 'Ausgabe: Programm (.xex)' };
+function ausgabeBuchstabe() {
+  const d = P.dateien.get(P.haupt); if (!d) return '';
+  if (BASENDUNG.test(P.haupt) && basicArt(P.haupt) === 'atari') return '';
+  const z = d.text !== null || d.doc ? ausgabeZeile(d) : null;
+  if (z) return z === 'XEX' ? 'X' : z === 'ATR' ? 'A' : z === 'CAS' ? 'C' : 'R';
+  return speicher.get('gebautart.' + P.name + '/' + P.haupt, 'X');
+}
+function ausgabeBuchstabeZeigen() {
+  const s = $('#baum .format'); if (!s) return;
+  const b = ausgabeBuchstabe(); if (s.dataset.format === b) return;
+  s.dataset.format = b; s.textContent = b; s.title = AUSGABEFORMATE[b] || '';
+}
+{ let zeit = 0; editor.on('change', () => { if (P.aktiv !== P.haupt) return; clearTimeout(zeit); zeit = setTimeout(ausgabeBuchstabeZeigen, 300); }); }
 function ausgabeBauen(r, art) {
   const segs = r.asm.segs.filter(s => s.ende > s.start);
   if (!segs.length) return { fehler: 'Kein Code erzeugt' };
@@ -49637,7 +49676,7 @@ function pruefen(r) {
   const nmiVektor = alle.some(x => SCHREIBT.has(x.befehl) && [0xFFFA, 0xFFFB].includes(wertVon(schreibZiel(x.befehl, x.operand))));   // eigener NMI-Vektor (OS-ROM aus)
 
   // Steckmodul (OPT h- oder „; AUSGABE: CAR8“): startet über den Modulkopf bei $BFFA, BASIC ist dann ohnehin weg
-  const istModul = !!(window.ErisAtr && ErisAtr.romErkennen && ErisAtr.romErkennen(r)) || dateien.some(f => /^\s*;\s*AUSGABE\s*:\s*(CAR8|CAR16|XEGS32)\b/im.test((f.d && f.d.text) || f.text || ''));
+  const istModul = !!(window.ErisAtr && ErisAtr.romErkennen && ErisAtr.romErkennen(r)) || dateien.some(f => /^\s*;\s*(?:AUSGABE|OUTPUT)\s*:\s*(CAR8|CAR16|XEGS32)\b/im.test((f.d && f.d.text) || f.text || ''));
   // ---- 1. run / ini
   const istBoot = !!(window.ErisAtr && ErisAtr.bootErkennen && ErisAtr.bootErkennen(r));      // Boot-Kassette/-Diskette: startet über den Boot-Kopf
   if (r.ok && !istModul && !istBoot && segs.length && !segs.some(s => s.start <= 0x2E1 && s.ende > 0x2E0) && !segs.some(s => s.start <= 0x2E3 && s.ende > 0x2E2))
