@@ -2896,6 +2896,8 @@ class Assembler {
       const k = sc.slice(0, i).concat([n]).join('.');
       if (k in this.laengen) return this.laengen[k];
     }
+    // gewöhnliches Label ohne Block (.proc, .local, .array …): Länge 0, wie bei MADS (gemeldet von ascrnet, AtariAge)
+    for (let i = sc.length; i >= 0; i--) if (sc.slice(0, i).concat([n]).join('.') in this.sym) return 0;
     if (this.letzter) throw new AsmFehler('.len: unbekannter Block ' + n);
     this.unbekannt = true; return 0;
   }
@@ -3289,7 +3291,21 @@ class Assembler {
     if (rep !== null) {
       const n = this.wertMuss(z, rep); this.wiederTiefe++;
       if (/\.r\b/i.test(arg)) arg = arg.replace(/(^|[^\w.@?])\.r(?![\w.])/gi, '$1#');
-      for (let k = 0; k < n; k++) {
+      // Füllbytes wie „:8175 .byte $ff“: jede Wiederholung gleich – einmal rechnen, dann die Bytes vervielfachen.
+      // Sonst dauert ein Modul mit 127 gefüllten Bänken mehrere Sekunden (gemeldet von ascrnet, AtariAge)
+      let ab = 0;
+      if (n > 32 && /^(?:\.byte|\.by|dta|\.word|\.wo|\.db|\.dw)$/.test(mn) && /^[\w$%\s,()\[\]+]+$/.test(arg) && !/%%|\brnd\b/i.test(arg) && !this.rl && !this.sdx && !this.feld && this.ladepc !== null && !this.makroVon(mn)) {
+        this.zeile(z, { label: null, mn, arg, rep: null }); ab = 1;
+        const s = this.segs[this.segs.length - 1], von = s.daten.length, pc0 = this.pc, lade0 = this.ladepc;
+        this.zeile(z, { label: null, mn, arg, rep: null }); ab = 2;
+        const je = s.daten.length - von, rest = (n - 2) * je;
+        if (je > 0 && je < 256 && s === this.segs[this.segs.length - 1] && this.pc === pc0 + je && this.ladepc === lade0 + je && this.pc + rest <= 0x10000 && this.ladepc + rest <= 0x10000) {
+          const bs = s.daten.slice(von), ort = this.letzter && this.z ? { f: this.z.f, n: this.z.n } : null;
+          for (let k = 2; k < n; k++) { if (ort) this.quelle[this.pc] = ort; for (let j = 0; j < je; j++) s.daten.push(bs[j]); this.pc += je; this.ladepc += je; }
+          s.ende = this.ladepc; s.pcEnde = this.pc; ab = n;
+        }
+      }
+      for (let k = ab; k < n; k++) {
         // '#' wird zum Zähler, ausser direkt als Immediate-Zeichen eines Befehls; %%1 und name:1 meinen ebenfalls den Zähler
         let a = arg.replace(/%%1(?!\d)|(?<=[A-Za-z_?])\d*:1(?!\d)/g, x => x.replace(/%%1|:1/, String(k)));
         if (!(MNEMONICS.has(mn.slice(0, 3)) && /^#/.test(a))) a = a.replace(/#/g, String(k));
@@ -41246,7 +41262,7 @@ async function bauen(danachStarten) {
     if (d.text === null && !d.doc) { fehlend.add('\u0000' + d.pfad); alsQuelle.add(d.pfad); return null; }     // mit icl eingebunden = Quelltext, egal welche Endung (.pmf, .hcl …)
     return alsBytesText(textVon(d), d.enc);
   };
-  let r, t0 = performance.now();
+  let r, t0 = performance.now(); const standBau = textStand, hauptBau = P.haupt;
   for (let runde = 0; runde < 40; runde++) {
     fehlend.clear(); nichtDa.clear();
     r = ErisAsm.assemble(leser, hauptName);
@@ -41290,6 +41306,7 @@ async function bauen(danachStarten) {
   P.ergebnis = r;
   laeuft = false;
   problemeZeigen(r);
+  taktBau = { haupt: hauptBau, stand: standBau, r, ms: performance.now() - t0 };   // fürs Zählen der Takte beim Markieren
   if (r.ok) { r.osBau = sonderArt(r) === 'OS'; if (r.asm) r.asm.osBau = r.osBau; }   // Betriebssystem: $C000–$FFFF ist dann sein ROM und keine Gefahr
   speicherkarte(r);
   if (window.ErisFehlersuche) setTimeout(() => ErisFehlersuche.zeichnen(), 0);
@@ -41350,6 +41367,10 @@ async function bauen(danachStarten) {
     if (an && window.ErisFehlersuche && ErisFehlersuche.bereinigungAktualisieren) setTimeout(() => { try { ErisFehlersuche.bereinigungAktualisieren(); } catch (e) { } }, 40); }
   // Ausgabe als Bootdiskette, Kassette oder Steckmodul (Zeile „; AUSGABE: ATR|CAS|CAR8|CAR16|XEGS32“ in der Hauptdatei)
   const art = sonderAusgabe;
+  if (!art) {
+    const dh = P.dateien.get(P.haupt), um = dh && textVon(dh).slice(0, 20000).match(/^\s*;\s*(?:AUSGABE|OUTPUT)\s*:\s*([A-Za-z][\w]*)/im);
+    if (um && !ausgabeZeile(dh)) konsole(T('ℹ Das Ausgabeformat „' + um[1] + '“ kennt Eris nicht und nimmt das, was der Code ergibt. Möglich sind: XEX, ATR, CAS, CAR8, CAR16, XEGS32, OS. Module mit Bänken (opt h-) erkennt Eris ohne diese Zeile.', 'ℹ Eris does not know the output format “' + um[1] + '” and uses what the code produces. Possible: XEX, ATR, CAS, CAR8, CAR16, XEGS32, OS. Banked cartridges (opt h-) are detected without this line.'), 'info');
+  }
   if (art === 'OS') { speicher.set('gebautart.' + P.name + '/' + P.haupt, 'O'); ausgabeBuchstabeZeigen(); }
   if (art) {
     const aus = ausgabeBauen(r, art);
@@ -41873,7 +41894,9 @@ function speicherkarte(r) {
 // Liegen alle Blöcke noch an denselben Adressen, werden nur die geänderten Bytes in den Speicher des
 // laufenden Atari geschrieben – und zwar nur dort, wo noch der alte Wert steht (was dein Programm
 // inzwischen selbst geändert hat, bleibt unangetastet; Bänke, die gerade nicht eingeblendet sind, auch).
-let liveZeit = 0;
+let textStand = 0;   // zählt jede Textänderung (für Zwischenergebnisse)
+editor.on('change', () => { textStand++; });
+let liveZeit = 0, liveDauer = 0;   // liveDauer: bei großen Programmen seltener nachbauen, damit Tippen flüssig bleibt
 function xexBloecke(x) {
   const out = []; let i = 0;
   while (x && i + 4 <= x.length) {
@@ -41894,7 +41917,7 @@ async function liveVersuch() {
     if (d.text === null && !d.doc) { fehlt = true; return null; }
     return alsBytesText(textVon(d), d.enc);
   };
-  let r; try { r = ErisAsm.assemble(leser, P.haupt); } catch (e) { return; }
+  const lt0 = performance.now(); let r; try { r = ErisAsm.assemble(leser, P.haupt); } catch (e) { return; } finally { liveDauer = performance.now() - lt0; }
   if (fehlt || !r.ok || !r.xex) return;
   const A = xexBloecke(alt.xex), B = xexBloecke(r.xex);
   if (A.length !== B.length || A.some((b, i) => b.von !== B[i].von || b.bis !== B[i].bis)) { status('⚡ Live: das Programm hat sich verschoben – F5 baut und startet neu'); return; }
@@ -41922,7 +41945,7 @@ async function liveVersuch() {
   status('⚡ Live: ' + n + T(' Byte' + (n === 1 ? '' : 's') + ' übernommen', ' byte' + (n === 1 ? '' : 's') + ' applied') + (zl.length ? T(' (Zeile ', ' (line ') + zl.slice(0, 5).join(', ') + (zl.length > 5 ? ' …' : '') + ')' : '') + (uebersprungen ? ', ' + uebersprungen + T(' übersprungen (vom Programm geändert oder Bank nicht eingeblendet)', ' skipped (changed by the program or bank not switched in)') : ''), 'ok');
   if (!EM.E.laeuft) EM.dbgZeichnen();
 }
-editor.on('change', () => { clearTimeout(liveZeit); liveZeit = setTimeout(liveVersuch, 600); });
+editor.on('change', () => { clearTimeout(liveZeit); liveZeit = setTimeout(liveVersuch, Math.max(600, 3 * liveDauer)); });
 // Return im Quelltext, während der Emulator läuft: sofort neu bauen und starten (abschaltbar in den Emulator-Einstellungen)
 let enterZeit = null, geaendertZeile = null;
 const enterBereit = () => { const EM = window.ErisEmu; return !!(EM && EM.E.laeuft && !EM.E.fremd && EM.E.letzteXex && EM.E.enterBauen !== false && P.aktiv && /\.(asm|a65|s|inc|icl|mac)$/i.test(P.aktiv)); };
@@ -43301,6 +43324,7 @@ function takteAnzeigen() {
     try { const t = takteRechnen(P.aktiv, z1, z2); el2.textContent = t ? t.kurz : ''; el2.title = t ? t.lang : ''; } catch (e) { el2.textContent = ''; }
   }, 250);
 }
+let taktBau = {};
 function takteRechnen(pfad, z1, z2) {
   const K = window.ErisEmuKern; if (!K || !K.ZYK) return null;
   const leser = (name, von, art) => {
@@ -43309,7 +43333,15 @@ function takteRechnen(pfad, z1, z2) {
     if (d.text === null && !d.doc) return null;
     return alsBytesText(textVon(d), d.enc);
   };
-  let r; try { r = ErisAsm.assemble(leser, P.haupt); } catch (e) { return null; }
+  // Nur neu assemblieren, wenn sich seit dem letzten Mal etwas geändert hat. Dauert das bei einem großen Programm lange,
+  // gilt nach einer Änderung erst wieder der nächste Bau – Markieren darf den Editor nie anhalten (gemeldet von ascrnet, AtariAge)
+  let r = taktBau.haupt === P.haupt && taktBau.stand === textStand ? taktBau.r : null;
+  if (!r) {
+    if (taktBau.haupt === P.haupt && taktBau.ms > 300) return null;
+    const t0 = performance.now(), st = textStand;
+    try { r = ErisAsm.assemble(leser, P.haupt); } catch (e) { return null; }
+    taktBau = { haupt: P.haupt, stand: st, r, ms: performance.now() - t0 };
+  }
   if (!r || !r.asm || !r.asm.segs) return null;
   const d = P.dateien.get(pfad); const text = d ? textVon(d).split('\n') : [];
   const istDaten = n => { const t = (text[n - 1] || '').replace(/;.*$/, '').trim(); const m = t.match(/^(?:[A-Za-z_@?][\w.@?]*:?\s+)?(\S+)/); return !m || TAKT_DATEN.test(m[1]); };
