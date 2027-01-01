@@ -2396,6 +2396,7 @@ class Assembler {
         if (m[1]) raus.push({ t: m[1], f: name, n: i + 1 });                 // Label vor dem Befehl bleibt stehen
         const kennung = '__eris' + (name.replace(/[^A-Za-z0-9]/g, '') || 'q') + '_' + (i + 1);
         if (m[2].toLowerCase() === 'pmon') this.pmArt = /^2$/.test((m[3] || '').trim()) ? 2 : 1;   // merken: Namen Player0…3/Missiles gibt es dann
+        if (m[2].toLowerCase() === 'romoff') this.romAus = this.romAus || { f: name, n: i + 1 };   // Daten ab $C000 kommen beim Laden unter das ROM
         for (const z of erisBefehlZeilen(m[2].toLowerCase(), (m[3] || '').trim(), orgDa, kennung)) raus.push({ t: z, f: name, n: i + 1 });
         return;
       }
@@ -4684,13 +4685,13 @@ class Assembler {
 }
 
 // ------------------------------------------------------------------ Eris-Befehle
-// basicoff, basicon, vbion, vbioff, dlion, dlioff – werden beim Einlesen in normale 6502-Befehle aufgeklappt.
+// basicoff, basicon, romoff, romon, vbion, vbioff, dlion, dlioff – werden beim Einlesen in normale 6502-Befehle aufgeklappt.
 // (Echter MADS kennt sie nicht.) Alle verändern A, X und Y.
 // eingerückt oder hinter einem Label (in Spalte 1 wäre „wait“ & Co. ein Label-Name)
-const ERIS_BEFEHL_RE = /^(?:([A-Za-z_@?][\w.@?]*)\s+|\s+)(basicoff|basicon|vbion|vbioff|dlion|dlioff|pmon|pmoff|waitsec|waitline|waitkey|waitfire|wait)(?![\w.@?])\s*(.*?)\s*$/i;
+const ERIS_BEFEHL_RE = /^(?:([A-Za-z_@?][\w.@?]*)\s+|\s+)(basicoff|basicon|romoff|romon|vbion|vbioff|dlion|dlioff|pmon|pmoff|waitsec|waitline|waitkey|waitfire|wait)(?![\w.@?])\s*(.*?)\s*$/i;
 // ohne Argument auch in Spalte 1 (so hat es basicoff von Anfang an erlaubt)
-const ERIS_SPALTE1_RE = /^()(basicoff|basicon|pmon|pmoff|dlioff|vbioff)()\s*$/i;
-const ERIS_BEFEHLE = ['basicoff', 'basicon', 'vbion', 'vbioff', 'dlion', 'dlioff', 'pmon', 'pmoff', 'wait', 'waitsec', 'waitline', 'waitkey', 'waitfire'];
+const ERIS_SPALTE1_RE = /^()(basicoff|basicon|romoff|romon|pmon|pmoff|dlioff|vbioff)()\s*$/i;
+const ERIS_BEFEHLE = ['basicoff', 'basicon', 'romoff', 'romon', 'vbion', 'vbioff', 'dlion', 'dlioff', 'pmon', 'pmoff', 'wait', 'waitsec', 'waitline', 'waitkey', 'waitfire'];
 function erisBefehlZeilen(befehl, arg, orgDa, k) {
   const eOeffnen = [   // E: (Bildschirm-Editor) schließen und neu öffnen – der Bildschirm wandert unter RAMTOP
     ' ldx #$00', ' lda #12', ' sta $0342', ' jsr $E456',
@@ -4711,6 +4712,10 @@ function erisBefehlZeilen(befehl, arg, orgDa, k) {
     case 'basicon':   // BASIC-ROM wieder an, RAMTOP $A0, E: neu öffnen (der alte Bildschirm läge sonst im ROM)
       return [' lda $D301', ' and #$FD', ' sta $D301', ' lda #$00', ' sta $03F8', ' lda #$A0', ' sta $6A',
         ...eOeffnen, ' jmp ' + k + 'W', k + "E .by 'E:',$9B", k + 'W'];
+    case 'romoff':    // OS-ROM aus, RAM ab $C000 sichtbar. Die Interrupt-Routinen liegen schon darunter (siehe romUmbau). Vor dem ersten org: nur Ansage
+      return orgDa ? [' lda $D301', ' and #$FE', ' sta $D301'] : [];
+    case 'romon':     // OS-ROM wieder an (Diskette, E:, Fließkomma)
+      return [' lda $D301', ' ora #$01', ' sta $D301'];
     case 'vbion':     // vbion Routine[,sofort] – über SETVBV einhängen (verzögert: Routine endet mit jmp $E462, sofort: jmp $E45F)
       if (!a1 || sofort && !a2) return [' .error "vbion braucht eine Routine: vbion MeinVbi (oder vbion MeinVbi,sofort)"'];
       return [' ldy #<' + a1, ' ldx #>' + a1, ' lda #' + (sofort ? 6 : 7), ' jsr $E45C'];
@@ -4765,9 +4770,326 @@ function erisBefehlZeilen(befehl, arg, orgDa, k) {
   }
   return [];
 }
+// ------------------------------------------------------------------ romoff: RAM unter dem OS-ROM
+// Ohne ROM gibt es keine Vektoren, keine Interrupt-Routinen und keinen Zeichensatz mehr. Eris legt deshalb unter das ROM:
+//   $E45C/$E45F/$E462  SETVBV, SYSVBV, XITVBV (dieselben Adressen wie im ROM), dahinter die Routinen für NMI und IRQ,
+//   $E000-$E3FF        eine Kopie des Zeichensatzes, $FFFA-$FFFF die Vektoren.
+// romoff/romon schalten dann nur noch Bit 0 von PORTB um. Alles im Normalfall wie im OS, aber ohne CDTMV-Timer,
+// Tastenwiederholung und Bildschirmschoner.
+const ROM_TEXT = ` org $E45C
+ jmp setvbv
+ jmp sysvbv
+ jmp xitvbv
+nmi bit $D40F
+ bpl vbi
+ jmp ($0200)
+vbi pha
+ txa
+ pha
+ tya
+ pha
+ cld
+ sta $D40F
+ lda $0223
+pi1 cmp #0
+ bne vu
+ lda $0222
+pi0 cmp #0
+ beq sysvbv
+vu jmp ($0222)
+xr jmp xitvbv
+sysvbv inc $14
+ bne s1
+ inc $13
+ bne s1
+ inc $12
+s1 lda $42
+ bne xr
+ tsx
+ lda $0104,x
+ and #4
+ bne xr
+ lda $0230
+ sta $D402
+ lda $0231
+ sta $D403
+ lda $022F
+ sta $D400
+ lda $026F
+ sta $D01B
+ lda $02F4
+ sta $D409
+ lda $02F3
+ sta $D401
+ ldx #8
+s2 lda $02C0,x
+ sta $D012,x
+ dex
+ bpl s2
+ lda $D300
+ pha
+ and #$0F
+ sta $0278
+ sta $027A
+ lsr
+ lsr
+ lsr
+ sta $027D
+ sta $0281
+ lda #0
+ rol
+ sta $027C
+ sta $0280
+ pla
+ lsr
+ lsr
+ lsr
+ lsr
+ sta $0279
+ sta $027B
+ lsr
+ lsr
+ lsr
+ sta $027F
+ sta $0283
+ lda #0
+ rol
+ sta $027E
+ sta $0282
+ lda $D010
+ sta $0284
+ sta $0286
+ lda $D011
+ sta $0285
+ sta $0287
+ ldx #3
+s3 lda $D200,x
+ sta $0270,x
+ sta $0274,x
+ dex
+ bpl s3
+ sta $D20B
+ lda $0225
+pd1 cmp #0
+ bne vd
+ lda $0224
+pd0 cmp #0
+ beq xitvbv
+vd jmp ($0224)
+xitvbv pla
+ tay
+ pla
+ tax
+ pla
+ rti
+setvbv asl
+ sta sv+1
+ txa
+ ldx #5
+ sta $D40A
+sw dex
+ bne sw
+sv ldx #0
+ sta $0217,x
+ tya
+ sta $0216,x
+ rts
+irq pha
+ lda $0217
+ cmp #$C0
+ bcs i1
+ pla
+ jmp ($0216)
+i1 lda $D20E
+ bpl brk1
+ asl
+ bpl taste
+ lda $D20E
+ lsr
+ bcc t1
+ lsr
+ bcc t2
+ lsr
+ bcc t4
+ lda $10
+ and #$C7
+ sta $10
+ sta $D20E
+ lda $D300
+ pla
+ rti
+t1 lda #$FE
+ jsr weg
+ jmp ($0210)
+t2 lda #$FD
+ jsr weg
+ jmp ($0212)
+t4 lda #$FB
+ jsr weg
+ jmp ($0214)
+taste lda $D209
+ sta $02FC
+ sta $02F2
+ lda #0
+ sta $4D
+ lda #$BF
+ jsr weg
+ pla
+ rti
+brk1 lda #0
+ sta $11
+ sta $4D
+ lda #$7F
+ jsr weg
+ pla
+ rti
+weg and $10
+ sta $D20E
+ lda $10
+ sta $D20E
+ rts
+ende
+`;
+// Lader: läuft als INI beim Laden. kopie: n Bytes vom Puffer unter das ROM; zeichen: Zeichensatz kopieren und die
+// Standard-VBI-Vektoren des OS merken (an denen erkennt die NMI-Routine, dass kein eigener VBI eingehängt ist)
+const ROM_LADER = adr => ` org ${adr}
+kopie jsr vor
+ lda #<puffer
+ sta k1+1
+ lda #>puffer
+ sta k1+2
+ lda ziel
+ sta k2+1
+ lda ziel+1
+ sta k2+2
+ lda aus
+ sta $D301
+k1 lda $FFFF
+k2 sta $FFFF
+ inc k1+1
+ bne k3
+ inc k1+2
+k3 inc k2+1
+ bne k4
+ inc k2+2
+k4 lda anz
+ bne k5
+ dec anz+1
+k5 dec anz
+ lda anz
+ ora anz+1
+ bne k1
+nach lda an
+ sta $D301
+ lda #$40
+ sta $D40E
+ cli
+ rts
+vor sei
+ lda #0
+ sta $D40E
+ lda $D301
+ sta an
+ and #$FE
+ sta aus
+ rts
+zeichen jsr vor
+ ldx #0
+z1 lda $E000,x
+ ldy aus
+ sty $D301
+z2 sta $E000,x
+ ldy an
+ sty $D301
+ inx
+ bne z1
+ inc z1+2
+ inc z2+2
+ lda z2+2
+ cmp #$E4
+ bne z1
+ lda $E460
+ ldx $E461
+ ldy $E463
+ pha
+ lda $E464
+ pha
+ lda aus
+ sta $D301
+ pla
+ sta PD1
+ sty PD0
+ stx PI1
+ pla
+ sta PI0
+ jmp nach
+aus .by 0
+an .by 0
+ziel .wo 0
+anz .wo 0
+puffer
+`;
+let romTeil = null;
+function klein(text) { const k = new Assembler({ 'rom.asm': text }, 'rom.asm'); k.assemble(); if (k.fehler.length) throw new Error('romoff: ' + k.fehler[0].text); return { sym: k.sym, daten: [].concat(...k.segs.map(s => s.daten)) }; }
+function romRoutinen() { return romTeil || (romTeil = klein(ROM_TEXT)); }
+const romHex = a => '$' + a.toString(16).toUpperCase().padStart(4, '0');
+const romUnten = a => a >= 0xC000 && a < 0xD000 || a >= 0xD800 && a < 0x10000;
+// belegte und freie Bereiche unter dem ROM: [{von,bis}], der Zeichensatz zählt extra
+function romFrei(segs) {
+  const R = romRoutinen(), voll = new Uint8Array(65536);
+  for (let a = 0xE45C; a < R.sym.ende; a++) voll[a] = 1;
+  for (let a = 0xFFFA; a < 65536; a++) voll[a] = 1;
+  for (const s of segs || []) for (let a = Math.max(s.start, 0xC000); a < Math.min(s.ende === undefined ? s.start + s.laenge : s.ende, 65536); a++) voll[a] = 1;
+  const suche = (von, bis) => { const o = []; for (let a = von; a <= bis; a++) { if (voll[a]) continue; const l = o[o.length - 1]; if (l && l.bis === a - 1) l.bis = a; else o.push({ von: a, bis: a }); } return o; };
+  return { frei: [...suche(0xC000, 0xCFFF), ...suche(0xD800, 0xDFFF), ...suche(0xE400, 0xFFFF)], zeichen: suche(0xE000, 0xE3FF) };
+}
+// was Eris selbst unter das ROM legt (Speicherkarte)
+function romEigen() { return [{ von: 0xE45C, bis: romRoutinen().sym.ende - 1, art: 'irq' }, { von: 0xFFFA, bis: 0xFFFF, art: 'vek' }]; }
+// Blöcke ab $C000 so umbauen, dass sie beim Laden wirklich unter dem ROM ankommen (solange es an ist, verfällt jedes Schreiben dorthin)
+function romUmbau(a) {
+  const R = romRoutinen(), segs = a.segs.filter(s => s.daten.length && !s.still);
+  const wo = (s, k) => { let b = null; for (const i in s.q || {}) if (+i <= k) b = s.q[i]; return b || a.romAus; };
+  const fehler = (q, text) => a.fehler.push({ datei: q.f, zeile: q.n, text });
+  if (a.rl || a.sdx || segs.length && segs.every(s => s.roh)) { fehler(a.romAus, 'romoff braucht eine normal ladbare Datei (.xex) – mit opt h- oder verschiebbaren Blöcken geht es nicht'); return null; }
+  for (const s of segs) {
+    if (s.roh) continue;
+    for (const [v, b, was] of [[0xE45C, R.sym.ende - 1, 'die Interrupt-Routinen von romoff'], [0xFFFA, 0xFFFF, 'die Interrupt-Vektoren']])
+      if (s.start <= b && s.ende > v) fehler(wo(s, Math.max(0, v - s.start)), 'romoff: ' + romHex(v) + '-' + romHex(b) + ' ist belegt – dort liegen ' + was);
+  }
+  if (a.fehler.length) return null;
+  // Platz für Lader und Puffer: am Ende der größten Lücke zwischen $3000 und $8FFF, sonst Seite 6
+  const voll = new Uint8Array(65536); for (const s of segs) if (!s.ohneAdr) voll.fill(1, s.start, Math.min(s.ende, 65536));
+  const syms = { PD1: R.sym.pd1 + 1, PD0: R.sym.pd0 + 1, PI1: R.sym.pi1 + 1, PI0: R.sym.pi0 + 1 };
+  const lader = adr => klein(ROM_LADER(adr).replace(/\b(P[DI][01])\b/g, (x, n) => '$' + syms[n].toString(16)));
+  const laenge = lader(0x3000).daten.length;
+  let best = null, ab = -1;
+  for (let i = 0x3000; i <= 0x9000; i++) { if (i < 0x9000 && !voll[i]) { if (ab < 0) ab = i; } else if (ab >= 0) { if (!best || i - ab > best.bis - best.von) best = { von: ab, bis: i }; ab = -1; } }
+  if (!best || best.bis - best.von < laenge + 64) { let frei = true; for (let i = 0x600; i < 0x700; i++) if (voll[i]) frei = false; best = frei ? { von: 0x600, bis: 0x700 } : null; }
+  if (!best) { fehler(a.romAus, 'romoff: kein Platz für den Lader – zwischen $3000 und $8FFF oder auf Seite 6 müssen ' + (laenge + 64) + ' Bytes frei sein'); return null; }
+  const gross = Math.min(1024, best.bis - best.von - laenge), adr = best.bis - laenge - gross, L = lader(adr);
+  const seg = (start, daten) => ({ start, ende: start + daten.length, daten, roh: false, fest: true }), ini = x => seg(0x2E2, [x & 255, x >> 8]);
+  const unter = (ziel, daten) => { const o = []; for (let i = 0; i < daten.length; i += gross) { const d = daten.slice(i, i + gross), z = ziel + i; o.push(seg(L.sym.ziel, [z & 255, z >> 8, d.length & 255, d.length >> 8, ...d]), ini(L.sym.kopie)); } return o; };
+  const w = v => [v & 255, v >> 8];
+  const neu = [seg(adr, L.daten), ...unter(0xE45C, R.daten), ...unter(0xFFFA, [...w(R.sym.nmi), ...w(R.sym.nmi), ...w(R.sym.irq)]), ini(L.sym.zeichen)];
+  for (const s of a.segs) {
+    if (s.roh || s.still || s.ohneAdr || !s.daten.length || s.ende <= 0xC000 || s.start >= 0xD000 && s.ende <= 0xD800) { neu.push(s); continue; }
+    for (let i = 0; i < s.daten.length;) {          // in Stücke unter und neben dem ROM teilen
+      const u = romUnten(s.start + i); let j = i; while (j < s.daten.length && romUnten(s.start + j) === u) j++;
+      const d = s.daten.slice(i, j); if (u) neu.push(...unter(s.start + i, d)); else neu.push(seg(s.start + i, d)); i = j;
+    }
+  }
+  // ohne run startet der erste Block – das wäre jetzt der Lader
+  if (!segs.some(s => s.start <= 0x2E0 && s.ende > 0x2E0 && !s.ohneAdr)) {
+    const boff = Object.keys(a.sym).some(k => /^__eris.*e$/.test(k) && a.sym[k] >= 0x600 && a.sym[k] < 0x700), e = segs.find(s => !s.roh && !s.fest && !(boff && s.start === 0x600));
+    if (e) neu.push(seg(0x2E0, [e.start & 255, e.start >> 8]));
+  }
+  return neu;
+}
 function assemble(dateien, haupt, binaer) {
   const a = new Assembler(dateien, haupt, binaer);
   a.assemble();
+  const segsEcht = a.segs; let segsRom = null;
+  if (a.romAus && !a.fehler.length) segsRom = romUmbau(a);
   // roh eingebundene fertige .xex: ihre Bytes liegen nicht an der org-Adresse, sondern dort, wo ihre eigenen Köpfe sagen
   const eingebunden = [];
   if (!a.fehler.length) for (const s of a.segs) {
@@ -4775,7 +5097,9 @@ function assemble(dateien, haupt, binaer) {
     const t = s.daten[0] === 0xFF ? Assembler.xexTeile(s.daten) : null; if (!t) continue;
     eingebunden.push(...t.map(x => ({ ...x, ort: s.q && s.q[0] || s.ort || null }))); if (!s.ohneAdr) s.hatteOrg = true; s.start = s.ende = 0; s.ohneAdr = true;
   }
+  if (segsRom) a.segs = segsRom;      // romoff: zum Schreiben der Datei die umgebauten Blöcke, sonst überall die echten Adressen
   const xexFertig = a.fehler.length ? null : a.xex(); let dateiFertig = a.fehler.length ? null : a.ausgabeDatei();
+  a.segs = segsEcht;
   if (dateiFertig && dateiFertig.length === xexFertig.length && dateiFertig.every((b, i) => b === xexFertig[i])) dateiFertig = xexFertig;
   return {
     eingebunden,
@@ -4786,11 +5110,12 @@ function assemble(dateien, haupt, binaer) {
     orte: a.orte || {}, konstanten: a.konstanten, procs: Object.keys(a.laengen || {}),
     makros: Object.entries(a.makros || {}).map(([n, m]) => ({ name: n, ort: m.ort })),
     segmente: a.segs.filter(s => s.ende > s.start && !s.still).map(s => ({ start: s.start, laenge: s.ende - s.start, q: s.q || {} })),
+    romAus: a.romAus || null,
     durchlaeufe: a.pas, asm: a, befehle: a.befehlsStart || new Set(), genutzt: a.genutzt || new Set(), hwBenutzt: [...(a.hwBenutzt || [])],
   };
 }
 
-const API = { assemble, Assembler, MNEMONICS, OPS, IMPL, BR, ATARI_HW, ATARI_WERTE };
+const API = { assemble, romFrei, romEigen, Assembler, MNEMONICS, OPS, IMPL, BR, ATARI_HW, ATARI_WERTE };
 if (typeof module !== 'undefined' && module.exports) module.exports = API;
 else global.ErisAsm = API;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -14950,6 +15275,22 @@ window.ErisWoerter = {
 [
 "blk: sparta, reloc, empty, dos, none oder update erwartet",
 "blk: sparta, reloc, empty, dos, none or update expected"
+],
+[
+"romoff braucht eine normal ladbare Datei \\(\\.xex\\) – mit opt h- oder verschiebbaren Blöcken geht es nicht",
+"romoff needs a normally loadable file (.xex) – it does not work with opt h- or relocatable blocks"
+],
+[
+"romoff: (\\S+) ist belegt – dort liegen die Interrupt-Routinen von romoff",
+"romoff: $1 is taken – the interrupt routines of romoff live there"
+],
+[
+"romoff: (\\S+) ist belegt – dort liegen die Interrupt-Vektoren",
+"romoff: $1 is taken – the interrupt vectors live there"
+],
+[
+"romoff: kein Platz für den Lader – zwischen \\$3000 und \\$8FFF oder auf Seite 6 müssen (\\d+) Bytes frei sein",
+"romoff: no room for the loader – $1 bytes must be free between $3000 and $8FFF or on page 6"
 ]
 ],
 "teile": {
@@ -17908,7 +18249,15 @@ window.ErisWoerterSprachen = {
 "⬇ .rom herunterladen": "⬇ Descargar .rom",
 "⬇ .car herunterladen": "⬇ Descargar .car",
 "⬇ .cas herunterladen": "⬇ Descargar .cas",
-"⬇ .atr herunterladen": "⬇ Descargar .atr"
+"⬇ .atr herunterladen": "⬇ Descargar .atr",
+"Interrupt-Vektoren (romoff)": "Vectores de interrupción (romoff)",
+"Interrupt-Routinen (romoff)": "Rutinas de interrupción (romoff)",
+"Frei unter dem OS-ROM (romoff): ": "Libre bajo la ROM del SO (romoff): ",
+"mit eigenem Zeichensatz auch ": "con juego de caracteres propio también ",
+"RAM unter dem Betriebssystem": "RAM bajo el sistema operativo",
+"Beim Laden ist das ROM an, die Daten gehen verloren. Abhilfe: romoff an den Programmanfang schreiben (Eris-Befehl) – dann lädt Eris sie unter das ROM und schaltet es aus.": "Al cargar, la ROM está activa y los datos se pierden. Solución: escribe romoff al principio del programa (comando de Eris) – Eris los carga entonces bajo la ROM y la desactiva.",
+"Solange das ROM an ist, verfallen die Bytes beim Laden. Abhilfe: romoff an den Programmanfang schreiben (Eris-Befehl) – dann lädt Eris sie unter das ROM.": "Mientras la ROM está activa, los bytes se pierden al cargar. Solución: escribe romoff al principio del programa (comando de Eris) – Eris los carga entonces bajo la ROM.",
+"Vor dem Aufruf romon schreiben, danach wieder romoff. Läuft er schon vor romoff, ist alles in Ordnung.": "Escribe romon antes de la llamada y romoff después. Si se ejecuta antes de romoff, todo está bien."
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "“$1” no está en la carpeta abierta. El navegador solo puede mirar en carpetas que permitas – añade la carpeta superior (p. ej. “Atari”) como carpeta de búsqueda:",
@@ -18125,7 +18474,11 @@ window.ErisWoerterSprachen = {
 "✓ Bootdiskette \\((\\d+) Sektoren Boot-Code\\): (.+) \\((\\d+) Bytes\\)": "✓ Disquete de arranque ($1 sectores de código): $2 ($3 bytes)",
 "✓ Kassette \\((\\d+) Blöcke\\): (.+) \\((\\d+) Bytes\\)": "✓ Cinta ($1 bloques): $2 ($3 bytes)",
 "✓ (Steckmodul 8 KB|Steckmodul 16 KB|XEGS-Steckmodul 32 KB \\(4 Bänke\\)): (.+) \\((\\d+) Bytes\\)": "✓ Cartucho: $2 ($3 bytes)",
-"Port (\\d): aus – klicken zum Ändern": "Puerto $1: apagado – clic para cambiar"
+"Port (\\d): aus – klicken zum Ändern": "Puerto $1: apagado – clic para cambiar",
+"romoff braucht eine normal ladbare Datei \\(\\.xex\\) – mit opt h- oder verschiebbaren Blöcken geht es nicht": "romoff necesita un archivo cargable normal (.xex) – no funciona con opt h- ni con bloques reubicables",
+"romoff: (\\S+) ist belegt – dort liegen die Interrupt-Routinen von romoff": "romoff: $1 está ocupado – allí están las rutinas de interrupción de romoff",
+"romoff: (\\S+) ist belegt – dort liegen die Interrupt-Vektoren": "romoff: $1 está ocupado – allí están los vectores de interrupción",
+"romoff: kein Platz für den Lader – zwischen \\$3000 und \\$8FFF oder auf Seite 6 müssen (\\d+) Bytes frei sein": "romoff: no hay sitio para el cargador – deben quedar $1 bytes libres entre $3000 y $8FFF o en la página 6"
 },
 "teile": {
 "nicht gefunden": "no encontrado",
@@ -21320,7 +21673,15 @@ window.ErisWoerterSprachen = {
 "⬇ .rom herunterladen": "⬇ Télécharger le .rom",
 "⬇ .car herunterladen": "⬇ Télécharger le .car",
 "⬇ .cas herunterladen": "⬇ Télécharger le .cas",
-"⬇ .atr herunterladen": "⬇ Télécharger le .atr"
+"⬇ .atr herunterladen": "⬇ Télécharger le .atr",
+"Interrupt-Vektoren (romoff)": "Vecteurs d’interruption (romoff)",
+"Interrupt-Routinen (romoff)": "Routines d’interruption (romoff)",
+"Frei unter dem OS-ROM (romoff): ": "Libre sous la ROM du système (romoff) : ",
+"mit eigenem Zeichensatz auch ": "avec votre propre jeu de caractères aussi ",
+"RAM unter dem Betriebssystem": "RAM sous le système d’exploitation",
+"Beim Laden ist das ROM an, die Daten gehen verloren. Abhilfe: romoff an den Programmanfang schreiben (Eris-Befehl) – dann lädt Eris sie unter das ROM und schaltet es aus.": "Au chargement, la ROM est active et les données sont perdues. Solution : écris romoff au début du programme (commande Eris) – Eris les charge alors sous la ROM et la désactive.",
+"Solange das ROM an ist, verfallen die Bytes beim Laden. Abhilfe: romoff an den Programmanfang schreiben (Eris-Befehl) – dann lädt Eris sie unter das ROM.": "Tant que la ROM est active, les octets sont perdus au chargement. Solution : écris romoff au début du programme (commande Eris) – Eris les charge alors sous la ROM.",
+"Vor dem Aufruf romon schreiben, danach wieder romoff. Läuft er schon vor romoff, ist alles in Ordnung.": "Écris romon avant l’appel et romoff après. S’il s’exécute avant romoff, tout va bien."
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "“$1” n'est pas dans le dossier ouvert. Le navigateur ne peut regarder que dans les dossiers que tu autorises – ajoute le dossier parent (p. ex. “Atari”) comme dossier de recherche :",
@@ -21537,7 +21898,11 @@ window.ErisWoerterSprachen = {
 "✓ Bootdiskette \\((\\d+) Sektoren Boot-Code\\): (.+) \\((\\d+) Bytes\\)": "✓ Disquette de boot ($1 secteurs de code) : $2 ($3 octets)",
 "✓ Kassette \\((\\d+) Blöcke\\): (.+) \\((\\d+) Bytes\\)": "✓ Cassette ($1 blocs) : $2 ($3 octets)",
 "✓ (Steckmodul 8 KB|Steckmodul 16 KB|XEGS-Steckmodul 32 KB \\(4 Bänke\\)): (.+) \\((\\d+) Bytes\\)": "✓ Cartouche : $2 ($3 octets)",
-"Port (\\d): aus – klicken zum Ändern": "Port $1 : éteint – clique pour changer"
+"Port (\\d): aus – klicken zum Ändern": "Port $1 : éteint – clique pour changer",
+"romoff braucht eine normal ladbare Datei \\(\\.xex\\) – mit opt h- oder verschiebbaren Blöcken geht es nicht": "romoff exige un fichier chargeable normal (.xex) – impossible avec opt h- ou des blocs translatables",
+"romoff: (\\S+) ist belegt – dort liegen die Interrupt-Routinen von romoff": "romoff : $1 est occupé – les routines d’interruption de romoff s’y trouvent",
+"romoff: (\\S+) ist belegt – dort liegen die Interrupt-Vektoren": "romoff : $1 est occupé – les vecteurs d’interruption s’y trouvent",
+"romoff: kein Platz für den Lader – zwischen \\$3000 und \\$8FFF oder auf Seite 6 müssen (\\d+) Bytes frei sein": "romoff : pas de place pour le chargeur – $1 octets doivent être libres entre $3000 et $8FFF ou en page 6"
 },
 "teile": {
 "nicht gefunden": "introuvable",
@@ -24732,7 +25097,15 @@ window.ErisWoerterSprachen = {
 "⬇ .rom herunterladen": "⬇ Pobierz .rom",
 "⬇ .car herunterladen": "⬇ Pobierz .car",
 "⬇ .cas herunterladen": "⬇ Pobierz .cas",
-"⬇ .atr herunterladen": "⬇ Pobierz .atr"
+"⬇ .atr herunterladen": "⬇ Pobierz .atr",
+"Interrupt-Vektoren (romoff)": "Wektory przerwań (romoff)",
+"Interrupt-Routinen (romoff)": "Procedury przerwań (romoff)",
+"Frei unter dem OS-ROM (romoff): ": "Wolne pod ROM-em systemu (romoff): ",
+"mit eigenem Zeichensatz auch ": "z własnym zestawem znaków także ",
+"RAM unter dem Betriebssystem": "RAM pod systemem operacyjnym",
+"Beim Laden ist das ROM an, die Daten gehen verloren. Abhilfe: romoff an den Programmanfang schreiben (Eris-Befehl) – dann lädt Eris sie unter das ROM und schaltet es aus.": "Podczas ładowania ROM jest włączony i dane przepadają. Rozwiązanie: wpisz romoff na początku programu (polecenie Eris) – Eris załaduje je wtedy pod ROM i go wyłączy.",
+"Solange das ROM an ist, verfallen die Bytes beim Laden. Abhilfe: romoff an den Programmanfang schreiben (Eris-Befehl) – dann lädt Eris sie unter das ROM.": "Dopóki ROM jest włączony, bajty przepadają podczas ładowania. Rozwiązanie: wpisz romoff na początku programu (polecenie Eris) – Eris załaduje je wtedy pod ROM.",
+"Vor dem Aufruf romon schreiben, danach wieder romoff. Läuft er schon vor romoff, ist alles in Ordnung.": "Przed wywołaniem wpisz romon, a po nim znów romoff. Jeśli wykonuje się przed romoff, wszystko jest w porządku."
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "„$1” nie znajduje się w otwartym folderze. Przeglądarka może zaglądać tylko do folderów, na które pozwolisz – dodaj folder nadrzędny (np. „Atari”) jako folder wyszukiwania:",
@@ -24949,7 +25322,11 @@ window.ErisWoerterSprachen = {
 "✓ Bootdiskette \\((\\d+) Sektoren Boot-Code\\): (.+) \\((\\d+) Bytes\\)": "✓ Dyskietka startowa ($1 sektorów kodu): $2 ($3 bajtów)",
 "✓ Kassette \\((\\d+) Blöcke\\): (.+) \\((\\d+) Bytes\\)": "✓ Kaseta ($1 bloków): $2 ($3 bajtów)",
 "✓ (Steckmodul 8 KB|Steckmodul 16 KB|XEGS-Steckmodul 32 KB \\(4 Bänke\\)): (.+) \\((\\d+) Bytes\\)": "✓ Moduł: $2 ($3 bajtów)",
-"Port (\\d): aus – klicken zum Ändern": "Port $1: wył. – kliknij, aby zmienić"
+"Port (\\d): aus – klicken zum Ändern": "Port $1: wył. – kliknij, aby zmienić",
+"romoff braucht eine normal ladbare Datei \\(\\.xex\\) – mit opt h- oder verschiebbaren Blöcken geht es nicht": "romoff wymaga zwykłego pliku ładowalnego (.xex) – nie działa z opt h- ani z blokami relokowalnymi",
+"romoff: (\\S+) ist belegt – dort liegen die Interrupt-Routinen von romoff": "romoff: $1 jest zajęte – leżą tam procedury przerwań romoff",
+"romoff: (\\S+) ist belegt – dort liegen die Interrupt-Vektoren": "romoff: $1 jest zajęte – leżą tam wektory przerwań",
+"romoff: kein Platz für den Lader – zwischen \\$3000 und \\$8FFF oder auf Seite 6 müssen (\\d+) Bytes frei sein": "romoff: brak miejsca na program ładujący – między $3000 a $8FFF lub na stronie 6 musi być wolne $1 bajtów"
 },
 "teile": {
 "nicht gefunden": "nie znaleziono",
@@ -28224,6 +28601,12 @@ const GRUPPEN = [
     { s: 'basicon', t: ['Schaltet BASIC wieder ein (PORTB Bit 1 = 0, BASICF = 0, RAMTOP = $A0) und öffnet E: neu, damit der Bildschirm nicht im ROM liegt.', 'Switches BASIC back on (PORTB bit 1 = 0, BASICF = 0, RAMTOP = $A0) and reopens E:, so the screen is not in ROM.'],
       r: 'A, X, Y', b: ['\tbasicon\t\t\t; zurück zu BASIC', '\tbasicon\t\t\t; back to BASIC'], e: '\tbasicon' },
   ] },
+  { titel: ['RAM unter dem Betriebssystem', 'RAM under the operating system'], befehle: [
+    { s: 'romoff', t: ['Schaltet das OS-ROM ab: $C000–$CFFF und $D800–$FFFF sind dann RAM ($D000–$D7FF bleibt die Hardware). VBI, DLI, Schattenregister, Joysticks, Paddles, Tastatur (CH) und RTCLOK laufen weiter, auch vbion, dlion und die wait-Befehle – Eris legt dafür eigene Routinen bei $E45C, die Vektoren bei $FFFA und eine Kopie des Zeichensatzes bei $E000 unter das ROM. Was hinter org $C000, $D800 … steht, kommt schon beim Laden dorthin. Der Kommentar dahinter zeigt den freien Speicher und wird bei jedem Bau erneuert. Nicht dabei: CIO/SIO (Diskette, E:), Fließkomma, die Timer CDTMV1–5, Tastenwiederholung und Bildschirmschoner. Nur XL/XE.', 'Switches the OS ROM off: $C000–$CFFF and $D800–$FFFF are RAM then ($D000–$D7FF stays the hardware). VBI, DLI, shadow registers, joysticks, paddles, keyboard (CH) and RTCLOK keep running, and so do vbion, dlion and the wait commands – for this Eris puts its own routines at $E45C, the vectors at $FFFA and a copy of the character set at $E000 under the ROM. Whatever follows org $C000, $D800 … already goes there while loading. The comment behind it shows the free memory and is refreshed on every build. Not included: CIO/SIO (disk, E:), floating point, the timers CDTMV1–5, key repeat and attract mode. XL/XE only.'],
+      r: 'A', b: ['Start\tromoff\n\tvbion Spielablauf\n\tlda Level\t\t; liegt unter dem ROM\n...\n\torg $D800\nLevel\t.by 1,2,3', 'Start\tromoff\n\tvbion GameLoop\n\tlda Level\t\t; lives under the ROM\n...\n\torg $D800\nLevel\t.by 1,2,3'], e: '\tromoff' },
+    { s: 'romon', t: ['Schaltet das OS-ROM wieder ein, zum Beispiel für Diskette oder E:. Die Daten darunter bleiben erhalten. Solange es an ist, darf kein VBI oder DLI unter dem ROM liegen.', 'Switches the OS ROM back on, for example for disk or E:. The data underneath is kept. While it is on, no VBI or DLI routine may live under the ROM.'],
+      r: 'A', b: ['\tromon\n\tjsr $E456\t\t; CIO\n\tromoff', '\tromon\n\tjsr $E456\t\t; CIO\n\tromoff'], e: '\tromon' },
+  ] },
   { titel: ['Interrupts: DLI und VBI', 'Interrupts: DLI and VBI'], befehle: [
     { s: 'dlion Routine', t: ['Hängt deine DLI-Routine ein: NMIEN = $40 (DLIs aus), VDSLST setzen, dann NMIEN = $C0. Ohne Routine schaltet er nur ein. Gibt es die Routine noch nicht, legt Eris beim Enter ein Gerüst hinten bei den Unterprogrammen an (mit phr/plr und rti).', 'Installs your DLI routine: NMIEN = $40 (DLIs off), set VDSLST, then NMIEN = $C0. Without a routine it only switches on. If the routine does not exist yet, Eris adds a skeleton at the back with the subroutines when you press Enter (with phr/plr and rti).'],
       r: 'A', b: ['\tdlion Farbwechsel\n...\n.proc Farbwechsel\n\tphr\t\t\t; A, X, Y retten\n\tlda #$34\n\tsta $D40A\t\t; WSYNC\n\tsta $D01A\t\t; COLBK\n\tplr\t\t\t; Y, X, A zurück\n\trti\n.endp', '\tdlion ColourChange\n...\n.proc ColourChange\n\tphr\t\t\t; save A, X, Y\n\tlda #$34\n\tsta $D40A\t\t; WSYNC\n\tsta $D01A\t\t; COLBK\n\tplr\t\t\t; restore Y, X, A\n\trti\n.endp'], e: '\tdlion MeinDli' },
@@ -28301,6 +28684,7 @@ function oeffnen() {
       ein.onclick = () => { const S = window.ErisStudio; if (!S || !S.editor) return; const ed = S.editor, c = ed.getCursor(), zeile = ed.getLine(c.line) || '';
         if (zeile.trim()) { ed.replaceRange('\n' + b.e, { line: c.line, ch: zeile.length }); ed.setCursor({ line: c.line + 1, ch: b.e.length }); }   // neue Zeile darunter
         else { ed.replaceRange(b.e, { line: c.line, ch: 0 }, { line: c.line, ch: zeile.length }); ed.setCursor({ line: c.line, ch: b.e.length }); }   // leere Zeile füllen
+        if (b.s === 'romoff' && window.ErisHelfer) ErisHelfer.romKommentar(ed.getCursor().line);
         ed.focus(); S.status && S.status(T('✓ eingefügt: ', '✓ inserted: ') + b.e.trim(), 'ok'); };
       z.appendChild(ein);
       k.append(z, el('div', 'eb-text', L(b.t)), el('pre', 'eb-bsp', L(b.b)));
@@ -39560,7 +39944,7 @@ const DIREKTIVEN = new Set(['org','ini','run','icl','ins','dta','opt','ert','equ
   '.by','.byte','.wo','.word','.dw','.db','.he','.sb','.ds','.align','.print','.echo','.error','.def','.end','.set','.var','.zpvar','.struct','.ends',
   '.array','.enda','.enum','.ende','.reg','.adr','.len','.hi','.lo','.and','.or','.not','.long','.dword','.fl','.cb','.en','.segdef','.segment','.endseg',
   '.reloc','.extrn','ext','.public','.global','.globl','.link','.symbol','.nowarn','.pages','.endpg','.use','.using','.exit','.cbm','.filesize','.a8','.a16','.i8','.i16','.ia8','.ia16','.ai8','.ai16']);
-const PSEUDO = new Set(['basicoff','basicon','vbion','vbioff','dlion','dlioff','pmon','pmoff','wait','waitsec','waitline','waitkey','waitfire','mva','mvx','mvy','mwa','mwx','mwy','inw','dew','add','sub','jeq','jne','jcc','jcs','jmi','jpl','jvc','jvs',
+const PSEUDO = new Set(['basicoff','basicon','romoff','romon','vbion','vbioff','dlion','dlioff','pmon','pmoff','wait','waitsec','waitline','waitkey','waitfire','mva','mvx','mvy','mwa','mwx','mwy','inw','dew','add','sub','jeq','jne','jcc','jcs','jmi','jpl','jvc','jvs',
   'req','rne','rcc','rcs','rmi','rpl','rvc','rvs','seq','sne','scc','scs','smi','spl','svc','svs','adb','sbb','adw','sbw','phr','plr','cpb','cpw','inl','ind','del','ded','cpl','cpd',
   'stz','trb','tsb','jml','jsl','rtl','pei','pea','per','cop','rep','sep','mvn','mvp','bra','brl','phb','phd','phk','phx','phy','plb','pld','plx','ply','stp','tcd','tcs','tdc','tsc','txy','tyx','wai','wdm','xba','xce']);
 const PASCAL_WORTE = new Set(['program', 'uses', 'const', 'var', 'type', 'begin', 'end', 'procedure', 'function', 'if', 'then', 'else', 'while', 'do', 'repeat', 'until', 'for', 'to', 'downto', 'case', 'of', 'array', 'div', 'mod', 'and', 'or', 'xor', 'not', 'shl', 'shr', 'absolute', 'asm', 'break', 'continue', 'exit', 'halt', 'result', 'true', 'false']);
@@ -41762,12 +42146,14 @@ function speicherkarte(r) {
   }) : r.bereiche.map((b, i) => {
     const q = pb.find(x => x.von === b.von && x.bis === b.bis) || { portb: 0xFF };
     const bank = bankVon(b, q.portb);
-    const os = b.von >= 0xC000 && !(q.portb & 1);
+    const os = b.von >= 0xC000 && (!(q.portb & 1) || !!r.romAus);
     const qu = r.quelle && r.quelle[b.von];
     return { ...b, i, bank, os, label: labelIn(b.von, b.bis), ort: qu ? qu.f.split('/').pop() + ':' + qu.n : '', hinweise: [], rot: false };
   });
   // mit „opt h-“ + ins unverändert eingebundene .xex: ihre Blöcke gehören mit in die Übersicht
   for (const t of r.eingebunden || []) bloecke.push({ ...t, i: bloecke.length, bank: 0, os: false, label: '', quelle: t.ort, ort: t.ort ? t.ort.f.split('/').pop() + ':' + t.ort.n : '', hinweise: [T('aus eingebundener .xex', 'from included .xex')], rot: false, fremd: true });
+  // romoff: was Eris selbst unter das ROM legt
+  if (r.romAus && !mk) for (const t of ErisAsm.romEigen()) bloecke.push({ ...t, laenge: t.bis - t.von + 1, i: bloecke.length, bank: 0, os: true, label: '', quelle: r.romAus, ort: r.romAus.f.split('/').pop() + ':' + r.romAus.n, hinweise: [t.art === 'vek' ? T('Interrupt-Vektoren (romoff)', 'Interrupt vectors (romoff)') : T('Interrupt-Routinen (romoff)', 'Interrupt routines (romoff)')], rot: false, fremd: true });
   const sys = b => b.von >= 0x2E0 && b.bis <= 0x2E3;
   if (!mk) for (const b of bloecke) {
     if (sys(b)) { b.hinweise.push(b.von === 0x2E0 ? T('RUN-Adresse', 'RUN address') : T('INI-Adresse', 'INI address')); continue; }
@@ -41784,7 +42170,7 @@ function speicherkarte(r) {
       continue;
     }
     if (b.von <= 0xD7FF && b.bis >= 0xD000) { b.hinweise.push('Hardware-Register!'); b.rot = true; }
-    if ((b.von <= 0xCFFF && b.bis >= 0xC000) || b.bis >= 0xD800) b.hinweise.push(b.os ? 'RAM unter dem OS-ROM' : 'unter dem OS-ROM – OS muss beim Laden aus sein');
+    if (!b.fremd && ((b.von <= 0xCFFF && b.bis >= 0xC000) || b.bis >= 0xD800)) b.hinweise.push(b.os ? 'RAM unter dem OS-ROM' : 'unter dem OS-ROM – OS muss beim Laden aus sein');
     if (b.bank) b.hinweise.push('130XE-Bank ' + b.bank);
   }
   for (const a of bloecke) for (const b of bloecke) {
@@ -41868,6 +42254,8 @@ function speicherkarte(r) {
   const gross = mk || osBau || modulArt ? [] : frei.filter(f => f[1] >= f[0]).sort((a, b) => (b[1] - b[0]) - (a[1] - a[0])).slice(0, 3);
   if (gross.length) { const en = window.ErisSprache && ErisSprache.englisch(), liste = gross.map(f => hex4(f[0]) + '–' + hex4(f[1]) + ' (' + (f[1] - f[0] + 1).toLocaleString(en ? 'en-US' : 'de-DE') + ' Bytes)').join(' · ');
     s.appendChild(el('div', 'skfrei', ErisSprache.T('Größte freie Bereiche in $2000–$BFFF: ' + liste + '  – beachte: Bildschirm und Displayliste des OS liegen unter RAMTOP, BASIC belegt $A000–$BFFF.', 'Largest free areas in $2000–$BFFF: ' + liste + '  – note: the OS screen and display list sit below RAMTOP, BASIC occupies $A000–$BFFF.'))); }
+  if (r.romAus && !mk) { const F = ErisAsm.romFrei(r.asm.segs), zeig = l => l.map(f => hex4(f.von) + '–' + hex4(f.bis) + ' (' + zahl(f.bis - f.von + 1) + ' Bytes)').join(' · ');
+    s.appendChild(el('div', 'skfrei', T('Frei unter dem OS-ROM (romoff): ', 'Free under the OS ROM (romoff): ') + zeig(F.frei) + (F.zeichen.length ? ' · ' + T('mit eigenem Zeichensatz auch ', 'with your own character set also ') + zeig(F.zeichen) : ''))); }
   // Tabelle
   const tab = el('table', 'segtab');
   tab.innerHTML = '<tr><th>Von</th><th>Bis</th><th>Länge</th><th>Bank</th><th>Inhalt</th><th>Quelle</th><th>Hinweis</th></tr>';
@@ -45244,6 +45632,8 @@ for (const op of [0x12, 0x22, 0x32, 0x42, 0x52, 0x62, 0x72, 0x92, 0xB2, 0xD2, 0x
 const PSEUDO = {
   BASICOFF: ['basicoff', 'Eris-Befehl: BASIC abschalten (PORTB Bit 1 = 1, BASICF = 1, RAMTOP = $C0). Vor dem ersten org: eigenes Segment bei $0600, läuft als INI gleich beim Laden (öffnet auch E: neu) – dann ist $A000–$BFFF freies RAM ohne OPTION-Taste. Nach einem org: der Code steht genau an dieser Stelle. Echter MADS kennt ihn nicht.'],
   BASICON: ['basicon', 'Eris-Befehl: BASIC wieder einschalten (PORTB Bit 1 = 0, BASICF = 0, RAMTOP = $A0) und E: neu öffnen, damit der Bildschirm nicht im ROM liegt. Verändert A, X, Y.'],
+  ROMOFF: ['romoff', 'Eris-Befehl: OS-ROM abschalten (PORTB Bit 0 = 0) – $C000–$CFFF und $D800–$FFFF sind dann RAM. VBI, DLI, Schattenregister, Joysticks, CH und RTCLOK laufen weiter, vbion/dlion auch: Eris legt eigene Interrupt-Routinen ($E45C–$E5CF), die Vektoren ($FFFA–$FFFF) und eine Kopie des Zeichensatzes ($E000) darunter. Alles hinter org $C000, $D800 … kommt schon beim Laden dorthin. Kein CIO/SIO, solange das ROM aus ist. Nur XL/XE. Verändert A.'],
+  ROMON: ['romon', 'Eris-Befehl: OS-ROM wieder einschalten (PORTB Bit 0 = 1), z. B. für Diskette oder E:. Die Daten darunter bleiben erhalten; danach geht es mit romoff weiter. Verändert A.'],
   VBION: ['vbion Routine[,sofort]', 'Eris-Befehl: VBI über SETVBV einhängen (ldy #< / ldx #> / lda #7 / jsr $E45C). Verzögerter VBI endet mit jmp $E462 (XITVBV); mit ,sofort (A = 6) endet er mit jmp $E45F (SYSVBV). Verändert A, X, Y.'],
   VBIOFF: ['vbioff [sofort]', 'Eris-Befehl: eigenen VBI wieder aushängen – setzt den Vektor über SETVBV zurück auf $E462 (bzw. $E45F mit sofort).'],
   DLION: ['dlion [Routine]', 'Eris-Befehl: DLI einschalten. Mit Routine: erst NMIEN = $40 (DLIs aus), VDSLST ($200) setzen, dann NMIEN = $C0. Ohne Routine nur NMIEN = $C0. Verändert A.'],
@@ -49830,7 +50220,7 @@ function pruefen(r) {
   const alle = [];
   for (const f of dateien) f.zeilen.forEach((z, i) => { const x = zerlege(z); if (x) alle.push({ f, n: i + 1, ...x }); });
   const osBau = !!r.osBau || dateien.some(f => /^\s*;\s*(?:AUSGABE|OUTPUT)\s*:\s*OS\b/im.test((f.d && f.d.text) || f.text || ''));   // eigenes Betriebssystem
-  const osAus = osBau || alle.some(x => { if (!SCHREIBT.has(x.befehl) && x.befehl !== 'sta') return false; const ziel = schreibZiel(x.befehl, x.operand); const a = wertVon(ziel); return (a === 0xD301 || a === 0xD40E || /^portb$/i.test(ziel)) && /#\$?(0|\$fe|\$fc|254|252)\b/i.test(x.operand + ' ' + (alle[alle.indexOf(x) - 1] || {}).operand); });
+  const osAus = osBau || !!r.romAus || alle.some(x => x.befehl === 'romoff') || alle.some(x => { if (!SCHREIBT.has(x.befehl) && x.befehl !== 'sta') return false; const ziel = schreibZiel(x.befehl, x.operand); const a = wertVon(ziel); return (a === 0xD301 || a === 0xD40E || /^portb$/i.test(ziel)) && /#\$?(0|\$fe|\$fc|254|252)\b/i.test(x.operand + ' ' + (alle[alle.indexOf(x) - 1] || {}).operand); });
   const nmiVektor = alle.some(x => SCHREIBT.has(x.befehl) && [0xFFFA, 0xFFFB].includes(wertVon(schreibZiel(x.befehl, x.operand))));   // eigener NMI-Vektor (OS-ROM aus)
 
   // Steckmodul (OPT h- oder „; AUSGABE: CAR8“): startet über den Modulkopf bei $BFFA, BASIC ist dann ohnehin weg
@@ -49970,6 +50360,12 @@ function pruefen(r) {
       { text: TL('➕ Gerüst „' + nm + '“ anlegen', '➕ Add skeleton “' + nm + '”'), aktion: async () => { if (x.f && x.f.pfad) await S.gehZu(x.f.pfad, x.n); geruestAnlegen(x.befehl, nm, sofort, false); } });
   }
 
+  // ---- 7c. romoff: CIO/SIO gehen ohne ROM nicht
+  if (alle.some(x => x.befehl === 'romoff') && !alle.some(x => x.befehl === 'romon')) {
+    const c = alle.find(x => (x.befehl === 'jsr' || x.befehl === 'jmp') && [0xE453, 0xE456, 0xE459].includes(wertVon(x.operand)) && alle.some(y => y.befehl === 'romoff' && y.f === x.f && y.n < x.n));
+    if (c) melde('warn', c.f, c.n, TL('Betriebssystem-Aufruf ' + c.operand + ' nach romoff – das ROM ist dann aus.', 'Operating system call ' + c.operand + ' after romoff – the ROM is off then.'), TL('Vor dem Aufruf romon schreiben, danach wieder romoff. Läuft er schon vor romoff, ist alles in Ordnung.', 'Put romon before the call and romoff after it. If it runs before romoff, all is well.'));
+  }
+
   // ---- 8. Segmente: OS-/Hardware-Bereiche und Überschneidungen
   const bereiche = segs.map(s => ({ von: s.start, bis: s.ende - 1 }));
   // Lädt das Programm nach $A000–$BFFF, ohne BASIC abzuschalten? Dort liegt beim Booten sonst das BASIC-ROM
@@ -49986,7 +50382,7 @@ function pruefen(r) {
   for (const s of bereiche) {
     if (osBau && s.von >= 0xC000) continue;
     if (s.bis >= 0xD000 && s.von <= 0xD7FF) { const [f, n] = ortVon(s.von); melde('fehler', f, n, TL('Daten in ' + h4(Math.max(s.von, 0xD000)) + ' – dort liegen die Hardware-Register (GTIA, POKEY, PIA, ANTIC).', 'Data at ' + h4(Math.max(s.von, 0xD000)) + ' – that is where the hardware registers are (GTIA, POKEY, PIA, ANTIC).'), TL('Den Bereich $D000–$D7FF kann man nicht laden.', 'The area $D000–$D7FF cannot be loaded.')); }
-    else if (!osAus && ((s.bis >= 0xC000 && s.von <= 0xCFFF) || (s.bis >= 0xD800))) { const [f, n] = ortVon(s.von); melde('warn', f, n, TL('Daten in ' + h4(s.von) + '–' + h4(s.bis) + ' – dort liegt das Betriebssystem-ROM.', 'Data at ' + h4(s.von) + '–' + h4(s.bis) + ' – that is where the operating system ROM is.'), TL('Erst das ROM ausschalten (Baustein „OS-ROM ausschalten“), dann können Daten dort liegen – beim Laden ist das ROM aber noch an.', 'Switch the ROM off first (building block “OS ROM off”), then data can live there – but while loading the ROM is still on.')); }
+    else if (!osAus && ((s.bis >= 0xC000 && s.von <= 0xCFFF) || (s.bis >= 0xD800))) { const [f, n] = ortVon(s.von); melde('warn', f, n, TL('Daten in ' + h4(s.von) + '–' + h4(s.bis) + ' – dort liegt das Betriebssystem-ROM.', 'Data at ' + h4(s.von) + '–' + h4(s.bis) + ' – that is where the operating system ROM is.'), TL('Beim Laden ist das ROM an, die Daten gehen verloren. Abhilfe: romoff an den Programmanfang schreiben (Eris-Befehl) – dann lädt Eris sie unter das ROM und schaltet es aus.', 'While loading the ROM is on and the data is lost. Fix: put romoff at the start of your program (Eris command) – Eris then loads it under the ROM and switches it off.')); }
 
   }
   // Überschneidungen – aber nicht, wenn dazwischen ein ini-Segment liegt (z. B. Bank umschalten beim Laden)
@@ -50199,6 +50595,8 @@ const DIREKTIVEN_EN = {
 const PSEUDO_EN = {
   BASICOFF: ['basicoff', 'Eris command: switch BASIC off (PORTB bit 1 = 1, BASICF = 1, RAMTOP = $C0). Before the first org: its own segment at $0600 that runs as INI right while loading (also reopens E:) – then $A000–$BFFF is free RAM without holding OPTION. After an org: the code goes exactly at this spot. Real MADS does not know it.'],
   BASICON: ['basicon', 'Eris command: switch BASIC back on (PORTB bit 1 = 0, BASICF = 0, RAMTOP = $A0) and reopen E:, so the screen is not in ROM. Changes A, X, Y.'],
+  ROMOFF: ['romoff', 'Eris command: switch the OS ROM off (PORTB bit 0 = 0) – $C000–$CFFF and $D800–$FFFF are RAM then. VBI, DLI, shadow registers, joysticks, CH and RTCLOK keep running, and so do vbion/dlion: Eris puts its own interrupt routines ($E45C–$E5CF), the vectors ($FFFA–$FFFF) and a copy of the character set ($E000) underneath. Everything after org $C000, $D800 … already goes there while loading. No CIO/SIO while the ROM is off. XL/XE only. Changes A.'],
+  ROMON: ['romon', 'Eris command: switch the OS ROM back on (PORTB bit 0 = 1), e.g. for disk or E:. The data underneath is kept; continue with romoff afterwards. Changes A.'],
   VBION: ['vbion routine[,sofort]', 'Eris command: install a VBI via SETVBV (ldy #< / ldx #> / lda #7 / jsr $E45C). A deferred VBI ends with jmp $E462 (XITVBV); with ,sofort or ,immediate (A = 6) it ends with jmp $E45F (SYSVBV). Changes A, X, Y.'],
   VBIOFF: ['vbioff [sofort]', 'Eris command: remove your own VBI – resets the vector via SETVBV to $E462 (or $E45F with sofort / immediate).'],
   DLION: ['dlion [routine]', 'Eris command: switch DLIs on. With a routine: first NMIEN = $40 (DLIs off), set VDSLST ($200), then NMIEN = $C0. Without a routine only NMIEN = $C0. Changes A.'],
@@ -50290,7 +50688,7 @@ function erklaere(wort, zeileText) {
   const x = zeileText !== undefined ? zerlege(zeileText) : null;
   // 1. Befehl (auch Teile wie lda:sta)
   if (MNEM.has(lw)) return befehlHtml(lw, x && x.befehl.split(':').includes(lw) ? x.operand : undefined);
-  if (D.PSEUDO[w.toUpperCase()]) { const n = w.toUpperCase(), p = pseudoText(n, D.PSEUDO[n]), eris = ['BASICOFF', 'BASICON', 'VBION', 'VBIOFF', 'DLION', 'DLIOFF', 'PMON', 'PMOFF', 'WAIT', 'WAITSEC', 'WAITLINE', 'WAITKEY', 'WAITFIRE'].includes(n); return '<div class="hkarte" data-roh="1"><div class="hkopf"><b>' + n + '</b> – ' + (eris ? TH('Eris-Befehl', 'Eris command') : TH('MADS-Befehl', 'MADS command')) + '</div><div class="htext"><code>' + esc(p[0]) + '</code></div><div class="htext">' + esc(p[1]) + '</div><div class="hnotiz">' + TH('Der Assembler macht daraus mehrere 6502-Befehle.', 'The assembler turns this into several 6502 instructions.') + '</div></div>'; }
+  if (D.PSEUDO[w.toUpperCase()]) { const n = w.toUpperCase(), p = pseudoText(n, D.PSEUDO[n]), eris = ['BASICOFF', 'BASICON', 'ROMOFF', 'ROMON', 'VBION', 'VBIOFF', 'DLION', 'DLIOFF', 'PMON', 'PMOFF', 'WAIT', 'WAITSEC', 'WAITLINE', 'WAITKEY', 'WAITFIRE'].includes(n); return '<div class="hkarte" data-roh="1"><div class="hkopf"><b>' + n + '</b> – ' + (eris ? TH('Eris-Befehl', 'Eris command') : TH('MADS-Befehl', 'MADS command')) + '</div><div class="htext"><code>' + esc(p[0]) + '</code></div><div class="htext">' + esc(p[1]) + '</div><div class="hnotiz">' + TH('Der Assembler macht daraus mehrere 6502-Befehle.', 'The assembler turns this into several 6502 instructions.') + '</div></div>'; }
   const dir = DIREKTIVEN[lw] || DIREKTIVEN['.' + lw.replace(/^\./, '')] && lw[0] === '.' && DIREKTIVEN[lw];
   if (dir) { const de = EN_() ? (DIREKTIVEN_EN[lw] || DIREKTIVEN_EN['.' + lw.replace(/^\./, '')] || dir) : dir; return '<div class="hkarte" data-roh="1"><div class="hkopf"><b>' + esc(w) + '</b> – ' + TH('Anweisung an den Assembler', 'assembler directive') + '</div><div class="htext"><code>' + esc(de[0]) + '</code></div><div class="htext">' + esc(de[1]) + '</div></div>'; }
   // 2. Zahl
@@ -50532,11 +50930,13 @@ function geruestText(art, name, sofort) {
     '.endp', ''].join('\n');
 }
 function geruestStelle() {
-  const anz = ed.lineCount(); let letztesEndp = -1, letztesRun = -1;
+  let anz = ed.lineCount(), letztesEndp = -1, letztesRun = -1;
+  // mit romoff: nicht hinter Daten unter dem ROM ($C000 …) – dort wäre die Routine weg, sobald das ROM an ist
+  if (/^\s+(?:\S+\s+)?romoff\b/im.test(ed.getValue())) for (let i = 0; i < anz; i++) if (/^\s*org\s+\$[c-f][0-9a-f]{3}\b/i.test(ed.getLine(i) || '')) { anz = i; break; }
   for (let i = 0; i < anz; i++) { const t = ed.getLine(i) || ''; if (/^\s*\.endp\b/i.test(t)) letztesEndp = i; if (/^\s*run\b/i.test(t)) letztesRun = i; }
   if (letztesEndp >= 0) return { line: letztesEndp + 1, vorne: '\n' };
   if (letztesRun >= 0) return { line: letztesRun, vorne: /\S/.test(ed.getLine(letztesRun - 1) || '') ? '\n' : '', hinten: '\n' };
-  return { line: anz, vorne: '\n' };
+  return { line: anz, vorne: '\n', hinten: anz < ed.lineCount() ? '\n' : '' };
 }
 function geruestAnlegen(art, name, sofort, still) {
   if (routineDa(name)) return false;
@@ -50548,11 +50948,27 @@ function geruestAnlegen(art, name, sofort, still) {
 }
 // beim Zeilenumbruch hinter „dlion Name“ / „vbion Name“
 ed.on('change', (cm, ch) => {
-  if (!aktiv || ch.origin !== '+input' || ch.text.length !== 2 || ch.text[0] !== '') return;
+  if (!aktiv || !/^\+(input|enter)$/.test(ch.origin || '') || ch.text.length !== 2 || ch.text[0] !== '') return;
   if (!/\.(asm|a65|s|inc)$/i.test(P.aktiv || '')) return;
   const m = ERIS_ROUTINE_RE.exec(cm.getLine(ch.from.line) || '');
   if (!m) return;
   setTimeout(() => cm.operation(() => geruestAnlegen(m[1].toLowerCase(), m[2], /^(sofort|immediate|6)$/i.test(m[3] || ''), true)), 0);
+});
+// „romoff“: dahinter steht als Kommentar, was unter dem ROM noch frei ist – kommt beim Enter und wird bei jedem Bau erneuert
+const ROM_RE = /^(\s*(?:[A-Za-z_@?][\w.@?]*\s+)?romoff)\s*(?:;\s*(RAM frei|free RAM):.*)?$/i;
+function romKommentar(zeile, nurErneuern) {
+  const t = ed.getLine(zeile) || '', m = ROM_RE.exec(t); if (!m || nurErneuern && !m[2]) return false;
+  const h = a => '$' + a.toString(16).toUpperCase().padStart(4, '0'), zeig = l => l.map(f => f.von === f.bis ? h(f.von) : h(f.von) + '-' + h(f.bis)).join(', ');
+  const r = P.ergebnis, F = ErisAsm.romFrei(r && r.ok && r.asm ? r.asm.segs : []), en = m[2] ? /free/i.test(m[2]) : EN_();
+  const neu = m[1].replace(/\s+$/, '') + '\t\t; ' + (en ? 'free RAM: ' : 'RAM frei: ') + (zeig(F.frei) || (en ? 'none' : 'nichts')) + (F.zeichen.length ? (en ? ' (character set: ' : ' (Zeichensatz: ') + zeig(F.zeichen) + ')' : '');
+  if (neu === t) return false;
+  ed.replaceRange(neu, { line: zeile, ch: 0 }, { line: zeile, ch: t.length }, '+helfer');
+  return true;
+}
+function romKommentare() { if (!/\.(asm|a65|s|inc)$/i.test(P.aktiv || '')) return; ed.operation(() => { for (let i = 0; i < ed.lineCount(); i++) if (/romoff/i.test(ed.getLine(i))) romKommentar(i, true); }); }
+ed.on('change', (cm, ch) => {
+  if (!/^\+(input|enter)$/.test(ch.origin || '') || ch.text.length !== 2 || !/\.(asm|a65|s|inc)$/i.test(P.aktiv || '') || ch.text[0] !== '') return;
+  const n = ch.from.line; if (/romoff/i.test(cm.getLine(n) || '') && !/;/.test(cm.getLine(n))) setTimeout(() => romKommentar(n), 0);
 });
 function zeichnePruefen() {
   const kopf = el('div', 'hbkopf');
@@ -51134,6 +51550,7 @@ document.addEventListener('keydown', e => {
 
 // nach jedem Bau
 function nachBau(r) {
+  try { if (r && r.ok && r.romAus) romKommentare(); } catch (e) { console.error(e); }
   if (!aktiv) return;
   try { besserNeu(); } catch (e) { console.error(e); }
   try { funde = pruefen(r); } catch (e) { console.error(e); funde = []; }
@@ -51144,7 +51561,7 @@ function nachBau(r) {
 }
 
 if (aktiv && merk.get('offen', false)) oeffnen(reiter, true);
-window.ErisHelfer = { anAus, aktiv: () => aktiv, nachBau, oeffnen, pruefen, erklaere, kurzInfo, takteZaehlen, zerlege, kiFrage, kiDa: () => kiDa, kiVorschlaegeLesen };
+window.ErisHelfer = { romKommentar, anAus, aktiv: () => aktiv, nachBau, oeffnen, pruefen, erklaere, kurzInfo, takteZaehlen, zerlege, kiFrage, kiDa: () => kiDa, kiVorschlaegeLesen };
 })();
 </script>
 <script>// Eris Studio – RMT-Module (Raster Music Tracker 1.x) lesen und schreiben
@@ -51366,7 +51783,7 @@ const TW = (de, en) => window.ErisSprache && ErisSprache.T ? ErisSprache.T(de, e
 // Name, der als Label taugt: nur Buchstaben und Ziffern, nicht mit einer Ziffer am Anfang, kein Befehl und kein Label,
 // das die erzeugten Programme selbst benutzen; „andere“ = Name, der schon vergeben ist
 const NAME_BELEGT = new Set(('adc and asl bcc bcs beq bit bmi bne bpl brk bvc bvs clc cld cli clv cmp cpx cpy dec dex dey eor inc inx iny jmp jsr lda ldx ldy lsr nop ora pha php pla plp rol ror rti rts sbc sec sed sei sta stx sty tax tay tsx txa txs tya ' +
-  'mva mwa mvx mvy mwx mwy adb sbb adw sbw inw dew inl ind phr plr req rne rpl rmi rcc rcs jne jeq jpl jmi jcc jcs jvc jvs sne seq spl smi scc scs org equ dta ins icl ert run ini opt end blk smb ext set not get put wait vbion vbioff dlion dlioff pmon pmoff basicon basicoff ' +
+  'mva mwa mvx mvy mwx mwy adb sbb adw sbw inw dew inl ind phr plr req rne rpl rmi rcc rcs jne jeq jpl jmi jcc jcs jvc jvs sne seq spl smi scc scs org equ dta ins icl ert run ini opt end blk smb ext set not get put wait vbion vbioff dlion dlioff pmon pmoff basicon basicoff romoff romon ' +
   'start schleife warten warte farben farbe farbtabelle displayliste spalte zeile zeiger quelle ziel xpos ypos bildnr zaehler pmbereich spritemalen kopieren leeren zeichnen runter eintragen lmssetzen haupt vbi dli paar text musikbank musikinit musikaus musikspielen musikpos bildschirm a x y ' +
   'sdlstl sdmctl chbas gprior color0 color1 color2 color3 color4 pcolr0 stick0 strig0 rtclok wsync nmien vdslst colpf0 colpf1 colpf2 colpf3 colbk pmbase chbase gractl hposp0 hposp1 sizep0 sizep1 audctl audf1 audc1 portb vcount').split(' '));
 function labelName(t, std, andere) {
@@ -57139,7 +57556,7 @@ function codeAnalyse(r) {
     }
 
     // (Punkt 4b) Zero Page des Betriebssystems ($00-$7F), solange das OS läuft
-    const osAus = eigenerNmi || alleB.some(b => schreibtNach(b, 0xD301) && ladeWert(b) !== null && !(ladeWert(b) & 1));
+    const osAus = eigenerNmi || !!r.romAus || alleB.some(b => schreibtNach(b, 0xD301) && ladeWert(b) !== null && !(ladeWert(b) & 1));
     if (!osAus) {
       const ruftIO = alleB.some(b => (b.mn === 'JSR' || b.mn === 'JMP') && (b.arg === 0xE456 || b.arg === 0xE459 || b.arg === 0xE453));
       const FREI = new Set([0x00, 0x01, 0x10, 0x11, 0x12, 0x13, 0x14, 0x41, 0x42, 0x4D, 0x52, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59, 0x5A, 0x5B, 0x6A]);
@@ -57229,7 +57646,7 @@ function codeAnalyse(r) {
           T('Bit 7 ist 0: Auf XL/XE liegt dann bei $5000–$57FF das Selbsttest-ROM statt deines Programms. Bit 7 gesetzt lassen (z. B. $FE statt $7E).', 'Bit 7 is 0: on XL/XE the self-test ROM then sits at $5000–$57FF instead of your program. Keep bit 7 set (e.g. $FE instead of $7E).'), 'selbsttest' + b.a);
     }
     const romAus = pbW.filter(x => x.w !== null && !(x.w & 1)), romAn = pbW.filter(x => x.w !== null && (x.w & 1));
-    if (romAus.length && !romAn.length && !eigenerNmi) {
+    if (romAus.length && !romAn.length && !eigenerNmi && !r.romAus) {
       const os = alleB.find(b => (b.mn === 'JSR' || b.mn === 'JMP') && b.arg >= 0xC000 && b.arg < 0xD000 || (b.mn === 'JSR' || b.mn === 'JMP') && b.arg >= 0xD800 && !befehlsAdr.has(b.arg));
       const x0 = romAus[0].b; cur = x0.L;
       if (os) melde('fehler', x0.a, T('Das OS-ROM wird abgeschaltet (Zeile ' + zeileVon(x0.a).q.n + '), aber das Programm ruft weiter das Betriebssystem auf (' + h4(os.arg) + ', Zeile ' + zeileVon(os.a).q.n + ').', 'The OS ROM is switched off (line ' + zeileVon(x0.a).q.n + '), but the program still calls the operating system (' + h4(os.arg) + ', line ' + zeileVon(os.a).q.n + ').'),
@@ -58428,7 +58845,7 @@ function neuePruefungen(r, stil) {
   let rA = null, rX = null, rY = null;
   const labels = new Set(Object.values(r.symbole || {}).filter(v => typeof v === 'number' && befehle.has(v)));
   let jsrFp = false; const zpFp = [];
-  let portbGeschrieben = false;
+  let portbGeschrieben = !!r.romAus;
   for (const a of adrs) {
     const d = B.get(a); if (!d) continue;
     if (labels.has(a)) { rA = rX = rY = null; }
@@ -58523,7 +58940,7 @@ function neuePruefungen(r, stil) {
     const q = sg.q ? Object.values(sg.q)[0] : null;
     if (sg.start < 0xD800 && sg.ende > 0xD000) melde('fehler', q, T('Ein Programmteil wird nach ' + h4(Math.max(sg.start, 0xD000)) + ' geladen – das ist der Bereich der Hardware-Register (I/O).', 'A part of the program is loaded to ' + h4(Math.max(sg.start, 0xD000)) + ' – that is the hardware register (I/O) area.'), T('$D000–$D7FF sind GTIA, POKEY, PIA und ANTIC – dort gibt es keinen Speicher.', '$D000–$D7FF are GTIA, POKEY, PIA and ANTIC – there is no memory there.'));
     else if ((sg.start >= 0xC000 || sg.ende > 0xC000) && sg.start < 0x10000 && !(sg.start >= 0xD000 && sg.ende <= 0xD800) && !portbGeschrieben && !(sg.start >= 0x2E0 && sg.ende <= 0x2E4))
-      melde('warn', q, T('Ein Programmteil liegt bei ' + h4(Math.max(sg.start, 0xC000)) + ' unter dem OS-ROM, das Programm schaltet das ROM aber nie ab (PORTB).', 'A part of the program lies at ' + h4(Math.max(sg.start, 0xC000)) + ' under the OS ROM, but the program never switches the ROM off (PORTB).'), T('Beim Laden landen die Bytes im RAM darunter, gelesen wird aber das ROM. Vorher PORTB Bit 0 löschen (und NMIs/IRQs beachten).', 'When loading, the bytes go to the RAM below, but the ROM is what gets read. Clear PORTB bit 0 first (and mind NMIs/IRQs).'));
+      melde('warn', q, T('Ein Programmteil liegt bei ' + h4(Math.max(sg.start, 0xC000)) + ' unter dem OS-ROM, das Programm schaltet das ROM aber nie ab (PORTB).', 'A part of the program lies at ' + h4(Math.max(sg.start, 0xC000)) + ' under the OS ROM, but the program never switches the ROM off (PORTB).'), T('Solange das ROM an ist, verfallen die Bytes beim Laden. Abhilfe: romoff an den Programmanfang schreiben (Eris-Befehl) – dann lädt Eris sie unter das ROM.', 'While the ROM is on, the bytes are lost when loading. Fix: put romoff at the start of your program (Eris command) – Eris then loads them under the ROM.'));
   }
   // Fließkomma-Routinen im ROM benutzen $D4–$FF
   if (jsrFp && zpFp.length) melde('warn', zpFp[0], T('Das Programm ruft die Fließkomma-Routinen des OS auf und schreibt selbst in die Zeropage ab $D4.', 'The program calls the OS floating point routines and writes to zero page from $D4 itself.'), T('FR0, FR1, FLPTR usw. liegen bei $D4–$FF – die Fließkomma-Routinen überschreiben dort deine Variablen.', 'FR0, FR1, FLPTR etc. live at $D4–$FF – the floating point routines overwrite your variables there.'));
