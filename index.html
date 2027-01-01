@@ -5230,7 +5230,7 @@ const ZYK = [
  2,6,2,8,3,3,5,5,2,2,2,2,4,4,6,6, 2,5,2,8,4,4,6,6,2,4,2,7,4,4,7,7];
 
 // Adressierungsart je Opcode (für Disassembler): 0 impl,1 imm,2 zp,3 zpx,4 zpy,5 abs,6 absx,7 absy,8 indx,9 indy,10 ind,11 rel,12 akku
-const ZUSTAND_OHNE = new Set(['ser', 'kassette', 'sioLetzt', 'modul', 'ed', 'haltepunkte', 'spur', 'beiHalt', 'nachStart', 'tonLesen', 'tonSchreib', 'wachen', 'wachTreffer', 'bedingungen', 'verlaufPuf', 'lastZeile', 'lastBild', 'intStapel', 'vb', 'vbW', 'vbWA', 'vbWB', 'vbWBA', 'profil', 'profilN', 'profilBilder', 'profilI', 'profilIN', 'profilRuf', 'profilCnt', 'wachLog', 'bildLog', 'bildLogN', 'bildLogLetzt', 'basicHandler', 'stopAdressen', 'intMess', 'schreibPruef', 'ausgefuehrt', 'ersterBrk', 'zeitMess', 'wachVerlauf', 'testJoy', 'pruefpunkte', 'waerme', 'warteMap']);
+const ZUSTAND_OHNE = new Set(['ser', 'kassette', 'sioLetzt', 'modul', 'ed', 'haltepunkte', 'spur', 'beiHalt', 'nachStart', 'tonLesen', 'tonSchreib', 'wachen', 'wachTreffer', 'bedingungen', 'verlaufPuf', 'lastZeile', 'lastBild', 'intStapel', 'vb', 'vbW', 'vbWA', 'vbWB', 'vbWBA', 'profil', 'profilN', 'profilBilder', 'profilI', 'profilIN', 'profilRuf', 'profilCnt', 'wachLog', 'bildLog', 'bildLogN', 'bildLogLetzt', 'basicHandler', 'stopAdressen', 'intMess', 'schreibPruef', 'ausgefuehrt', 'ersterBrk', 'zeitMess', 'wachVerlauf', 'testJoy', 'pruefpunkte', 'waerme', 'warteMap', 'chGesehen']);
 // beim Zurückspulen (Schnappschüsse im Speicher) zusätzlich nicht kopieren
 const SCHNAPP_OHNE = new Set([...ZUSTAND_OHNE, 'bildIdx', 'tonPuffer', 'tonPufferR', 'rom', 'laufwerke', 'basicRom', 'gtiaLog', 'gtiaStart']);
 SCHNAPP_OHNE.delete('intStapel'); SCHNAPP_OHNE.delete('ed');
@@ -6597,6 +6597,7 @@ class Atari {
         this.letzteAnzahl = bytes;
       } else info.anzahl = this.letzteAnzahl;
       info.chbase = this.chbase; info.chactl = this.chactl;
+      if (this.chGesehen && m < 8) this.chGesehen[this.chbase] = m;      // Speicherkarte: welche Zeichensätze werden wirklich gezeigt?
     }
     dl.ersteZeile = false;
     dl.zeileImModus = (dl.zeileImModus + 1) & 15;
@@ -18257,7 +18258,13 @@ window.ErisWoerterSprachen = {
 "RAM unter dem Betriebssystem": "RAM bajo el sistema operativo",
 "Beim Laden ist das ROM an, die Daten gehen verloren. Abhilfe: romoff an den Programmanfang schreiben (Eris-Befehl) – dann lädt Eris sie unter das ROM und schaltet es aus.": "Al cargar, la ROM está activa y los datos se pierden. Solución: escribe romoff al principio del programa (comando de Eris) – Eris los carga entonces bajo la ROM y la desactiva.",
 "Solange das ROM an ist, verfallen die Bytes beim Laden. Abhilfe: romoff an den Programmanfang schreiben (Eris-Befehl) – dann lädt Eris sie unter das ROM.": "Mientras la ROM está activa, los bytes se pierden al cargar. Solución: escribe romoff al principio del programa (comando de Eris) – Eris los carga entonces bajo la ROM.",
-"Vor dem Aufruf romon schreiben, danach wieder romoff. Läuft er schon vor romoff, ist alles in Ordnung.": "Escribe romon antes de la llamada y romoff después. Si se ejecuta antes de romoff, todo está bien."
+"Vor dem Aufruf romon schreiben, danach wieder romoff. Läuft er schon vor romoff, ist alles in Ordnung.": "Escribe romon antes de la llamada y romoff después. Si se ejecuta antes de romoff, todo está bien.",
+"Displayliste ": "display list ",
+"⚠ Programmcode liegt darin ab ": "⚠ hay código del programa desde ",
+"darin liegt auch: ": "dentro también está: ",
+"im Emulator gesehen": "visto en el emulador",
+"davor frei: ": "libre antes: ",
+"Player/Missiles": "Jugadores/misiles"
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "“$1” no está en la carpeta abierta. El navegador solo puede mirar en carpetas que permitas – añade la carpeta superior (p. ej. “Atari”) como carpeta de búsqueda:",
@@ -21681,7 +21688,13 @@ window.ErisWoerterSprachen = {
 "RAM unter dem Betriebssystem": "RAM sous le système d’exploitation",
 "Beim Laden ist das ROM an, die Daten gehen verloren. Abhilfe: romoff an den Programmanfang schreiben (Eris-Befehl) – dann lädt Eris sie unter das ROM und schaltet es aus.": "Au chargement, la ROM est active et les données sont perdues. Solution : écris romoff au début du programme (commande Eris) – Eris les charge alors sous la ROM et la désactive.",
 "Solange das ROM an ist, verfallen die Bytes beim Laden. Abhilfe: romoff an den Programmanfang schreiben (Eris-Befehl) – dann lädt Eris sie unter das ROM.": "Tant que la ROM est active, les octets sont perdus au chargement. Solution : écris romoff au début du programme (commande Eris) – Eris les charge alors sous la ROM.",
-"Vor dem Aufruf romon schreiben, danach wieder romoff. Läuft er schon vor romoff, ist alles in Ordnung.": "Écris romon avant l’appel et romoff après. S’il s’exécute avant romoff, tout va bien."
+"Vor dem Aufruf romon schreiben, danach wieder romoff. Läuft er schon vor romoff, ist alles in Ordnung.": "Écris romon avant l’appel et romoff après. S’il s’exécute avant romoff, tout va bien.",
+"Displayliste ": "display list ",
+"⚠ Programmcode liegt darin ab ": "⚠ code du programme à partir de ",
+"darin liegt auch: ": "contient aussi : ",
+"im Emulator gesehen": "vu dans l'émulateur",
+"davor frei: ": "libre avant : ",
+"Player/Missiles": "Joueurs/missiles"
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "“$1” n'est pas dans le dossier ouvert. Le navigateur ne peut regarder que dans les dossiers que tu autorises – ajoute le dossier parent (p. ex. “Atari”) comme dossier de recherche :",
@@ -25105,7 +25118,13 @@ window.ErisWoerterSprachen = {
 "RAM unter dem Betriebssystem": "RAM pod systemem operacyjnym",
 "Beim Laden ist das ROM an, die Daten gehen verloren. Abhilfe: romoff an den Programmanfang schreiben (Eris-Befehl) – dann lädt Eris sie unter das ROM und schaltet es aus.": "Podczas ładowania ROM jest włączony i dane przepadają. Rozwiązanie: wpisz romoff na początku programu (polecenie Eris) – Eris załaduje je wtedy pod ROM i go wyłączy.",
 "Solange das ROM an ist, verfallen die Bytes beim Laden. Abhilfe: romoff an den Programmanfang schreiben (Eris-Befehl) – dann lädt Eris sie unter das ROM.": "Dopóki ROM jest włączony, bajty przepadają podczas ładowania. Rozwiązanie: wpisz romoff na początku programu (polecenie Eris) – Eris załaduje je wtedy pod ROM.",
-"Vor dem Aufruf romon schreiben, danach wieder romoff. Läuft er schon vor romoff, ist alles in Ordnung.": "Przed wywołaniem wpisz romon, a po nim znów romoff. Jeśli wykonuje się przed romoff, wszystko jest w porządku."
+"Vor dem Aufruf romon schreiben, danach wieder romoff. Läuft er schon vor romoff, ist alles in Ordnung.": "Przed wywołaniem wpisz romon, a po nim znów romoff. Jeśli wykonuje się przed romoff, wszystko jest w porządku.",
+"Displayliste ": "display lista ",
+"⚠ Programmcode liegt darin ab ": "⚠ kod programu od ",
+"darin liegt auch: ": "w środku jest też: ",
+"im Emulator gesehen": "widziane w emulatorze",
+"davor frei: ": "wolne przed: ",
+"Player/Missiles": "Gracze/pociski"
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "„$1” nie znajduje się w otwartym folderze. Przeglądarka może zaglądać tylko do folderów, na które pozwolisz – dodaj folder nadrzędny (np. „Atari”) jako folder wyszukiwania:",
@@ -26043,6 +26062,7 @@ kap('belegung', 'Uso de memoria de tu programa', G.prog, `
 <p>Tras cada compilación, la pestaña <b>Memoria</b> de abajo muestra dónde está tu programa en memoria:</p>
 <ul>
 <li>Una franja para la memoria principal (64 KB) y una por cada <b>banco extra del 130XE</b> usado ($4000–$7FFF). Eris Studio detecta el banco cuando antes un bloque INI ejecuta <code>lda #valor / sta PORTB</code> – la forma habitual de cargar música en un banco.</li>
+<li><b>Pantalla, juego de caracteres y jugadores/misiles</b> como franja estrecha y en la tabla, aunque esa memoria no se cargue. Tras compilar salen del programa (valores fijos para <code>SDLSTL</code>, <code>CHBAS</code>, <code>PMBASE</code>); en cuanto funciona en el emulador, de lo que ANTIC lee de verdad. Rojo significa: allí hay código. Las zonas libres ya descuentan estas áreas.</li>
 <li><b>Rojo</b>: bloques que se solapan en el mismo banco, o bloques en la pila o en los registros de hardware.</li>
 <li>Notas para bloques en la zona del OS, en la zona del DOS, bajo BASIC o bajo la ROM del OS.</li>
 <li>Las mayores zonas libres entre $2000 y $BFFF.</li>
@@ -27037,6 +27057,7 @@ kap('belegung', 'Occupation mémoire de ton programme', G.prog, `
 <p>Après chaque compilation, l'onglet <b>Mémoire</b> en bas montre où se trouve ton programme en mémoire :</p>
 <ul>
 <li>Une bande pour la mémoire principale (64 Ko) et une pour chaque <b>banque supplémentaire du 130XE</b> utilisée ($4000–$7FFF). Eris Studio reconnaît la banque quand un bloc INI exécute auparavant <code>lda #valeur / sta PORTB</code> – la façon habituelle de charger de la musique dans une banque.</li>
+<li><b>Écran, jeu de caractères et joueurs/missiles</b> sous forme de fine bande et dans le tableau, même si cette mémoire n'est pas chargée. Après la compilation, ils viennent du programme (valeurs fixes pour <code>SDLSTL</code>, <code>CHBAS</code>, <code>PMBASE</code>) ; dès qu'il tourne dans l'émulateur, de ce qu'ANTIC lit vraiment. Rouge signifie : il y a du code à cet endroit. Les zones libres tiennent compte de ces surfaces.</li>
 <li><b>Rouge</b> : blocs qui se chevauchent dans la même banque, ou blocs sur la pile ou les registres matériels.</li>
 <li>Remarques pour les blocs dans la zone OS, la zone DOS, sous le BASIC ou sous la ROM OS.</li>
 <li>Les plus grandes zones libres entre $2000 et $BFFF.</li>
@@ -28031,6 +28052,7 @@ kap('belegung', 'Zajętość pamięci przez program', G.prog, `
 <p>Po każdym budowaniu zakładka <b>Pamięć</b> na dole pokazuje, gdzie w pamięci leży twój program:</p>
 <ul>
 <li>Jeden pas dla pamięci głównej (64 KB) i po jednym dla każdego używanego <b>dodatkowego banku 130XE</b> ($4000–$7FFF). Eris Studio rozpoznaje bank, gdy wcześniej blok INI wykonuje <code>lda #wartość / sta PORTB</code> – zwykły sposób ładowania muzyki do banku.</li>
+<li><b>Ekran, zestaw znaków i gracze/pociski</b> jako wąski pasek i w tabeli, nawet jeśli ta pamięć nie jest ładowana. Po zbudowaniu pochodzą z programu (stałe wartości dla <code>SDLSTL</code>, <code>CHBAS</code>, <code>PMBASE</code>), a gdy program działa w emulatorze – z tego, co naprawdę czyta ANTIC. Czerwony oznacza: leży tam kod programu. Wolne obszary uwzględniają te miejsca.</li>
 <li><b>Czerwone</b>: bloki nakładające się w tym samym banku albo bloki na stosie lub w rejestrach sprzętowych.</li>
 <li>Uwagi dla bloków w obszarze OS, obszarze DOS, pod BASIC-iem lub pod ROM-em OS.</li>
 <li>Największe wolne obszary między $2000 a $BFFF.</li>
@@ -29290,6 +29312,7 @@ kap('belegung', 'Memory usage of your program', 'Programming', `
 <p>After every build the <b>Memory</b> tab at the bottom shows where your program sits in memory:</p>
 <ul>
 <li>One lane for main memory (64 KB) and one lane for each <b>130XE extra bank</b> used ($4000–$7FFF). Eris Studio detects the bank when an INI block runs <code>lda #value / sta PORTB</code> before – the usual way to load music into a bank.</li>
+<li><b>Screen, character set and player/missiles</b> as a narrow strip and in the table, even if that memory is not loaded at all. Right after building they come from the program (fixed values for <code>SDLSTL</code>, <code>CHBAS</code>, <code>PMBASE</code>), and as soon as it runs in the emulator, from what ANTIC really reads. Red means: program code is in there. The free areas take these parts into account.</li>
 <li><b>Red</b>: blocks overlapping in the same bank, or blocks on the stack or the hardware registers.</li>
 <li>Notes for blocks in the OS area, the DOS area, under BASIC or under the OS ROM.</li>
 <li>The largest free areas between $2000 and $BFFF.</li>
@@ -30424,6 +30447,7 @@ const HILFE = [
 <p>Nach jedem Bauen zeigt der Reiter <b>Speicher</b> unten, wo dein Programm im Speicher liegt:</p>
 <ul>
 <li>Eine Spur für den Hauptspeicher (64 KB) und für jede benutzte <b>130XE-Zusatzbank</b> eine eigene Spur ($4000–$7FFF). Die Bank erkennt Eris Studio daran, dass ein INI-Block vorher <code>lda #wert / sta PORTB</code> ausführt – so wie du Musik in Bank 4 lädst.</li>
+<li><b>Bildschirm, Zeichensatz und Player/Missiles</b> als schmaler Streifen und in der Tabelle, auch wenn dieser Speicher gar nicht geladen wird. Gleich nach dem Bauen kommen sie aus dem Programm (feste Werte für <code>SDLSTL</code>, <code>CHBAS</code>, <code>PMBASE</code>), und sobald es im Emulator läuft, aus dem, was ANTIC wirklich liest. Rot heißt: dort liegt Programmcode. Die freien Bereiche rechnen diese Flächen mit ab.</li>
 <li><b>Rot</b>: Blöcke, die sich in derselben Bank überschneiden, oder Blöcke auf dem Stapel oder den Hardware-Registern.</li>
 <li>Hinweise bei Blöcken im OS-Bereich, im DOS-Bereich, unter dem BASIC oder unter dem OS-ROM.</li>
 <li>Die größten freien Bereiche zwischen $2000 und $BFFF.</li>
@@ -42126,7 +42150,21 @@ function bankVon(b, portb) {
   if (b.von >= 0x4000 && b.bis <= 0x7FFF && !(portb & 0x10)) return ((portb >> 2) & 3) + 1;
   return 0;
 }
+// Bildschirm, Zeichensatz, Player/Missiles aus dem laufenden Programm: zweimal je Sekunde nachsehen, neu zeichnen nur bei Neuem
+let grafikMerk = new Map(), grafikXex = null, grafikStart = 0, grafikOffen = false, grafikZuletzt = 0, grafikAb = 0;
+setInterval(() => {
+  const r = P.ergebnis, X = window.ErisEmu, E = X && X.E, e = X && X.emu;
+  if (!r || !r.ok || !r.xex || !E || !e || !window.ErisPruefung) return;
+  if (E.letzteXex !== r.xex || E.fremd) return;
+  if (grafikXex !== r.xex || e.bildNr < grafikStart) { grafikXex = r.xex; grafikMerk = new Map(); grafikOffen = true; e.chGesehen = null; grafikAb = e.bildNr + 30; }
+  grafikStart = e.bildNr;
+  if (e.lader) { e.chGesehen = null; grafikAb = e.bildNr + 30; }      // beim Laden steht noch der Bildschirm des OS
+  if (E.laeuft && !e.lader && !e.angehalten && e.bildNr >= grafikAb) try { if (ErisPruefung.grafikAusEmulator(e, grafikMerk)) grafikOffen = true; } catch (x) { console.warn('Speicherkarte', x); }
+  const s = $('#speicher');
+  if (grafikOffen && s && s.offsetParent && Date.now() - grafikZuletzt > 1500) { const oben = s.scrollTop; speicherkarte(r); s.scrollTop = oben; }
+}, 500);
 function speicherkarte(r) {
+  grafikOffen = false; grafikZuletzt = Date.now();
   const s = $('#speicher'); s.innerHTML = '';
   if (!r || !r.bereiche) return;
   const pb = blockBanken(r);
@@ -42154,8 +42192,21 @@ function speicherkarte(r) {
   for (const t of r.eingebunden || []) bloecke.push({ ...t, i: bloecke.length, bank: 0, os: false, label: '', quelle: t.ort, ort: t.ort ? t.ort.f.split('/').pop() + ':' + t.ort.n : '', hinweise: [T('aus eingebundener .xex', 'from included .xex')], rot: false, fremd: true });
   // romoff: was Eris selbst unter das ROM legt
   if (r.romAus && !mk) for (const t of ErisAsm.romEigen()) bloecke.push({ ...t, laenge: t.bis - t.von + 1, i: bloecke.length, bank: 0, os: true, label: '', quelle: r.romAus, ort: r.romAus.f.split('/').pop() + ':' + r.romAus.n, hinweise: [t.art === 'vek' ? T('Interrupt-Vektoren (romoff)', 'Interrupt vectors (romoff)') : T('Interrupt-Routinen (romoff)', 'Interrupt routines (romoff)')], rot: false, fremd: true });
+  // Bildschirm, Zeichensatz und Player/Missiles (auch Speicher, der nicht geladen wird)
+  const FARBE = { schirm: '#8fcf6a', zeichen: '#e3d44c', pm: '#ef7fb4' };
+  if (!mk && !osBau && !modulArt && r.ok && window.ErisPruefung) for (const g of ErisPruefung.grafikBereiche(r, grafikXex === r.xex ? grafikMerk : null)) {
+    let lab = ''; for (const k in sym) if (sym[k] === (g.art === 'pm' ? g.basis : g.von) && !/^[.?@]|^__|\./.test(k)) { lab = originalName(k); break; }
+    const h = [g.art === 'schirm' ? T('Bildschirm', 'Screen') + ' · ' + g.text + ' · ' + T('Displayliste ', 'display list ') + hex4(g.dl)
+      : g.art === 'zeichen' ? T('Zeichensatz', 'Character set') + ' · CHBAS $' + g.wert.toString(16).toUpperCase().padStart(2, '0')
+      : T('Player/Missiles', 'Player/missiles') + ' · PMBASE $' + g.wert.toString(16).toUpperCase().padStart(2, '0') + ' · ' + (g.einzel ? T('einzeilig', 'single line') : T('zweizeilig', 'double line')) + ' · ' + T('davor frei: ', 'free before it: ') + hex4(g.basis) + '–' + hex4(g.von - 1)];
+    if (g.code >= 0) h.push(T('⚠ Programmcode liegt darin ab ', '⚠ program code inside from ') + hex4(g.code));
+    if (g.art === 'zeichen') { const drin = bloecke.filter(b => !b.fremd && !b.bank && !(g.bank) && b.von > g.von && b.von <= g.bis).slice(0, 3).map(b => hex4(b.von)); if (drin.length) h.push(T('darin liegt auch: ', 'also inside: ') + drin.join(', ')); }
+    if (g.live) h.push(T('im Emulator gesehen', 'seen in the emulator'));
+    bloecke.push({ von: g.von, bis: g.bis, laenge: g.bis - g.von + 1, i: bloecke.length, bank: g.bank || 0, os: false, label: lab, quelle: g.ort, ort: g.ort ? g.ort.f.split('/').pop() + ':' + g.ort.n : '', hinweise: h, rot: g.code >= 0, fremd: true, grafik: g.art });
+  }
   const sys = b => b.von >= 0x2E0 && b.bis <= 0x2E3;
   if (!mk) for (const b of bloecke) {
+    if (b.grafik) continue;
     if (sys(b)) { b.hinweise.push(b.von === 0x2E0 ? T('RUN-Adresse', 'RUN address') : T('INI-Adresse', 'INI address')); continue; }
     if (modulArt) { b.hinweise.push(T('Steckmodul-ROM', 'Cartridge ROM')); continue; }   // „; OUTPUT: CAR8“ usw.: liegt im Modul, nicht im RAM
     if (b.von < 0x80) b.hinweise.push('OS-Zero-Page – überschreibt Systemvariablen');
@@ -42181,9 +42232,9 @@ function speicherkarte(r) {
   const roteDa = bloecke.some(b => b.ueber);
   // Kopf
   const kopf = el('div', 'skkopf');
-  const summe = bloecke.filter(b => !sys(b)).reduce((t, b) => t + b.laenge, 0);
+  const summe = bloecke.filter(b => !sys(b) && !b.grafik).reduce((t, b) => t + b.laenge, 0);
   if (mk) kopf.innerHTML = '<b>' + T('Steckmodul', 'Cartridge') + ' ' + mk.art + ' ' + mk.kb + ' KB</b>' + (mk.einfach ? '' : ' · ' + mk.baenke.length + ' ' + T('Bänke zu', 'banks of') + ' ' + mk.gross / 1024 + ' KB');
-  else kopf.innerHTML = '<b>' + zahl(summe) + ' Bytes</b> in ' + bloecke.filter(b => !sys(b)).length + ' Blöcken' + (banken.length ? ' · Zusatzbänke: ' + banken.join(', ') : '') + (roteDa ? ' · <span style="color:#e5534b">⚠ Überschneidungen!</span>' : '');
+  else kopf.innerHTML = '<b>' + zahl(summe) + ' Bytes</b> in ' + bloecke.filter(b => !sys(b) && !b.grafik).length + ' Blöcken' + (banken.length ? ' · Zusatzbänke: ' + banken.join(', ') : '') + (roteDa ? ' · <span style="color:#e5534b">⚠ Überschneidungen!</span>' : '');
   s.appendChild(kopf);
   // Grafik: eine Spur Hauptspeicher (64 KB), je benutzte Zusatzbank eine Spur (16 KB, $4000–$7FFF)
   const spuren = [{ name: 'Bank 0 (64 KB)', von: 0, bis: 0xFFFF, bank: 0 }, ...banken.map(n => ({ name: 'Bank ' + n + ' ($4000–$7FFF)', von: 0x4000, bis: 0x7FFF, bank: n }))];
@@ -42210,6 +42261,10 @@ function speicherkarte(r) {
       for (const b of bloecke) {
         if (sys(b) || b.bank !== sp.bank || sp.modul !== undefined && (sp.modul < 0 ? !b.fest : b.modulBank !== sp.modul)) continue;
         const x0 = X(Math.max(b.von, sp.von)), x1 = X(Math.min(b.bis, sp.bis) + 1);
+        if (b.grafik) {   // unterer Streifen: so bleibt der geladene Block darüber sichtbar
+          g.fillStyle = FARBE[b.grafik]; g.fillRect(x0, y + sh - 9 * dpr, Math.max(2 * dpr, x1 - x0), 8 * dpr);
+          flaechen.unshift({ x0: x0 / dpr, x1: Math.max(x0 + 3 * dpr, x1) / dpr, y0: (y + sh - 9 * dpr) / dpr, y1: (y + sh) / dpr, b }); continue;
+        }
         g.fillStyle = b.rot ? '#e5534b' : b.kopf ? '#e8a33d' : b.bank || sp.modul >= 0 ? '#c678dd' : b.os ? '#e8a33d' : '#4fb3c8';
         g.fillRect(x0, y + 3 * dpr, Math.max(1.5 * dpr, x1 - x0), sh - 6 * dpr);
         flaechen.push({ x0: x0 / dpr, x1: Math.max(x0 + 3 * dpr, x1) / dpr, y0: y / dpr, y1: (y + sh) / dpr, b });
@@ -42235,6 +42290,7 @@ function speicherkarte(r) {
   const leg = el('div', 'skleg');
   if (mk) leg.innerHTML = '<span style="background:#4fb3c8"></span>' + (mk.einfach ? T('Modul-ROM', 'cartridge ROM') : (mk.baenke.some(b => b.fest) ? T('feste Bank', 'fixed bank') : T('Modul-ROM', 'cartridge ROM')) + ' <span style="background:#c678dd"></span>' + T('umschaltbare Bank', 'switchable bank')) + ' <span style="background:#e8a33d"></span>' + T('Modulkopf', 'cartridge header') + ' &nbsp; ' + T('abgedunkelt: Füllbytes, noch frei', 'dimmed: filler bytes, still free');
   else leg.innerHTML = '<span style="background:#4fb3c8"></span>dein Programm <span style="background:#c678dd"></span>Zusatzbank <span style="background:#e8a33d"></span>RAM unter OS <span style="background:#e5534b"></span>Überschneidung / Gefahr &nbsp; Hintergrund: Zero Page, Stapel, OS-Bereich, DOS, Bankfenster, BASIC, OS-ROM, Hardware';
+  if (bloecke.some(b => b.grafik)) leg.innerHTML += '<br><span style="background:' + FARBE.schirm + ';margin-left:0"></span>' + T('Bildschirm', 'Screen') + ' <span style="background:' + FARBE.zeichen + '"></span>' + T('Zeichensatz', 'Character set') + ' <span style="background:' + FARBE.pm + '"></span>' + T('Player/Missiles', 'Player/missiles');
   s.appendChild(leg);
   // freie Bereiche zwischen $2000 und $BFFF (Bank 0)
   const belegt = bloecke.filter(b => !sys(b) && !b.bank).map(b => [b.von, b.bis]).sort((a, b) => a[0] - b[0]);
@@ -42261,7 +42317,7 @@ function speicherkarte(r) {
   tab.innerHTML = '<tr><th>Von</th><th>Bis</th><th>Länge</th><th>Bank</th><th>Inhalt</th><th>Quelle</th><th>Hinweis</th></tr>';
   for (const b of bloecke) {
     const tr = el('tr'); if (b.rot) tr.className = 'segrot';
-    tr.innerHTML = '<td>' + hex4(b.von) + '</td><td>' + hex4(b.bis) + '</td><td>' + b.laenge + '</td><td>' + (b.modulBank !== undefined ? (mk.einfach ? '–' : b.modulBank + (b.fest ? ' · ' + T('fest', 'fixed') : '')) : sys(b) ? '' : b.bank || (b.os ? 'unter OS' : '0')) + '</td><td>' + esc(b.label) + '</td><td style="color:var(--text3)">' + esc(b.ort) + '</td><td>' + esc(b.hinweise.map(h => ErisSprache.t(h)).join(' · ')) + '</td>';
+    tr.innerHTML = '<td>' + (b.grafik ? '<i style="display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;background:' + FARBE[b.grafik] + '"></i>' : '') + hex4(b.von) + '</td><td>' + hex4(b.bis) + '</td><td>' + b.laenge + '</td><td>' + (b.modulBank !== undefined ? (mk.einfach ? '–' : b.modulBank + (b.fest ? ' · ' + T('fest', 'fixed') : '')) : sys(b) ? '' : b.bank || (b.os ? 'unter OS' : '0')) + '</td><td>' + esc(b.label) + '</td><td style="color:var(--text3)">' + esc(b.ort) + '</td><td>' + esc(b.hinweise.map(h => ErisSprache.t(h)).join(' · ')) + '</td>';
     const zq = b.quelle || r.quelle && r.quelle[b.von]; if (zq) { tr.style.cursor = 'pointer'; tr.onclick = () => gehZuQuelle(zq); }
     tab.appendChild(tr);
   }
@@ -59187,7 +59243,91 @@ function bauenFenster() {
   document.head.appendChild(st); document.body.appendChild(f);
 }
 function oeffnen() { if (!fenster) bauenFenster(); fenster.style.display = 'flex'; zeichnen(); }
-window.ErisPruefung = { oeffnen, pruefen, neuePruefungen, durchtesten };
+// ---------------------------------------------------------------- Speicherkarte: Bildschirm, Zeichensatz, Player/Missiles
+// (Wunsch von Captain Crumble, AtariAge.) Aus dem gebauten Programm (feste Werte, die in CHBAS, PMBASE, SDLSTL … geschrieben
+// werden) und, wenn es läuft, aus dem Emulator. Liefert [{ art:'schirm'|'zeichen'|'pm', von, bis, … }]
+const DLBYTES = [0, 0, 40, 40, 40, 40, 20, 20, 10, 10, 20, 20, 20, 40, 40, 40];   // Bytes je Zeile, normales Spielfeld
+function dlLesen(lies, adr, dmactl) {       // lies(a) → Byte oder -1 (unbekannt); null, wenn das keine Displayliste ist
+  const teile = [], modi = new Map(); let a = adr & 0xFFFF, lms = -1, zeilen = 0;
+  const breit = [0, 0.8, 1, 1.2], w0 = dmactl & 3 || 2, ZEILEN = [0, 0, 8, 10, 8, 16, 8, 16, 8, 4, 4, 2, 1, 2, 1, 1];
+  const vor = () => { a = (a & 0xFC00) | ((a + 1) & 0x3FF); };
+  for (let n = 0; n < 1000 && zeilen < 250; n++) {
+    const b = lies(a); if (b < 0) return null; vor();
+    const m = b & 15;
+    if (m === 0) { zeilen += ((b >> 4) & 7) + 1; continue; }
+    if (m === 1) { const lo = lies(a); vor(); const hi = lies(a); if (lo < 0 || hi < 0) return null; if (b & 0x40) return teile.length ? { teile, modi } : null; a = lo | (hi << 8); zeilen++; continue; }
+    if (b & 0x40) { const lo = lies(a); vor(); const hi = lies(a); vor(); if (lo < 0 || hi < 0) return null; lms = lo | (hi << 8); }
+    if (lms < 0) return null;
+    const by = Math.round(DLBYTES[m] * breit[Math.min(3, w0 + (b & 0x10 && w0 < 3 ? 1 : 0))]);
+    for (let i = 0, von = lms; i < by;) { const k = Math.min(by - i, 0x1000 - (von & 0xFFF)); teile.push([von, von + k - 1]); i += k; von &= 0xF000; }   // ANTIC springt an der 4-KB-Grenze zurück
+    lms = (lms & 0xF000) | ((lms + by) & 0xFFF);
+    modi.set(m, (modi.get(m) || 0) + 1); zeilen += ZEILEN[m];
+  }
+  return teile.length ? { teile, modi } : null;
+}
+// überlappende und fast anschließende Stücke zusammenfassen (Lücken bis 256 Bytes: breite Zeilen beim Scrollen)
+function zusammen(teile) {
+  const o = []; for (const [a, b] of [...teile].sort((x, y) => x[0] - y[0])) { const l = o[o.length - 1]; if (l && a <= l[1] + 257) l[1] = Math.max(l[1], b); else o.push([a, b]); } return o;
+}
+const modusText = modi => [...modi].map(([m, n]) => n + '× ANTIC ' + m.toString(16).toUpperCase()).join(', ');
+function pmBereich(base, einzel) { const g = einzel ? 0x800 : 0x400, b = (base << 8) & ~(g - 1) & 0xFFFF; return { art: 'pm', basis: b, einzel, von: b + (einzel ? 0x300 : 0x180), bis: b + g - 1, wert: base }; }
+function zeichenBereich(w, halb) { const g = halb ? 0x200 : 0x400, b = (w << 8) & ~(g - 1) & 0xFFFF; return { art: 'zeichen', von: b, bis: b + g - 1, wert: w }; }
+function grafikAusProgramm(r) {
+  const A = r.asm, befehle = r.befehle || new Set(), out = []; if (!r.ok || !A || !A.segs) return out;
+  const mem = new Int16Array(65536).fill(-1); for (const sg of A.segs) if (!sg.still && !sg.ohneAdr) for (let k = 0; k < sg.daten.length; k++) mem[(sg.start + k) & 0xFFFF] = sg.daten[k];
+  const w = new Map(); let rA = null, rX = null, rY = null; const ziele = new Set(Object.values(r.symbole || {}).filter(v => typeof v === 'number'));
+  for (const a of [...befehle].sort((x, y) => x - y)) {
+    const o = OP[mem[a]]; if (!o) { rA = rX = rY = null; continue; }
+    if (ziele.has(a)) rA = rX = rY = null;
+    const v = o.len === 2 ? mem[a + 1] : o.len === 3 ? mem[a + 1] | (mem[a + 2] << 8) : null, m = o.m;
+    if (m === 'LDA') rA = o.mode === 'imm' ? v : null; else if (SCHREIBT.A.test(m) && (o.mode === 'acc' || !/^(ASL|LSR|ROL|ROR)$/.test(m))) rA = null;
+    if (m === 'LDX') rX = o.mode === 'imm' ? v : null; else if (SCHREIBT.X.test(m)) rX = null;
+    if (m === 'LDY') rY = o.mode === 'imm' ? v : null; else if (SCHREIBT.Y.test(m)) rY = null;
+    if (m === 'JSR') rA = rX = rY = null;
+    if (/^ST[AXY]$/.test(m) && o.mode === 'abs') { const x = m === 'STA' ? rA : m === 'STX' ? rX : rY; if (x !== null) { if (!w.has(v)) w.set(v, []); w.get(v).push({ a, wert: x }); } }
+  }
+  const q = a => r.quelle && r.quelle[a] || null, hol = (...rs) => rs.flatMap(x => w.get(x) || []).sort((x, y) => x.a - y.a);
+  const dmaW = hol(0x22F, 0xD400).filter(x => x.wert), dma = dmaW.length ? dmaW[dmaW.length - 1].wert : 0x22, pmDma = dmaW.find(x => x.wert & 0x0C);
+  let nurGross = null;
+  const hohe = hol(0x231, 0xD403), da = new Set();
+  for (const lo of hol(0x230, 0xD402)) {
+    const hi = hohe.reduce((b, x) => !b || Math.abs(x.a - lo.a) < Math.abs(b.a - lo.a) ? x : b, null); if (!hi || Math.abs(hi.a - lo.a) > 24) continue;
+    const adr = lo.wert | (hi.wert << 8); if (da.has(adr)) continue; da.add(adr);
+    const d = dlLesen(x => mem[x & 0xFFFF], adr, dma); if (!d) continue;
+    const text = [...d.modi.keys()].filter(m => m < 8); if (text.length) nurGross = nurGross !== false && text.every(m => m > 5);
+    for (const [von, bis] of zusammen(d.teile)) out.push({ art: 'schirm', von, bis, dl: adr, text: modusText(d.modi), ort: q(lo.a) });
+  }
+  const nimm = (z, x) => { if (!out.some(o => o.art === z.art && o.von === z.von && o.bis === z.bis)) out.push({ ...z, ort: q(x.a) }); };
+  for (const x of hol(0x2F4, 0xD409)) nimm(zeichenBereich(x.wert, nurGross === true), x);
+  for (const x of hol(0xD407)) nimm(pmBereich(x.wert, A.pmArt ? A.pmArt === 1 : !!((pmDma || { wert: dma }).wert & 0x10)), x);
+  return out;
+}
+// ein Blick ins laufende Programm; sammelt in „merk“ (Map), was ANTIC wirklich liest
+function grafikAusEmulator(E, merk) {
+  let neu = false; const nimm = g => { const k = g.art + g.von + '-' + g.bis; if (!merk.has(k) && merk.size < 300) { merk.set(k, { ...g, live: true }); neu = true; } };
+  const bank = a => a >= 0x4000 && a < 0x8000 && E.anticExt && E.anticExt() ? ((E.portb >> 2) & 3) + 1 : 0;
+  if (E.dmactl & 0x20) { const d = dlLesen(a => E.dma(a & 0xFFFF), E.dlist, E.dmactl); if (d) for (const [von, bis] of zusammen(d.teile)) nimm({ art: 'schirm', von, bis, dl: E.dlist, bank: bank(von), text: modusText(d.modi) }); }
+  if (E.chGesehen) { E.chGesehen.forEach((m, w) => { if (m) { const z = zeichenBereich(w, m > 5); nimm({ ...z, bank: bank(z.von) }); } }); E.chGesehen.fill(0); } else E.chGesehen = new Uint8Array(256);
+  if (E.dmactl & 0x0C && E.gractl & 3) { const p = pmBereich(E.pmbase, !!(E.dmactl & 0x10)); nimm({ ...p, bank: bank(p.von) }); }
+  return neu;
+}
+// beides zusammen: gleiche Stücke nur einmal, Bildschirmteile derselben Bank verschmelzen
+function grafikBereiche(r, merk) {
+  const alle = [...(merk ? merk.values() : []), ...grafikAusProgramm(r)], out = [];
+  const pmLive = alle.filter(g => g.art === 'pm' && g.live);
+  for (const g of alle) {
+    if (g.art === 'pm' && !g.live && pmLive.some(p => p.wert === g.wert)) { const p = pmLive.find(x => x.wert === g.wert); p.ort = p.ort || g.ort; continue; }
+    if (g.von >= 0xC000 && !r.romAus && g.art === 'zeichen') continue;                    // Zeichensatz im ROM belegt keinen Speicher
+    const v = out.find(o => o.art === g.art && (o.bank || 0) === (g.bank || 0) && (g.art === 'schirm' ? g.von <= o.bis + 1 && o.von <= g.bis + 1 : g.art === 'zeichen' ? g.von <= o.bis && o.von <= g.bis : g.von === o.von && g.bis === o.bis));
+    if (v) { v.von = Math.min(v.von, g.von); v.bis = Math.max(v.bis, g.bis); v.live = v.live || g.live; v.ort = v.ort || g.ort; if (v.text && g.text && v.text !== g.text && !v.text.split(' | ').includes(g.text)) v.text = v.text.split(' | ').length < 3 ? v.text + ' | ' + g.text : v.text; }
+    else out.push({ ...g });
+  }
+  const befehle = r.befehle || new Set();
+  for (const g of out) { let c = -1; if (g.art !== 'zeichen' && !g.bank) for (let a = g.von; a <= g.bis; a++) if (befehle.has(a)) { c = a; break; } g.code = c; }
+  const nr = { schirm: 0, zeichen: 1, pm: 2 };
+  return out.sort((a, b) => nr[a.art] - nr[b.art] || a.von - b.von);
+}
+window.ErisPruefung = { grafikBereiche, grafikAusEmulator, oeffnen, pruefen, neuePruefungen, durchtesten };
 addEventListener('keydown', ev => { if ((ev.metaKey || ev.ctrlKey) && ev.shiftKey && (ev.key === 'k' || ev.key === 'K')) { ev.preventDefault(); oeffnen(); } });
 })();
 
