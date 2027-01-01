@@ -3537,7 +3537,9 @@ class Assembler {
         if (this.letzter) this.ausgaben.push(liste(arg).map(x => {
           const s = /^['"]/.test(x) ? x.slice(1, -1) : null;
           if (s !== null) return s;
-          const v = this.wert(x); return v === undefined ? '?' : '$' + (v & 0xFFFF).toString(16).toUpperCase();
+          const v = this.wert(x); if (v === undefined) return '?';
+          const u = v >>> 0;                          // wie MADS: mindestens 4 Stellen, ab $10000 sechs, sonst acht
+          return '$' + u.toString(16).toUpperCase().padStart(u > 0xFFFFFF ? 8 : u > 0xFFFF ? 6 : 4, '0');
         }).join(''));
         return;
       case 'ini': case 'run': {
@@ -5573,6 +5575,7 @@ class Atari {
     a &= 0xFFFF;
     if (this.vb) { const w = this.vbWA && a >= this.vbWA.a0 && a < this.vbWA.a1 && (a < 0xD000 || a >= 0xD800) ? this.vbWA : (this.vbWBA && a >= 0x4000 && a < 0x8000 ? this.vbWBA : null); if (w) return this.vb.vram[(w.base + a - w.a0) & 0x7FFFF]; }
     if (this.alt) return a >= 0xD000 && a < 0xD800 ? 0xFF : (a < 0x4000 ? this.ram[a] : this.liesAlt(a));
+    if (a >= 0x5000 && a < 0x5800 && !(this.portb & 0x80) && !this.alt && this.osAn()) return this.rom[a - 0x4000];   // auch ANTIC sieht das Selbsttest-ROM (Displayliste und Texte liegen darin)
     if (a >= 0x4000 && a < 0x8000) return this.anticExt() ? this.xram[this.extBank() + a - 0x4000] : this.ram[a];
     if (a >= 0xC000 && (a < 0xD000 || a >= 0xD800)) return this.osAn() ? this.rom[a - 0xC000] : this.ram[a];
     if (a >= 0xD000 && a < 0xD800) return 0xFF;
@@ -8985,8 +8988,9 @@ const merk = {
 
 const emu = new K.Atari();
 let eigenesRom = null, rom800 = null;   // Original-OS: XL/XE (16 KB) bzw. OS-A/B des 400/800 (10 KB)
+const E0 = { testOs: null };   // selbst gebautes Betriebssystem (; OUTPUT: OS), gilt bis zum nächsten gebauten Programm
 function romSetzen() {
-  const r = emu.alt ? rom800 : eigenesRom;
+  const r = E0.testOs && (E0.testOs.b.length === 10240) === emu.alt ? E0.testOs.b : emu.alt ? rom800 : eigenesRom;
   if (r) emu.romLaden(r, null);
   else emu.romLaden(erisOsRom(), OS.sym);
 }
@@ -9287,7 +9291,27 @@ function istModul(b, name) {
 }
 // Rohes Abbild ohne .car-Kopf: Typ nach Größe vorschlagen; passen mehrere Typen, fragen wir nach
 function istCar(b) { return b.length > 16 && b[0] === 0x43 && b[1] === 0x41 && b[2] === 0x52 && b[3] === 0x54; }
+// Betriebssystem-Abbild: 16 oder 10 KB, und NMI-, RESET- und IRQ-Vektor zeigen ins ROM
+function istOsRom(b) { return (b.length === 16384 || b.length === 10240) && [6, 4, 2].every(k => b[b.length - k + 1] >= 0xC0); }
+// selbst gebautes Betriebssystem ausprobieren: Rechner startet damit neu. Das in ⚙ geladene ROM bleibt gespeichert.
+function osProbieren(b, name, vomBau) {
+  if (emu.modul) emu.modulRaus();
+  E.modulVomBau = false; E0.testOs = { b, name };
+  const alt = b.length === 10240;
+  if (alt !== emu.alt) emu.modellSetzen(alt ? '800' : 'xl');
+  romSetzen();
+  if (!vomBau) E.symbole = new Map();
+  emu.haltepunkte = vomBau ? E.haltepunkte : new Set(); emu.wachAn = !!vomBau && emu.wachen.size > 0;
+  emu.lader = null; einschalten(); E.name = name;
+  if (window.ErisStudio) ErisStudio.konsole(TK('🖥 Der Emulator läuft jetzt mit ' + name + ' als Betriebssystem (' + (alt ? 'Atari 800' : 'XL/XE') + '). Disketten und fertige Programme laufen auch damit. Das nächste mit F5 gebaute Programm startet wieder mit dem normalen OS.',
+    '🖥 The emulator now runs with ' + name + ' as its operating system (' + (alt ? 'Atari 800' : 'XL/XE') + '). Disks and finished programs run with it too. The next program you build with F5 starts with the normal OS again.'), 'info');
+}
+function osProbeEnde() {
+  if (!E0.testOs) return;
+  E0.testOs = null; emu.modellSetzen(merk.get('modell', 'xl')); romSetzen();
+}
 function modulEinstecken(b, name, typ, vomBau) {
+  if (vomBau) osProbeEnde();
   if (!istCar(b) && !typ) {
     const T = K.modulTypenFuer(b.length);
     if (T.length > 1 && b.length > 16384) { modulTypWaehlen(b, name, T); return; }
@@ -9435,6 +9459,7 @@ function starten(xex, name, fremd) {
   if (fremd) normFuer(name);
   E.letzteXex = xex; E.name = name || ''; E.fremd = !!fremd;
   E.sapLaeuft = false; E.spur = null;
+  if (!fremd) osProbeEnde();
   if (E.modulVomBau && emu.modul) emu.modulRaus();        // sonst läge das selbst gebaute Modul weiter über $A000–$BFFF
   E.modulVomBau = false;
   if (window.ErisBasic) ErisBasic.ausschalten(emu);      // Programme laufen ohne BASIC (wie mit gedrückter OPTION-Taste)
@@ -11196,7 +11221,7 @@ function einstellungen() {
     const l = el('label', 'emuopt'); l.appendChild(el('span', null, 'Rechner: '));
     const sel = el('select'); for (const [k, v] of Object.entries(MODELLE)) { const o = el('option', null, v); o.value = k; if (k === emu.modell) o.selected = true; sel.appendChild(o); }
     sel.onchange = () => {
-      emu.modellSetzen(sel.value); merk.set('modell', sel.value); romSetzen(); neuStart();
+      E0.testOs = null; emu.modellSetzen(sel.value); merk.set('modell', sel.value); romSetzen(); neuStart();
       { const h = document.getElementById('eHelp'); if (h) h.style.display = emu.alt ? 'none' : ''; }
       if (window.ErisStudio) ErisStudio.konsole(TK('Rechner: ', 'Computer: ') + MODELLE[sel.value] + TK(' – neu gestartet', ' – restarted') + (emu.alt && !rom800 ? TK('  (läuft mit Eris-OS; für exakte 400/800-Emulation das Original-OS-B laden, ⚙ → OS-ROM laden)', '  (runs with Eris OS; for exact 400/800 emulation load the original OS B, ⚙ → Load OS ROM)') : ''), 'info');
       s.remove(); einstellungen();
@@ -11332,7 +11357,7 @@ function einstellungen() {
     l.appendChild(sel); d.appendChild(l);
   }
   { const r = el('div', 'reihe'); const b = el('button', 'knopf', '⌨ Joystick-Tasten …'); b.onclick = () => joyTastenDialog(); const b2 = el('button', 'knopf', TS('🎯 USB-Joystick anlernen …', '🎯 Teach USB joystick …')); b2.onclick = () => padDialog(); r.append(b, b2); d.appendChild(r); }
-  const p = el('p'); p.innerHTML = 'Betriebssystem: <b>' + ((emu.alt ? rom800 : eigenesRom) ? 'eigenes ROM geladen' : 'Eris-OS (frei, eingebaut)') + '</b><br>Du kannst ein Original-OS-ROM laden – 16 KB (z. B. ATARIXL.ROM) für XL/XE, 10 KB (OS-B, z. B. ATARIOSB.ROM) für 400/800. Es wird nur im Browser gespeichert.';
+  const p = el('p'); p.innerHTML = 'Betriebssystem: <b>' + (E0.testOs ? TS('selbst gebaut: ', 'built by you: ') + String(E0.testOs.name).replace(/[<&]/g, '') : (emu.alt ? rom800 : eigenesRom) ? 'eigenes ROM geladen' : 'Eris-OS (frei, eingebaut)') + '</b><br>Du kannst ein Original-OS-ROM laden – 16 KB (z. B. ATARIXL.ROM) für XL/XE, 10 KB (OS-B, z. B. ATARIOSB.ROM) für 400/800. Es wird nur im Browser gespeichert.';
   d.appendChild(p);
   // Zustand speichern / laden (Spielstand, oder um einen Fehler genau zu zeigen)
   const rz = el('div', 'reihe');
@@ -11345,7 +11370,7 @@ function einstellungen() {
   const laden = el('button', 'knopf', 'OS-ROM laden …');
   laden.onclick = () => { const i = el('input'); i.type = 'file'; i.onchange = async () => { const f = i.files[0]; if (f) { romDatei(new Uint8Array(await f.arrayBuffer()), f.name); s.remove(); } }; i.click(); };
   const weg = el('button', 'knopf', 'Eris-OS verwenden');
-  weg.onclick = () => { if (emu.alt) { rom800 = null; merk.set('rom800', null); } else { eigenesRom = null; merk.set('rom', null); } romSetzen(); neuStart(); s.remove(); };
+  weg.onclick = () => { osProbeEnde(); if (emu.alt) { rom800 = null; merk.set('rom800', null); } else { eigenesRom = null; merk.set('rom', null); } romSetzen(); neuStart(); s.remove(); };
   const zu = el('button', 'knopf haupt', 'Fertig'); zu.onclick = () => s.remove();
   r.append(laden, weg, zu); d.appendChild(r);
   s.appendChild(d); document.body.appendChild(s);
@@ -11377,6 +11402,7 @@ function zustandLaden(text, name) {
 }
 function romDatei(b, name) {
   if (b.length !== 16384 && b.length !== 10240) { if (window.ErisStudio) ErisStudio.konsole('Das ROM muss 16 KB (XL/XE) oder 10 KB (OS-B für 400/800) groß sein: ' + name, 'err'); return; }
+  osProbeEnde();
   const fuer800 = b.length === 10240;
   if (fuer800) rom800 = b; else eigenesRom = b;
   try { let t = ''; for (const x of b) t += String.fromCharCode(x); merk.set(fuer800 ? 'rom800' : 'rom', btoa(t)); } catch (e) { }
@@ -11393,7 +11419,7 @@ window.ErisEmu = {
   speicherZeigen(a) { E.speicherAdr = a & 0xFFF0; E.ansicht = 'speicher'; const t = wurzel && wurzel.querySelectorAll('.utab'); if (t) t.forEach(x => x.classList.toggle('aktiv', x.dataset.a === 'speicher')); dbgZeichnen(); },
   pruefpunkteSetzen, atariBasicStarten,
   get canvas() { return canvas; },
-  ladeHinweis, modulEinstecken, emu, E, anzeigen, starten, bildMalen, einschalten, tippen, aufnahmeStart, aufnahmeStopp, registerSpielen, registerStopp, sapStarten, zeilenSchritt, debugTaste, beobDazu, beobWert, raus, spulenUmschalten, profilStart, profilStop, profilAuswerten, gross: an => grossUmschalten(an), zustandSpeichern, zustandLaden, groesse, pause, weiter, schritt, ueber, haltepunktUmschalten, dbgZeichnen,
+  ladeHinweis, modulEinstecken, osProbieren, istOsRom, emu, E, anzeigen, starten, bildMalen, einschalten, tippen, aufnahmeStart, aufnahmeStopp, registerSpielen, registerStopp, sapStarten, zeilenSchritt, debugTaste, beobDazu, beobWert, raus, spulenUmschalten, profilStart, profilStop, profilAuswerten, gross: an => grossUmschalten(an), zustandSpeichern, zustandLaden, groesse, pause, weiter, schritt, ueber, haltepunktUmschalten, dbgZeichnen,
   setzeSymbole(sym) { E.symbole = new Map(); const kurz = {}; for (const k in sym) { const v = sym[k]; if (v === undefined || k.startsWith('__') || k.includes('.__')) continue; const n = k.split('.').pop(); const alt = E.symbole.get(v & 0xFFFF); if (!alt || alt.length > n.length || alt.includes('.')) E.symbole.set(v & 0xFFFF, n); } },
 };
 })();
@@ -13414,7 +13440,8 @@ window.ErisWoerter = {
 "Ausgabe: Diskette (.atr)": "Output: disk (.atr)",
 "Ausgabe: Kassette (.cas)": "Output: tape (.cas)",
 "Ausgabe: Steckmodul (.car/.rom)": "Output: cartridge (.car/.rom)",
-"Ausgabe: Programm (.xex)": "Output: program (.xex)"
+"Ausgabe: Programm (.xex)": "Output: program (.xex)",
+"Ausgabe: Betriebssystem (.rom)": "Output: operating system (.rom)"
 },
 "muster": [
 [
@@ -17851,7 +17878,8 @@ window.ErisWoerterSprachen = {
 "Ausgabe: Diskette (.atr)": "Salida: disco (.atr)",
 "Ausgabe: Kassette (.cas)": "Salida: casete (.cas)",
 "Ausgabe: Steckmodul (.car/.rom)": "Salida: cartucho (.car/.rom)",
-"Ausgabe: Programm (.xex)": "Salida: programa (.xex)"
+"Ausgabe: Programm (.xex)": "Salida: programa (.xex)",
+"Ausgabe: Betriebssystem (.rom)": "Salida: sistema operativo (.rom)"
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "“$1” no está en la carpeta abierta. El navegador solo puede mirar en carpetas que permitas – añade la carpeta superior (p. ej. “Atari”) como carpeta de búsqueda:",
@@ -21256,7 +21284,8 @@ window.ErisWoerterSprachen = {
 "Ausgabe: Diskette (.atr)": "Sortie : disquette (.atr)",
 "Ausgabe: Kassette (.cas)": "Sortie : cassette (.cas)",
 "Ausgabe: Steckmodul (.car/.rom)": "Sortie : cartouche (.car/.rom)",
-"Ausgabe: Programm (.xex)": "Sortie : programme (.xex)"
+"Ausgabe: Programm (.xex)": "Sortie : programme (.xex)",
+"Ausgabe: Betriebssystem (.rom)": "Sortie : système d'exploitation (.rom)"
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "“$1” n'est pas dans le dossier ouvert. Le navigateur ne peut regarder que dans les dossiers que tu autorises – ajoute le dossier parent (p. ex. “Atari”) comme dossier de recherche :",
@@ -24661,7 +24690,8 @@ window.ErisWoerterSprachen = {
 "Ausgabe: Diskette (.atr)": "Wynik: dyskietka (.atr)",
 "Ausgabe: Kassette (.cas)": "Wynik: kaseta (.cas)",
 "Ausgabe: Steckmodul (.car/.rom)": "Wynik: kartridż (.car/.rom)",
-"Ausgabe: Programm (.xex)": "Wynik: program (.xex)"
+"Ausgabe: Programm (.xex)": "Wynik: program (.xex)",
+"Ausgabe: Betriebssystem (.rom)": "Wynik: system operacyjny (.rom)"
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "„$1” nie znajduje się w otwartym folderze. Przeglądarka może zaglądać tylko do folderów, na które pozwolisz – dodaj folder nadrzędny (np. „Atari”) jako folder wyszukiwania:",
@@ -25194,7 +25224,7 @@ kap('workspace', 'Eris Workspace y proyectos', G.start, `
 </ul>
 <h4>Nuevo proyecto: programa, disquete de arranque, cinta o cartucho</h4>
 <p><b>✨ Nuevo proyecto</b> pide nombre y tipo. Cada plantilla es un solo archivo (variables, display list, programa principal, bucle principal, subrutinas) y funciona al instante con F5: <b>Programa (.xex)</b>, <b>Disquete de arranque (.atr)</b> con cabecera de 6 bytes, <b>Cinta (.cas)</b> con bloques de 128 bytes (600 baudios), <b>Cartucho 8/16 KB (.car)</b> con cabecera en $BFFA y <b>Cartucho XEGS 32 KB</b> con 4 bancos (<code>org $8000,$0000</code> … , cambio con <code>sta $D500</code>).</p>
-<p>El archivo que se genera lo decide la línea <code>; OUTPUT: ATR</code> (o CAS, CAR8, CAR16, XEGS32) en el archivo principal; también puedes ponerla en tus propios proyectos. En el árbol de archivos, una letra junto a la ★ indica el formato: <b>A</b> = ATR, <b>C</b> = CAS, <b>R</b> = ROM/cartucho, <b>X</b> = XEX.</p>
+<p>El archivo que se genera lo decide la línea <code>; OUTPUT: ATR</code> (o CAS, CAR8, CAR16, XEGS32) en el archivo principal; también puedes ponerla en tus propios proyectos. En el árbol de archivos, una letra junto a la ★ indica el formato: <b>A</b> = ATR, <b>C</b> = CAS, <b>R</b> = ROM/cartucho, <b>X</b> = XEX. <b>O</b> = sistema operativo. <code>; OUTPUT: OS</code> crea tu propia ROM de sistema operativo: 16 KB de $C000 a $FFFF para XL/XE o 10 KB desde $D800 para 400/800. F5 arranca el emulador con ella, y también puedes probar discos y programas terminados con tu sistema. El siguiente programa que compiles con F5 vuelve a usar el sistema normal.</p>
 <h4>El árbol</h4>
 <ul>
 <li><b>▣</b> = proyecto (carpeta con fuentes), <b>▤</b> = carpeta, <b>◆</b> = archivo fuente, <b>≡</b> = archivo de texto, <b>▶</b> = programa (.xex), <b>◙</b> = disco (.atr).</li>
@@ -26188,7 +26218,7 @@ kap('workspace', 'Eris Workspace et projets', G.start, `
 </ul>
 <h4>Nouveau projet : programme, disquette de boot, cassette ou cartouche</h4>
 <p><b>✨ Nouveau projet</b> demande un nom et un type. Chaque modèle tient dans un fichier (variables, display list, programme principal, boucle principale, sous-programmes) et tourne aussitôt avec F5 : <b>Programme (.xex)</b>, <b>Disquette de boot (.atr)</b> avec en-tête de 6 octets, <b>Cassette (.cas)</b> avec blocs de 128 octets (600 bauds), <b>Cartouche 8/16 Ko (.car)</b> avec en-tête en $BFFA et <b>Cartouche XEGS 32 Ko</b> à 4 banques (<code>org $8000,$0000</code> … , changement avec <code>sta $D500</code>).</p>
-<p>Le fichier produit est choisi par la ligne <code>; OUTPUT: ATR</code> (ou CAS, CAR8, CAR16, XEGS32) dans le fichier principal – tu peux aussi l'ajouter à tes propres projets. Dans l'arborescence, une lettre à côté de la ★ indique le format : <b>A</b> = ATR, <b>C</b> = CAS, <b>R</b> = ROM/cartouche, <b>X</b> = XEX.</p>
+<p>Le fichier produit est choisi par la ligne <code>; OUTPUT: ATR</code> (ou CAS, CAR8, CAR16, XEGS32) dans le fichier principal – tu peux aussi l'ajouter à tes propres projets. Dans l'arborescence, une lettre à côté de la ★ indique le format : <b>A</b> = ATR, <b>C</b> = CAS, <b>R</b> = ROM/cartouche, <b>X</b> = XEX. <b>O</b> = système d'exploitation. <code>; OUTPUT: OS</code> crée ta propre ROM système : 16 Ko de $C000 à $FFFF pour XL/XE ou 10 Ko à partir de $D800 pour le 400/800. F5 démarre l'émulateur avec elle, et tu peux aussi y essayer des disquettes et des programmes terminés. Le prochain programme construit avec F5 utilise de nouveau le système normal.</p>
 <h4>L'arbre</h4>
 <ul>
 <li><b>▣</b> = projet (dossier avec sources), <b>▤</b> = dossier, <b>◆</b> = fichier source, <b>≡</b> = fichier texte, <b>▶</b> = programme (.xex), <b>◙</b> = disquette (.atr).</li>
@@ -27182,7 +27212,7 @@ kap('workspace', 'Eris Workspace i projekty', G.start, `
 </ul>
 <h4>Nowy projekt: program, dyskietka startowa, kaseta lub moduł</h4>
 <p><b>✨ Nowy projekt</b> pyta o nazwę i rodzaj. Każdy szablon to jeden plik (zmienne, display list, program główny, pętla główna, podprogramy) i od razu działa z F5: <b>Program (.xex)</b>, <b>Dyskietka startowa (.atr)</b> z 6-bajtowym nagłówkiem, <b>Kaseta (.cas)</b> z blokami po 128 bajtów (600 bodów), <b>Moduł 8/16 KB (.car)</b> z nagłówkiem pod $BFFA oraz <b>Moduł XEGS 32 KB</b> z 4 bankami (<code>org $8000,$0000</code> … , przełączanie <code>sta $D500</code>).</p>
-<p>O tym, jaki plik powstaje, decyduje wiersz <code>; OUTPUT: ATR</code> (lub CAS, CAR8, CAR16, XEGS32) w pliku głównym – można go dopisać także do własnych projektów. W drzewie plików litera obok ★ pokazuje format: <b>A</b> = ATR, <b>C</b> = CAS, <b>R</b> = ROM/kartridż, <b>X</b> = XEX.</p>
+<p>O tym, jaki plik powstaje, decyduje wiersz <code>; OUTPUT: ATR</code> (lub CAS, CAR8, CAR16, XEGS32) w pliku głównym – można go dopisać także do własnych projektów. W drzewie plików litera obok ★ pokazuje format: <b>A</b> = ATR, <b>C</b> = CAS, <b>R</b> = ROM/kartridż, <b>X</b> = XEX. <b>O</b> = system operacyjny. <code>; OUTPUT: OS</code> tworzy własny ROM systemu operacyjnego: 16 KB od $C000 do $FFFF dla XL/XE albo 10 KB od $D800 dla 400/800. F5 uruchamia z nim emulator, można też wypróbować na nim dyskietki i gotowe programy. Następny program zbudowany klawiszem F5 działa znów ze zwykłym systemem.</p>
 <h4>Drzewo</h4>
 <ul>
 <li><b>▣</b> = projekt (folder ze źródłami), <b>▤</b> = folder, <b>◆</b> = plik źródłowy, <b>≡</b> = plik tekstowy, <b>▶</b> = program (.xex), <b>◙</b> = dyskietka (.atr).</li>
@@ -28296,7 +28326,7 @@ kap('workspace', 'Eris Workspace and projects', G.start, `
 <li><b>🎮 Cartridge 8 KB / 16 KB (.car)</b> – ROM at $A000 or $8000, cartridge header at $BFFA (start, options, init).</li>
 <li><b>🎮 XEGS cartridge 32 KB (.car)</b> – 4 banks: <code>org $8000,$0000</code> … <code>$4000</code> for banks 0–2, <code>org $A000,$6000</code> for the fixed bank 3; switch with <code>sta $D500</code>.</li>
 </ul>
-<p>Which file the build produces is set by the line <code>; OUTPUT: ATR</code> (or CAS, CAR8, CAR16, XEGS32) in the main file – you can put it into your own projects too. F5 starts the result accordingly: disk in D1, tape, or the cartridge gets plugged in. The file tree shows the format as a letter next to the ★: <b>A</b> = ATR, <b>C</b> = CAS, <b>R</b> = ROM/cartridge, <b>X</b> = XEX.</p>
+<p>Which file the build produces is set by the line <code>; OUTPUT: ATR</code> (or CAS, CAR8, CAR16, XEGS32) in the main file – you can put it into your own projects too. F5 starts the result accordingly: disk in D1, tape, or the cartridge gets plugged in. The file tree shows the format as a letter next to the ★: <b>A</b> = ATR, <b>C</b> = CAS, <b>R</b> = ROM/cartridge, <b>X</b> = XEX. <b>O</b> = operating system. <code>; OUTPUT: OS</code> builds your own operating system ROM: 16 KB from $C000 to $FFFF for XL/XE, or 10 KB from $D800 for the 400/800. F5 starts the emulator with it, and you can try disks and finished programs with your OS too. The next program you build with F5 runs with the normal OS again.</p>
 <p>Eris Studio recognizes your own boot programs by <code>opt h-</code> and the boot header at the start (flag, number of 128-byte blocks, load address, init address). F5 starts them as if booting from tape or disk.</p>
 <p><b>ROM from the MADS OPTs:</b> with <code>opt f+h-</code> (no Atari header, fill the gaps) and the cartridge header at <code>$BFFA</code> Eris detects by itself that you are building a cartridge: 8 KB from <code>$A000</code> or 16 KB from <code>$8000</code>. It then writes <i>name.rom</i> instead of <i>name.xex</i>, and F5 plugs the cartridge into the emulator. <b>Banked cartridges:</b> simply write the banks one after another, each with its own <code>org $8000</code> (XEGS: 8 KB banks, the last one at <code>$A000</code>; MegaCart: 16 KB banks) or <code>org $A000</code> (Atarimax). Every bank must be completely filled, e.g. with <code>:($A000-*) .byte $FF</code>. Eris detects the type and does not report the repeated addresses as an overlap.</p>
 <h4>The tree</h4>
@@ -29825,7 +29855,7 @@ const HILFE = [
 <li><b>🎮 Steckmodul 8 KB / 16 KB (.car)</b> – ROM bei $A000 bzw. $8000, Modulkopf bei $BFFA (Start, Optionen, Init).</li>
 <li><b>🎮 XEGS-Modul 32 KB (.car)</b> – 4 Bänke: <code>org $8000,$0000</code> … <code>$4000</code> für Bank 0–2, <code>org $A000,$6000</code> für die feste Bank 3; umschalten mit <code>sta $D500</code>.</li>
 </ul>
-<p>Welche Datei beim Bauen entsteht, bestimmt die Zeile <code>; AUSGABE: ATR</code> (bzw. CAS, CAR8, CAR16, XEGS32, auf Englisch geht auch <code>; OUTPUT: ATR</code>) in der Hauptdatei – die kannst du auch in eigene Projekte schreiben. F5 startet das Ergebnis passend: Diskette in D1, Kassette, oder das Modul wird eingesteckt. Im Dateibaum steht das Format als Buchstabe neben dem ★: <b>A</b> = ATR, <b>C</b> = CAS, <b>R</b> = ROM/Steckmodul, <b>X</b> = XEX.</p>
+<p>Welche Datei beim Bauen entsteht, bestimmt die Zeile <code>; AUSGABE: ATR</code> (bzw. CAS, CAR8, CAR16, XEGS32, auf Englisch geht auch <code>; OUTPUT: ATR</code>) in der Hauptdatei – die kannst du auch in eigene Projekte schreiben. F5 startet das Ergebnis passend: Diskette in D1, Kassette, oder das Modul wird eingesteckt. Im Dateibaum steht das Format als Buchstabe neben dem ★: <b>A</b> = ATR, <b>C</b> = CAS, <b>R</b> = ROM/Steckmodul, <b>X</b> = XEX. <b>O</b> = Betriebssystem. Mit <code>; AUSGABE: OS</code> (oder <code>; OUTPUT: OS</code>) entsteht ein eigenes Betriebssystem-ROM: 16 KB von $C000 bis $FFFF für XL/XE oder 10 KB ab $D800 für 400/800. F5 startet den Emulator damit; Disketten und fertige Programme kannst du dann auch mit deinem OS ausprobieren. Das nächste mit F5 gebaute Programm läuft wieder mit dem normalen OS.</p>
 <p>Eigene Boot-Programme mit <code>opt h-</code> und Boot-Kopf am Anfang (Kennung, Zahl der 128-Byte-Blöcke, Ladeadresse, Init-Adresse) erkennt Eris Studio von selbst. F5 startet sie wie beim Booten von Kassette oder Diskette.</p>
 <p><b>ROM aus den MADS-OPTs:</b> Mit <code>opt f+h-</code> (kein Atari-Kopf, Lücken füllen) und dem Modulkopf bei <code>$BFFA</code> erkennt Eris selbst, dass ein Steckmodul entsteht: 8 KB ab <code>$A000</code> oder 16 KB ab <code>$8000</code>. Es schreibt dann <i>name.rom</i> statt <i>name.xex</i>, und F5 steckt das Modul in den Emulator. <b>Bank-Module:</b> Mehrere Bänke schreibst du einfach hintereinander, jede wieder mit <code>org $8000</code> (XEGS: 8-KB-Bänke, die letzte bei <code>$A000</code>; MegaCart: 16-KB-Bänke) oder <code>org $A000</code> (Atarimax). Jede Bank muss ganz gefüllt sein, z. B. mit <code>:($A000-*) .byte $FF</code>. Eris erkennt den Typ und meldet die gleichen Adressen dann nicht als Überschneidung.</p>
 <h4>Der Baum</h4>
@@ -40784,7 +40814,7 @@ function dateiMenue(ev, d) {
   if (QUELLENDUNGEN.test(d.name) || HOCHSPRACHE.test(d.name)) punkte.push(['★ Als Hauptdatei festlegen', () => hauptSetzen(d.pfad)]);
   if (TEXTENDUNGEN.test(d.name)) punkte.push(['Öffnen', () => oeffne(d.pfad)]);
   if (/\.(xex|atr)$/i.test(d.name)) punkte.push(['▶ Im Emulator starten', () => xexStarten(d)]);
-  if (/\.(rom|car)$/i.test(d.name)) punkte.push(['▶ Im Emulator starten', async () => { const b = await binaerLaden(d); emulatorZeigen(true); ErisEmu.modulEinstecken(b, d.name); }]);
+  if (/\.(rom|car)$/i.test(d.name)) punkte.push(['▶ Im Emulator starten', async () => { const b = await binaerLaden(d); emulatorZeigen(true); if (ErisEmu.istOsRom(b)) ErisEmu.osProbieren(b, d.name); else ErisEmu.modulEinstecken(b, d.name); }]);
   if (/\.(xex|com|obx)$/i.test(d.name) && window.ErisDisasm) punkte.push(['🔍 Disassemblieren (.xex → .asm)', () => disassemblieren(d)]);
   if (window.ErisAnsicht && ErisAnsicht.passt(d.name)) punkte.push(['👁 Ansehen' + (/\.rmt$/i.test(d.name) ? ' / anhören' : ''), async () => ErisAnsicht.zeigen(d.name, await binaerLaden(d))]);
   if (/\.(m65|asm|s|a65|inc|mac|txt)$/i.test(d.name) && window.ErisAtasm) punkte.push(['⇪ Von Atasm nach MADS umwandeln', async () => { await textLaden(d); atasmUmwandeln([{ name: d.name, text: d.text || '' }], d.pfad.includes('/') ? d.pfad.replace(/\/[^\/]*$/, '') : ''); }]);
@@ -41280,7 +41310,7 @@ async function bauen(danachStarten) {
   speicher.set('gebautart.' + P.name + '/' + P.haupt, rohAtr ? 'A' : istRom ? 'R' : 'X'); ausgabeBuchstabeZeigen();
   const labName = P.haupt.replace(/\.[^.\/]+$/, '') + '.lab';
   let geschrieben = false;
-  const sonderAusgabe = ausgabeArt();      // Bootdiskette, Kassette, Steckmodul: keine .xex schreiben
+  const dh = P.dateien.get(P.haupt), sonderAusgabe = ausgabeArt() || (!(dh && ausgabeZeile(dh)) && osErkennen(r) ? 'OS' : null);      // Bootdiskette, Kassette, Steckmodul, Betriebssystem: keine .xex schreiben
   if (sonderAusgabe) { try { await schreibeDatei(labName, new TextEncoder().encode(r.lab)); } catch (e) { } geschrieben = true; }
   else try { geschrieben = await schreibeDatei(xexName, r.datei || r.xex); await schreibeDatei(labName, new TextEncoder().encode(r.lab)); }
   catch (e) { konsole('Konnte ' + xexName + ' nicht schreiben: ' + e.message, 'err'); }
@@ -41293,15 +41323,18 @@ async function bauen(danachStarten) {
   { let an = true; try { an = localStorage.getItem('eris.grauUngenutzt') !== 'false'; } catch (e) { }
     if (an && window.ErisFehlersuche && ErisFehlersuche.bereinigungAktualisieren) setTimeout(() => { try { ErisFehlersuche.bereinigungAktualisieren(); } catch (e) { } }, 40); }
   // Ausgabe als Bootdiskette, Kassette oder Steckmodul (Zeile „; AUSGABE: ATR|CAS|CAR8|CAR16|XEGS32“ in der Hauptdatei)
-  const art = ausgabeArt();
+  const art = sonderAusgabe;
+  if (art === 'OS') { speicher.set('gebautart.' + P.name + '/' + P.haupt, 'O'); ausgabeBuchstabeZeigen(); }
   if (art) {
     const aus = ausgabeBauen(r, art);
     if (aus.fehler) { konsole('✗ ' + aus.fehler, 'err'); status('✗ ' + aus.fehler, 'err'); return r; }
     const ausName = P.haupt.replace(/\.[^.\/]+$/, '') + aus.endung;
     try { await schreibeDatei(ausName, aus.bytes); } catch (e) { konsole('Konnte ' + ausName + ' nicht schreiben: ' + e.message, 'err'); }
     konsole('✓ ' + aus.text + ': ' + ausName + ' (' + aus.bytes.length + ' Bytes)', 'ok');
+    if (aus.hinweis) konsole(aus.hinweis, 'info');
     if (danachStarten) {
-      if (aus.modul) modulStarten(r, aus.bytes, ausName);
+      if (aus.os) osStarten(r, aus.bytes, ausName);
+      else if (aus.modul) modulStarten(r, aus.bytes, ausName);
       else starten(aus.emu || aus.bytes, ausName);
     }
     return r;
@@ -41335,24 +41368,37 @@ function modulStarten(r, bytes, name, typ) {
   emulatorZeigen(true); if (r.symbole) ErisEmu.setzeSymbole(r.symbole); ErisEmu.E.routinen = routinenListe(); haltepunkteNeu();
   ErisEmu.modulEinstecken(bytes, name.split('/').pop(), typ, true);
 }
-// ---------------------------------------------------------------- Ausgabe: Bootdiskette (ATR), Kassette (CAS), Steckmodul (CAR)
+// selbst gebautes Betriebssystem: der Emulator startet damit neu (nur zum Ausprobieren, das in ⚙ geladene ROM bleibt gespeichert)
+function osStarten(r, bytes, name) {
+  if (!window.ErisEmu) return;
+  emulatorZeigen(true); if (r.symbole) ErisEmu.setzeSymbole(r.symbole); ErisEmu.E.routinen = routinenListe(); haltepunkteNeu();
+  ErisEmu.osProbieren(bytes, name.split('/').pop(), true);
+}
+// ---------------------------------------------------------------- Ausgabe: Bootdiskette (ATR), Kassette (CAS), Steckmodul (CAR), Betriebssystem (ROM)
 function ausgabeArt() {
   const d = P.dateien.get(P.haupt); if (!d) return null;
   const m = ausgabeZeile(d);
   return m && m !== 'XEX' ? m : null;
 }
+// Betriebssystem ohne die Zeile „; OUTPUT: OS“: opt h-, genau 16 KB $C000–$FFFF (XL/XE) oder 10 KB $D800–$FFFF (400/800), Vektoren bei $FFFA
+function osErkennen(r) {
+  const d = r.datei; if (!d || typeof d === 'string' || d === r.xex || (d.length !== 16384 && d.length !== 10240)) return false;
+  const segs = r.asm.segs.filter(s => s.ende > s.start); if (!segs.length) return false;
+  if (Math.min(...segs.map(s => s.start)) !== 0x10000 - d.length || Math.max(...segs.map(s => s.ende)) !== 0x10000) return false;
+  return [6, 4, 2].every(k => d[d.length - k + 1] >= 0xC0);
+}
 function ausgabeZeile(d) {
-  const m = textVon(d).slice(0, 20000).match(/^\s*;\s*(?:AUSGABE|OUTPUT)\s*:\s*(XEX|ATR|CAS|CAR8|CAR16|XEGS32)\b/im);
+  const m = textVon(d).slice(0, 20000).match(/^\s*;\s*(?:AUSGABE|OUTPUT)\s*:\s*(XEX|ATR|CAS|CAR8|CAR16|XEGS32|OS)\b/im);
   return m ? m[1].toUpperCase() : null;
 }
-// Buchstabe im Dateibaum neben dem Stern: was beim Bauen herauskommt (A = ATR, C = CAS, R = ROM/Steckmodul, X = XEX).
+// Buchstabe im Dateibaum neben dem Stern: was beim Bauen herauskommt (A = ATR, C = CAS, R = ROM/Steckmodul, O = Betriebssystem, X = XEX).
 // Ohne die Zeile „; OUTPUT: …“ gilt, was das letzte Bauen ergeben hat (z. B. Steckmodul durch opt h-).
-const AUSGABEFORMATE = { A: 'Ausgabe: Diskette (.atr)', C: 'Ausgabe: Kassette (.cas)', R: 'Ausgabe: Steckmodul (.car/.rom)', X: 'Ausgabe: Programm (.xex)' };
+const AUSGABEFORMATE = { A: 'Ausgabe: Diskette (.atr)', C: 'Ausgabe: Kassette (.cas)', R: 'Ausgabe: Steckmodul (.car/.rom)', O: 'Ausgabe: Betriebssystem (.rom)', X: 'Ausgabe: Programm (.xex)' };
 function ausgabeBuchstabe() {
   const d = P.dateien.get(P.haupt); if (!d) return '';
   if (BASENDUNG.test(P.haupt) && basicArt(P.haupt) === 'atari') return '';
   const z = d.text !== null || d.doc ? ausgabeZeile(d) : null;
-  if (z) return z === 'XEX' ? 'X' : z === 'ATR' ? 'A' : z === 'CAS' ? 'C' : 'R';
+  if (z) return z === 'XEX' ? 'X' : z === 'ATR' ? 'A' : z === 'CAS' ? 'C' : z === 'OS' ? 'O' : 'R';
   return speicher.get('gebautart.' + P.name + '/' + P.haupt, 'X');
 }
 function ausgabeBuchstabeZeigen() {
@@ -41364,6 +41410,30 @@ function ausgabeBuchstabeZeigen() {
 function ausgabeBauen(r, art) {
   const segs = r.asm.segs.filter(s => s.ende > s.start);
   if (!segs.length) return { fehler: 'Kein Code erzeugt' };
+  if (art === 'OS') {
+    // Betriebssystem-ROM: 16 KB $C000–$FFFF (XL/XE; $D000–$D7FF = Selbsttest, läuft bei $5000) oder 10 KB $D800–$FFFF (400/800)
+    const h = a => '$' + a.toString(16).toUpperCase().padStart(4, '0');
+    const basis = segs.every(s => s.start >= 0xD800) ? 0xD800 : 0xC000, img = new Uint8Array(0x10000 - basis);
+    const voll = new Uint8Array(img.length);
+    for (const s of segs) {
+      if (s.start < basis || s.ende > 0x10000) return { fehler: T('Block ' + h(s.start) + '–' + h(s.ende - 1) + ' liegt außerhalb des Betriebssystem-ROMs ($C000–$FFFF, beim 400/800 $D800–$FFFF)', 'Block ' + h(s.start) + '–' + h(s.ende - 1) + ' is outside the operating system ROM ($C000–$FFFF, on the 400/800 $D800–$FFFF)') };
+      img.set(s.daten, s.start - basis); voll.fill(1, s.start - basis, s.ende - basis);
+    }
+    if (!segs.some(s => s.start <= 0xFFFC && s.ende >= 0xFFFE)) return { fehler: T('Dem Betriebssystem fehlt der RESET-Vektor bei $FFFC – ohne ihn startet der Atari nicht', 'The operating system has no RESET vector at $FFFC – the Atari cannot start without it') };
+    // Lücken: $FF oder $00? Das XL/XE-OS prüft beim Einschalten zwei Prüfsummen ($C000 über $C002–$DFFF, $FFF8 über $E000–$FFFF).
+    // Stimmen sie nicht, landet es im Speichertest statt zu starten. Wir nehmen die Füllung, mit der sie stimmen (MADS: -fv:0).
+    let hinweis = '';
+    const fuellen = w => { for (let i = 0; i < img.length; i++) if (!voll[i]) img[i] = w; };
+    if (basis === 0xC000) {
+      const wort = i => img[i] | img[i + 1] << 8, summen = () => { let a = 0, b = 0; for (let i = 2; i < 0x2000; i++) a += img[i]; for (let i = 0x2000; i < 0x4000; i++) if (i !== 0x3FF8 && i !== 0x3FF9) b += img[i]; return [a & 0xFFFF, b & 0xFFFF]; };
+      const treffer = () => { const s = summen(); return (s[0] === wort(0) ? 1 : 0) + (s[1] === wort(0x3FF8) ? 1 : 0); };
+      fuellen(0); const mitNull = treffer(); fuellen(0xFF); const mitFF = treffer();
+      if (mitNull > mitFF || (!mitFF && voll[0] && voll[0x3FF8])) fuellen(0);
+      const s = summen();
+      if (voll[0] && voll[0x3FF8] && treffer() < 2) hinweis = T('ℹ Falls dein OS wie das Original seine Prüfsummen testet: Sie stimmen nicht, dann startet es im Speichertest. Richtig wären ' + h(s[0]) + ' bei $C000 und ' + h(s[1]) + ' bei $FFF8.', 'ℹ If your OS verifies its checksums like the original: they do not match, so it would start in the memory test. Correct values: ' + h(s[0]) + ' at $C000 and ' + h(s[1]) + ' at $FFF8.');
+    } else fuellen(0xFF);
+    return { bytes: img, endung: '.rom', os: true, hinweis, text: basis === 0xC000 ? T('Betriebssystem 16 KB (XL/XE)', 'Operating system 16 KB (XL/XE)') : T('Betriebssystem 10 KB (400/800)', 'Operating system 10 KB (400/800)') };
+  }
   const BEREICH = { CAR8: [0xA000, 0x2000, 1], CAR16: [0x8000, 0x4000, 2], XEGS32: [0x0000, 0x8000, 12] };
   if (BEREICH[art]) {
     // Steckmodul: Abbild nach Ladeadresse (org adr oder org adr,ladeadr), Lücken mit $FF
@@ -42110,7 +42180,8 @@ function pruefpunkteNeu() {
     if (!/\.(asm|a65|s|inc|icl|mac)$/i.test(d.name || '')) continue;
     const zl = (textVon(d) || '').split(/\r?\n/);
     // nur mit Vergleich (<, >, =, !): „;Check if RAMTOP is already OK“ ist ein normaler Kommentar, kein Prüfpunkt
-    zl.forEach((z, i) => { const m = z.match(PRUEF_RE); if (!m || !/[<>=!]/.test(m[1])) return; const pc = haltAdresse(d.pfad, i + 1); if (pc === null) { liste.push({ pc: -1, text: m[1], datei: d.pfad, zeile: i + 1 }); return; } liste.push({ pc, text: m[1], datei: d.pfad, zeile: i + 1 }); });
+    // „;	ASSERT	low X<>$FF“ allein in der Zeile: auskommentierte Assembler-Anweisung (z. B. im Atari-OS-Quelltext), ebenfalls keiner
+    zl.forEach((z, i) => { if (/^\s*;\s*assert\b/i.test(z)) return; const m = z.match(PRUEF_RE); if (!m || !/[<>=!]/.test(m[1])) return; const pc = haltAdresse(d.pfad, i + 1); if (pc === null) { liste.push({ pc: -1, text: m[1], datei: d.pfad, zeile: i + 1 }); return; } liste.push({ pc, text: m[1], datei: d.pfad, zeile: i + 1 }); });
   }
   const ohne = liste.filter(p => p.pc < 0), fehler = ErisEmu.pruefpunkteSetzen(liste.filter(p => p.pc >= 0));
   for (const p of ohne) konsole('⚠ ' + T('Prüfpunkt ohne Befehl in ', 'Check point without an instruction in ') + p.datei.split('/').pop() + ':' + p.zeile + ' – ' + T('schreib „; prüfe …“ hinter einen Befehl', 'put “; check …” after an instruction'), 'err');
@@ -49686,7 +49757,7 @@ function pruefen(r) {
   const nmiVektor = alle.some(x => SCHREIBT.has(x.befehl) && [0xFFFA, 0xFFFB].includes(wertVon(schreibZiel(x.befehl, x.operand))));   // eigener NMI-Vektor (OS-ROM aus)
 
   // Steckmodul (OPT h- oder „; AUSGABE: CAR8“): startet über den Modulkopf bei $BFFA, BASIC ist dann ohnehin weg
-  const istModul = !!(window.ErisAtr && ErisAtr.romErkennen && ErisAtr.romErkennen(r)) || dateien.some(f => /^\s*;\s*(?:AUSGABE|OUTPUT)\s*:\s*(CAR8|CAR16|XEGS32)\b/im.test((f.d && f.d.text) || f.text || ''));
+  const istModul = !!(window.ErisAtr && ErisAtr.romErkennen && ErisAtr.romErkennen(r)) || dateien.some(f => /^\s*;\s*(?:AUSGABE|OUTPUT)\s*:\s*(CAR8|CAR16|XEGS32|OS)\b/im.test((f.d && f.d.text) || f.text || ''));
   // ---- 1. run / ini
   const istBoot = !!(window.ErisAtr && ErisAtr.bootErkennen && ErisAtr.bootErkennen(r));      // Boot-Kassette/-Diskette: startet über den Boot-Kopf
   if (r.ok && !istModul && !istBoot && segs.length && !segs.some(s => s.start <= 0x2E1 && s.ende > 0x2E0) && !segs.some(s => s.start <= 0x2E3 && s.ende > 0x2E2))
