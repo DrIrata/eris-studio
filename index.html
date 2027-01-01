@@ -18264,7 +18264,8 @@ window.ErisWoerterSprachen = {
 "darin liegt auch: ": "dentro también está: ",
 "im Emulator gesehen": "visto en el emulador",
 "davor frei: ": "libre antes: ",
-"Player/Missiles": "Jugadores/misiles"
+"Player/Missiles": "Jugadores/misiles",
+"Lade-Routine (INI), liegt über dem Block ": "Rutina de carga (INI), está sobre el bloque "
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "“$1” no está en la carpeta abierta. El navegador solo puede mirar en carpetas que permitas – añade la carpeta superior (p. ej. “Atari”) como carpeta de búsqueda:",
@@ -21694,7 +21695,8 @@ window.ErisWoerterSprachen = {
 "darin liegt auch: ": "contient aussi : ",
 "im Emulator gesehen": "vu dans l'émulateur",
 "davor frei: ": "libre avant : ",
-"Player/Missiles": "Joueurs/missiles"
+"Player/Missiles": "Joueurs/missiles",
+"Lade-Routine (INI), liegt über dem Block ": "Routine de chargement (INI), placée sur le bloc "
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "“$1” n'est pas dans le dossier ouvert. Le navigateur ne peut regarder que dans les dossiers que tu autorises – ajoute le dossier parent (p. ex. “Atari”) comme dossier de recherche :",
@@ -25124,7 +25126,8 @@ window.ErisWoerterSprachen = {
 "darin liegt auch: ": "w środku jest też: ",
 "im Emulator gesehen": "widziane w emulatorze",
 "davor frei: ": "wolne przed: ",
-"Player/Missiles": "Gracze/pociski"
+"Player/Missiles": "Gracze/pociski",
+"Lade-Routine (INI), liegt über dem Block ": "Procedura ładująca (INI), leży na bloku "
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "„$1” nie znajduje się w otwartym folderze. Przeglądarka może zaglądać tylko do folderów, na które pozwolisz – dodaj folder nadrzędny (np. „Atari”) jako folder wyszukiwania:",
@@ -42121,29 +42124,43 @@ function markierungenSetzen() {
 // Jeder Block der .xex bekommt seine Speicherbank: Lädt ein INI-Block vorher eine Routine,
 // die „lda #wert / sta PORTB ($D301)“ ausführt, landen die folgenden Blöcke im Bankfenster
 // $4000–$7FFF in dieser 130XE-Zusatzbank (Bank 1–4). Überschneidungen in derselben Bank sind rot.
-function blockBanken(r) {
-  const x = r.xex, out = [];
-  if (!x || x.length < 6) return out;
-  const mem = new Uint8Array(65536); let portb = 0xFF, i = 0;
-  while (i + 4 <= x.length) {
-    let von = x[i] | (x[i + 1] << 8);
-    if (von === 0xFFFF) { i += 2; continue; }
-    const bis = x[i + 2] | (x[i + 3] << 8); i += 4;
-    if (bis < von) break;
-    const n = bis - von + 1;
-    out.push({ von, bis, portb });
-    for (let k = 0; k < n && i + k < x.length; k++) mem[(von + k) & 0xFFFF] = x[i + k];
-    i += n;
-    if (von <= 0x2E2 && bis >= 0x2E3) {          // INI-Block: Routine nach PORTB-Zugriffen durchsuchen
-      let a = mem[0x2E2] | (mem[0x2E3] << 8), letzter = null;
-      for (let k = 0; k < 96; k++) {
-        const op = mem[(a + k) & 0xFFFF];
-        if (op === 0xA9) letzter = mem[(a + k + 1) & 0xFFFF];
-        if ((op === 0x8D || op === 0x8E || op === 0x8C) && mem[(a + k + 1) & 0xFFFF] === 0x01 && mem[(a + k + 2) & 0xFFFF] === 0xD3 && letzter !== null) portb = letzter;
-        if (op === 0x60) break;
-      }
+// INI-Routine in Gedanken ausführen: Was steht danach in PORTB? (auch „lda Tabelle+4 / sta PORTB“, „and/ora #“, Unterprogramme)
+function iniPortb(mem, start, portb) {
+  let a = 0, x = 0, y = 0, pc = start; const st = [], M = window.ErisPruefung && ErisPruefung.OP || {};
+  const ram = new Map(), lies = q => q === 0xD301 ? portb : ram.has(q) ? ram.get(q) : mem[q & 0xFFFF];
+  const setze = (q, v) => { if (q === 0xD301) portb = v & 255; else ram.set(q, v & 255); };
+  for (let n = 0; n < 400; n++) {
+    const o = M[mem[pc]]; if (!o || mem[pc] === 0) break;
+    const b1 = mem[(pc + 1) & 0xFFFF], w = o.len === 3 ? b1 | (mem[(pc + 2) & 0xFFFF] << 8) : b1; pc = (pc + o.len) & 0xFFFF;
+    const adr = /^(abs|zp)$/.test(o.mode) ? w : /x$/.test(o.mode) && o.mode !== 'izx' ? w + x : /y$/.test(o.mode) && o.mode !== 'izy' ? w + y : o.mode === 'aby' ? w + y : o.mode === 'abx' ? w + x : -1;
+    const v = o.mode === 'imm' ? w : adr >= 0 ? lies(adr & 0xFFFF) : 0;
+    switch (o.m) {
+      case 'LDA': a = v; break; case 'LDX': x = v; break; case 'LDY': y = v; break;
+      case 'AND': a &= v; break; case 'ORA': a |= v; break; case 'EOR': a ^= v; break;
+      case 'TAX': x = a; break; case 'TAY': y = a; break; case 'TXA': a = x; break; case 'TYA': a = y; break;
+      case 'INX': x = (x + 1) & 255; break; case 'DEX': x = (x - 1) & 255; break; case 'INY': y = (y + 1) & 255; break; case 'DEY': y = (y - 1) & 255; break;
+      case 'STA': if (adr >= 0) setze(adr & 0xFFFF, a); break; case 'STX': if (adr >= 0) setze(adr & 0xFFFF, x); break; case 'STY': if (adr >= 0) setze(adr & 0xFFFF, y); break;
+      case 'INC': if (adr >= 0) setze(adr & 0xFFFF, v + 1); break; case 'DEC': if (adr >= 0) setze(adr & 0xFFFF, v - 1); break;
+      case 'PHA': st.push(a); break; case 'PLA': if (typeof st[st.length - 1] === 'number') a = st.pop(); break;
+      case 'JMP': if (o.mode === 'ind' || w >= 0xC000) return portb; pc = w; break;
+      case 'JSR': if (w < 0xC000) { st.push({ pc }); pc = w; } break;
+      case 'RTS': { let t; while (st.length && typeof (t = st.pop()) === 'number'); if (!t || typeof t === 'number') return portb; pc = t.pc; break; }
+      case 'RTI': case 'BRK': return portb;
     }
   }
+  return portb;
+}
+// je Block aus r.bereiche (gleiche Reihenfolge): PORTB beim Laden; lader = kleiner Block, der gleich danach als INI läuft
+function blockBanken(r) {
+  const out = [], segs = r.asm && r.asm.segs ? r.asm.segs.filter(s => s.ende > s.start && !s.still) : [];
+  const mem = new Uint8Array(65536); let portb = 0xFF;
+  segs.forEach((s, n) => {
+    const e = { von: s.start, bis: s.ende - 1, portb, lader: false, seg: s }; out.push(e);
+    const nach = segs[n + 1];
+    if (nach && nach.start <= 0x2E2 && nach.ende > 0x2E3 && s.daten.length <= 256) { const z = nach.daten[0x2E2 - nach.start] | (nach.daten[0x2E3 - nach.start] << 8); e.lader = z >= s.start && z < s.ende; }
+    for (let k = 0; k < s.daten.length; k++) mem[(s.start + k) & 0xFFFF] = s.daten[k];
+    if (s.start <= 0x2E2 && s.ende > 0x2E3) portb = iniPortb(mem, mem[0x2E2] | (mem[0x2E3] << 8), portb);
+  });
   return out;
 }
 function bankVon(b, portb) {
@@ -42177,16 +42194,21 @@ function speicherkarte(r) {
   const labelModul = st => { let best = null; for (const k in sym) { if (k.includes('.') || k.startsWith('?') || k.startsWith('@') || k.startsWith('__')) continue; const v = sym[k]; if (v < st.von || v > st.bis || best && v >= best.v) continue;
     const o = (r.orte || {})[k], i = st.stellen.findIndex(x => x.adr >= v); if (!o || i < 0) continue; const s2 = st.stellen[i], vor = i ? st.stellen[i - 1] : st.davor;
     if (s2.f === o.f && o.n <= s2.n && s2.n - o.n < 40 && (!vor || vor.f !== o.f || o.n >= vor.n)) best = { k, v }; } return best ? originalName(best.k) : ''; };
+  const labelSeg = sg => { const ks = Object.keys(sg.q).map(Number).sort((a, b) => a - b); let best = null;
+    for (const k in sym) { if (k.includes('.') || /^[?@]|^__/.test(k)) continue; const v = sym[k], o = (r.orte || {})[k]; if (!o || v < sg.start || v >= sg.ende || best && v >= best.v) continue;
+      let lo = 0, hi = ks.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (ks[m] + sg.start < v) lo = m + 1; else hi = m; }
+      const z = sg.q[ks[lo]], vor = lo ? sg.q[ks[lo - 1]] : null; if (ks[lo] + sg.start >= v && z.f === o.f && o.n <= z.n && z.n - o.n < 40 && (!vor || vor.f !== o.f || o.n >= vor.n)) best = { k, v }; }
+    return best ? originalName(best.k) : ''; };
   if (mk) mk.stuecke.forEach((b, i) => { const v = i ? mk.stuecke[i - 1] : null; b.davor = v ? v.stellen[v.stellen.length - 1] || v.davor : null; });
   const bloecke = mk ? mk.stuecke.map((b, i) => {
     const h = b.kopf ? T('Modulkopf', 'Cartridge header') + ': Start ' + hex4(mk.kopf.start) + ', ' + T('Optionen', 'options') + ' $' + mk.kopf.optionen.toString(16).toUpperCase().padStart(2, '0') + ', Init ' + hex4(mk.kopf.init) : T('Steckmodul-ROM', 'Cartridge ROM') + (mk.einfach ? '' : ' · ' + (b.fest ? T('feste Bank', 'fixed bank') : 'Bank ' + b.modulBank));
     return { ...b, i, bank: 0, os: false, label: b.kopf ? '' : labelModul(b), quelle: b.ort, ort: b.ort ? b.ort.f.split('/').pop() + ':' + b.ort.n : '', hinweise: [h], rot: false };
   }) : r.bereiche.map((b, i) => {
-    const q = pb.find(x => x.von === b.von && x.bis === b.bis) || { portb: 0xFF };
+    const q = pb[i] && pb[i].von === b.von ? pb[i] : pb.find(x => x.von === b.von && x.bis === b.bis) || { portb: 0xFF };
     const bank = bankVon(b, q.portb);
     const os = b.von >= 0xC000 && (!(q.portb & 1) || !!r.romAus);
-    const qu = r.quelle && r.quelle[b.von];
-    return { ...b, i, bank, os, label: labelIn(b.von, b.bis), ort: qu ? qu.f.split('/').pop() + ':' + qu.n : '', hinweise: [], rot: false };
+    const sg = q.seg, qu = sg && sg.q && sg.q[0] || r.quelle && r.quelle[b.von] || null;
+    return { ...b, i, bank, os, label: sg && sg.q ? labelSeg(sg) : labelIn(b.von, b.bis), quelle: qu, ort: qu ? qu.f.split('/').pop() + ':' + qu.n : '', hinweise: [], lader: !!q.lader, rot: false };
   });
   // mit „opt h-“ + ins unverändert eingebundene .xex: ihre Blöcke gehören mit in die Übersicht
   for (const t of r.eingebunden || []) bloecke.push({ ...t, i: bloecke.length, bank: 0, os: false, label: '', quelle: t.ort, ort: t.ort ? t.ort.f.split('/').pop() + ':' + t.ort.n : '', hinweise: [T('aus eingebundener .xex', 'from included .xex')], rot: false, fremd: true });
@@ -42201,6 +42223,7 @@ function speicherkarte(r) {
       : T('Player/Missiles', 'Player/missiles') + ' · PMBASE $' + g.wert.toString(16).toUpperCase().padStart(2, '0') + ' · ' + (g.einzel ? T('einzeilig', 'single line') : T('zweizeilig', 'double line')) + ' · ' + T('davor frei: ', 'free before it: ') + hex4(g.basis) + '–' + hex4(g.von - 1)];
     if (g.code >= 0) h.push(T('⚠ Programmcode liegt darin ab ', '⚠ program code inside from ') + hex4(g.code));
     if (g.art === 'zeichen') { const drin = bloecke.filter(b => !b.fremd && !b.bank && !(g.bank) && b.von > g.von && b.von <= g.bis).slice(0, 3).map(b => hex4(b.von)); if (drin.length) h.push(T('darin liegt auch: ', 'also inside: ') + drin.join(', ')); }
+    if (g.von >= 0xC000) h.push('RAM unter dem OS-ROM');
     if (g.live) h.push(T('im Emulator gesehen', 'seen in the emulator'));
     bloecke.push({ von: g.von, bis: g.bis, laenge: g.bis - g.von + 1, i: bloecke.length, bank: g.bank || 0, os: false, label: lab, quelle: g.ort, ort: g.ort ? g.ort.f.split('/').pop() + ':' + g.ort.n : '', hinweise: h, rot: g.code >= 0, fremd: true, grafik: g.art });
   }
@@ -42226,8 +42249,12 @@ function speicherkarte(r) {
   }
   for (const a of bloecke) for (const b of bloecke) {
     if (a.i >= b.i || a.fremd || b.fremd || sys(a) || sys(b) || a.bank !== b.bank || istModul && a.von >= 0x8000 && b.von >= 0x8000) continue;
-    if (a.von <= b.bis && b.von <= a.bis) { const t = 'überschneidet sich mit ' + hex4(Math.max(a.von, b.von)) + '–' + hex4(Math.min(a.bis, b.bis)); a.hinweise.push(t); b.hinweise.push(t); a.rot = b.rot = true; a.ueber = b.ueber = true; }
+    if (a.von <= b.bis && b.von <= a.bis) { const t = 'überschneidet sich mit ' + hex4(Math.max(a.von, b.von)) + '–' + hex4(Math.min(a.bis, b.bis)); 
+      if (a.lader && b.lader) continue;                       // dieselbe kleine Lade-Routine mehrmals: Absicht
+      if (a.lader || b.lader) { const L = a.lader ? a : b, G = a.lader ? b : a; const h = T('Lade-Routine (INI), liegt über dem Block ', 'Loader routine (INI), lies over the block ') + hex4(G.von); if (!L.hinweise.includes(h)) L.hinweise.push(h); continue; }
+      a.hinweise.push(t); b.hinweise.push(t); a.rot = b.rot = true; a.ueber = b.ueber = true; }
   }
+  for (const b of bloecke) b.hinweise = [...new Set(b.hinweise)];
   const banken = [...new Set(bloecke.filter(b => b.bank).map(b => b.bank))].sort();
   const roteDa = bloecke.some(b => b.ueber);
   // Kopf
@@ -42284,6 +42311,7 @@ function speicherkarte(r) {
     if (!f) { tip.style.display = 'none'; return; }
     const b = f.b; tip.style.display = 'block'; tip.style.left = (x + 12) + 'px'; tip.style.top = (y + 10) + 'px';
     tip.textContent = hex4(b.von) + '–' + hex4(b.bis) + ' (' + b.laenge + ' Bytes)' + (b.label ? '  ' + b.label : '') + (b.hinweise.length ? '\n' + b.hinweise.map(h => ErisSprache.t(h)).join(' · ') : '');
+    { const B = c.clientWidth, tb = tip.offsetWidth; if (x + 12 + tb > B) tip.style.left = Math.max(0, x - tb - 8) + 'px'; }
   };
   c.onmouseleave = () => tip.style.display = 'none';
   c.onclick = ev => { const rr = c.getBoundingClientRect(), x = ev.clientX - rr.left, y = ev.clientY - rr.top; const f = flaechen.find(f => x >= f.x0 && x <= f.x1 && y >= f.y0 && y <= f.y1); const zq = f && (f.b.quelle || r.quelle && r.quelle[f.b.von]); if (zq) gehZuQuelle(zq); };
@@ -42315,7 +42343,12 @@ function speicherkarte(r) {
   // Tabelle
   const tab = el('table', 'segtab');
   tab.innerHTML = '<tr><th>Von</th><th>Bis</th><th>Länge</th><th>Bank</th><th>Inhalt</th><th>Quelle</th><th>Hinweis</th></tr>';
+  const einmal = new Map(), schluessel = b => b.grafik || b.rot || mk ? null : b.lader ? 'L' + b.von + '-' + b.bis : sys(b) && b.von === 0x2E2 ? 'INI' : null;
+  for (const b of bloecke) { const k = schluessel(b); if (k) einmal.set(k, (einmal.get(k) || 0) + 1); }
+  const gezeigt = new Set();
   for (const b of bloecke) {
+    const sk = schluessel(b), mal = sk ? einmal.get(sk) : 1; if (sk) { if (gezeigt.has(sk)) continue; gezeigt.add(sk); }
+    if (mal > 1) b.hinweise.push(mal + '×');
     const tr = el('tr'); if (b.rot) tr.className = 'segrot';
     tr.innerHTML = '<td>' + (b.grafik ? '<i style="display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;background:' + FARBE[b.grafik] + '"></i>' : '') + hex4(b.von) + '</td><td>' + hex4(b.bis) + '</td><td>' + b.laenge + '</td><td>' + (b.modulBank !== undefined ? (mk.einfach ? '–' : b.modulBank + (b.fest ? ' · ' + T('fest', 'fixed') : '')) : sys(b) ? '' : b.bank || (b.os ? 'unter OS' : '0')) + '</td><td>' + esc(b.label) + '</td><td style="color:var(--text3)">' + esc(b.ort) + '</td><td>' + esc(b.hinweise.map(h => ErisSprache.t(h)).join(' · ')) + '</td>';
     const zq = b.quelle || r.quelle && r.quelle[b.von]; if (zq) { tr.style.cursor = 'pointer'; tr.onclick = () => gehZuQuelle(zq); }
@@ -43832,7 +43865,7 @@ function takteRechnen(pfad, z1, z2) {
   return { min, max, sprung, kurz, lang };
 }
 editor.on('cursorActivity', takteAnzeigen);
-window.ErisStudio = { ausgabeArt, VERSION, haltAdresse, haltepunkte, eintragUmziehen, ablageSetzen, einfuegen, hauptSetzen, projektLaden, ordnerUmbenennen, ordnerLoeschen, binaerLaden, neuesProjektDialog, projektVorlage, ausgabeBauen, markierungenSetzen, einbauen, atrErzeugen, dateiUebernehmen, binaerUebernehmen, P, bauen, oeffne, beispielLaden, projektAusDateiliste, editor, konsole, starten, emulatorZeigen, status, haltepunkteNeu, herunterladen, gehZu, gehZuQuelle, liveVersuch, ausBytesText, finde, textVon, symbolWert, speicherZeigen };
+window.ErisStudio = { speicherkarte, ausgabeArt, VERSION, haltAdresse, haltepunkte, eintragUmziehen, ablageSetzen, einfuegen, hauptSetzen, projektLaden, ordnerUmbenennen, ordnerLoeschen, binaerLaden, neuesProjektDialog, projektVorlage, ausgabeBauen, markierungenSetzen, einbauen, atrErzeugen, dateiUebernehmen, binaerUebernehmen, P, bauen, oeffne, beispielLaden, projektAusDateiliste, editor, konsole, starten, emulatorZeigen, status, haltepunkteNeu, herunterladen, gehZu, gehZuQuelle, liveVersuch, ausBytesText, finde, textVon, symbolWert, speicherZeigen };
 })();
 
 
@@ -59327,7 +59360,7 @@ function grafikBereiche(r, merk) {
   const nr = { schirm: 0, zeichen: 1, pm: 2 };
   return out.sort((a, b) => nr[a.art] - nr[b.art] || a.von - b.von);
 }
-window.ErisPruefung = { grafikBereiche, grafikAusEmulator, oeffnen, pruefen, neuePruefungen, durchtesten };
+window.ErisPruefung = { OP, grafikBereiche, grafikAusEmulator, oeffnen, pruefen, neuePruefungen, durchtesten };
 addEventListener('keydown', ev => { if ((ev.metaKey || ev.ctrlKey) && ev.shiftKey && (ev.key === 'k' || ev.key === 'K')) { ev.preventDefault(); oeffnen(); } });
 })();
 
