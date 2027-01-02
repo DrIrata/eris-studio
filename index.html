@@ -4486,6 +4486,10 @@ class Assembler {
       let v = this.wertMuss(z, a.slice(1, -1)); this.bezug(1, 'W'); v -= this.bzAb;
       this.emit([o.ind, v & 255, (v >> 8) & 255]); return;
     }
+    { // „lda (5)“ und „sta (zp),x“ gibt es beim 6502 nicht; MADS: Illegal addressing mode. Ohne Meldung entstünde still „lda 5“
+      const ganz = a.replace(/\s*,\s*[xy]\s*$/i, '').trim();
+      if (ganz[0] === '(' && this.klammerGanz(ganz)) throw new AsmFehler(mn + ' ' + a.trim() + ': diese Adressierung gibt es nicht – indirekt geht nur mit (zp),y oder (zp,x)');
+    }
     let idx = null;
     m = a.match(/^(.*),\s*([xyXY])$/);
     if (m) { a = m[1]; idx = m[2].toLowerCase(); }
@@ -15305,6 +15309,10 @@ window.ErisWoerter = {
 [
 "(\\d+) Hinweise",
 "$1 notes"
+],
+[
+"(\\w+) (.+): diese Adressierung gibt es nicht – indirekt geht nur mit \\(zp\\),y oder \\(zp,x\\)",
+"$1 $2: no such addressing mode – indirect only works with (zp),y or (zp,x)"
 ]
 ],
 "teile": {
@@ -18286,7 +18294,9 @@ window.ErisWoerterSprachen = {
 "KI fragen: erklären und beheben": "Preguntar a la IA: explicar y corregir",
 "⟳ Bauen und prüfen": "⟳ Compilar y comprobar",
 "Bau mit Fehlern": "Compilación con errores",
-"1 Hinweis": "1 aviso"
+"1 Hinweis": "1 aviso",
+"📋 Für KI kopieren": "📋 Copiar para IA",
+"Fehler, Funde der Prüfung und Speicherkarte als fertiger Text – zum Einfügen in Gemini, ChatGPT, Claude …": "Errores, hallazgos de la comprobación y mapa de memoria como texto listo – para pegar en Gemini, ChatGPT, Claude …"
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "“$1” no está en la carpeta abierta. El navegador solo puede mirar en carpetas que permitas – añade la carpeta superior (p. ej. “Atari”) como carpeta de búsqueda:",
@@ -18508,7 +18518,9 @@ window.ErisWoerterSprachen = {
 "romoff: (\\S+) ist belegt – dort liegen die Interrupt-Routinen von romoff": "romoff: $1 está ocupado – allí están las rutinas de interrupción de romoff",
 "romoff: (\\S+) ist belegt – dort liegen die Interrupt-Vektoren": "romoff: $1 está ocupado – allí están los vectores de interrupción",
 "romoff: kein Platz für den Lader – zwischen \\$3000 und \\$8FFF oder auf Seite 6 müssen (\\d+) Bytes frei sein": "romoff: no hay sitio para el cargador – deben quedar $1 bytes libres entre $3000 y $8FFF o en la página 6",
-"(\\d+) Hinweise": "$1 avisos"
+"(\\d+) Hinweise": "$1 avisos",
+"📋 Kopiert: (\\d+) Fehler, (\\d+) Funde – jetzt in Gemini, ChatGPT oder Claude einfügen": "📋 Copiado: $1 errores, $2 hallazgos – ahora pégalo en Gemini, ChatGPT o Claude",
+"(\\w+) (.+): diese Adressierung gibt es nicht – indirekt geht nur mit \\(zp\\),y oder \\(zp,x\\)": "$1 $2: este modo de direccionamiento no existe – indirecto solo con (zp),y o (zp,x)"
 },
 "teile": {
 "nicht gefunden": "no encontrado",
@@ -21726,7 +21738,9 @@ window.ErisWoerterSprachen = {
 "KI fragen: erklären und beheben": "Demander à l'IA : expliquer et corriger",
 "⟳ Bauen und prüfen": "⟳ Compiler et vérifier",
 "Bau mit Fehlern": "Compilation avec erreurs",
-"1 Hinweis": "1 remarque"
+"1 Hinweis": "1 remarque",
+"📋 Für KI kopieren": "📋 Copier pour l'IA",
+"Fehler, Funde der Prüfung und Speicherkarte als fertiger Text – zum Einfügen in Gemini, ChatGPT, Claude …": "Erreurs, résultats de la vérification et carte mémoire en texte prêt – à coller dans Gemini, ChatGPT, Claude …"
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "“$1” n'est pas dans le dossier ouvert. Le navigateur ne peut regarder que dans les dossiers que tu autorises – ajoute le dossier parent (p. ex. “Atari”) comme dossier de recherche :",
@@ -21948,7 +21962,9 @@ window.ErisWoerterSprachen = {
 "romoff: (\\S+) ist belegt – dort liegen die Interrupt-Routinen von romoff": "romoff : $1 est occupé – les routines d’interruption de romoff s’y trouvent",
 "romoff: (\\S+) ist belegt – dort liegen die Interrupt-Vektoren": "romoff : $1 est occupé – les vecteurs d’interruption s’y trouvent",
 "romoff: kein Platz für den Lader – zwischen \\$3000 und \\$8FFF oder auf Seite 6 müssen (\\d+) Bytes frei sein": "romoff : pas de place pour le chargeur – $1 octets doivent être libres entre $3000 et $8FFF ou en page 6",
-"(\\d+) Hinweise": "$1 remarques"
+"(\\d+) Hinweise": "$1 remarques",
+"📋 Kopiert: (\\d+) Fehler, (\\d+) Funde – jetzt in Gemini, ChatGPT oder Claude einfügen": "📋 Copié : $1 erreurs, $2 résultats – colle-le maintenant dans Gemini, ChatGPT ou Claude",
+"(\\w+) (.+): diese Adressierung gibt es nicht – indirekt geht nur mit \\(zp\\),y oder \\(zp,x\\)": "$1 $2 : ce mode d'adressage n'existe pas – l'indirect ne marche qu'avec (zp),y ou (zp,x)"
 },
 "teile": {
 "nicht gefunden": "introuvable",
@@ -25166,7 +25182,9 @@ window.ErisWoerterSprachen = {
 "KI fragen: erklären und beheben": "Zapytaj SI: wyjaśnij i napraw",
 "⟳ Bauen und prüfen": "⟳ Zbuduj i sprawdź",
 "Bau mit Fehlern": "Budowanie z błędami",
-"1 Hinweis": "1 uwaga"
+"1 Hinweis": "1 uwaga",
+"📋 Für KI kopieren": "📋 Kopiuj dla AI",
+"Fehler, Funde der Prüfung und Speicherkarte als fertiger Text – zum Einfügen in Gemini, ChatGPT, Claude …": "Błędy, wyniki sprawdzania i mapa pamięci jako gotowy tekst – do wklejenia w Gemini, ChatGPT, Claude …"
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "„$1” nie znajduje się w otwartym folderze. Przeglądarka może zaglądać tylko do folderów, na które pozwolisz – dodaj folder nadrzędny (np. „Atari”) jako folder wyszukiwania:",
@@ -25388,7 +25406,9 @@ window.ErisWoerterSprachen = {
 "romoff: (\\S+) ist belegt – dort liegen die Interrupt-Routinen von romoff": "romoff: $1 jest zajęte – leżą tam procedury przerwań romoff",
 "romoff: (\\S+) ist belegt – dort liegen die Interrupt-Vektoren": "romoff: $1 jest zajęte – leżą tam wektory przerwań",
 "romoff: kein Platz für den Lader – zwischen \\$3000 und \\$8FFF oder auf Seite 6 müssen (\\d+) Bytes frei sein": "romoff: brak miejsca na program ładujący – między $3000 a $8FFF lub na stronie 6 musi być wolne $1 bajtów",
-"(\\d+) Hinweise": "Uwagi: $1"
+"(\\d+) Hinweise": "Uwagi: $1",
+"📋 Kopiert: (\\d+) Fehler, (\\d+) Funde – jetzt in Gemini, ChatGPT oder Claude einfügen": "📋 Skopiowano – błędy: $1, wyniki: $2. Teraz wklej do Gemini, ChatGPT lub Claude",
+"(\\w+) (.+): diese Adressierung gibt es nicht – indirekt geht nur mit \\(zp\\),y oder \\(zp,x\\)": "$1 $2: nie ma takiego trybu adresowania – pośrednio tylko przez (zp),y lub (zp,x)"
 },
 "teile": {
 "nicht gefunden": "nie znaleziono",
@@ -26124,6 +26144,7 @@ kap('versionen', 'Versiones – volver a un estado anterior', G.prog, `
 
 kap('fehlersuche', 'Buscar errores 🐞', G.prog, `
 <p>El botón del <b>bicho</b> en la barra de herramientas (o ${k(M + '⇧E')}) encuentra errores y ofrece soluciones – sin internet.</p>
+<p><b>📋 Copiar para IA</b> (arriba en la pestaña <b>Problemas</b> y en la búsqueda de errores) pone en el portapapeles, como un solo texto, todo lo que una IA como Gemini, ChatGPT o Claude necesita: un breve encargo, los errores de compilación y los hallazgos de la comprobación con las líneas de código de alrededor, y el mapa de memoria con las zonas libres. Pégalo en la IA, copia la respuesta y vuelve a compilar; también funciona en el móvil.</p>
 <h3>Errores al compilar</h3>
 <p>Cada error recibe una explicación y soluciones pulsables. Un clic cambia la línea en el editor y recompila al momento (deshacer con ${k(M + 'Z')}):</p>
 <table>
@@ -27119,6 +27140,7 @@ kap('versionen', 'Versions – revenir à un état antérieur', G.prog, `
 
 kap('fehlersuche', 'Chercher les bugs 🐞', G.prog, `
 <p>Le bouton <b>insecte</b> de la barre d'outils (ou ${k(M + '⇧E')}) trouve les erreurs et propose des corrections – sans internet.</p>
+<p><b>📋 Copier pour l'IA</b> (en haut de l'onglet <b>Problèmes</b> et dans la recherche d'erreurs) place dans le presse-papiers, en un seul texte, tout ce dont une IA comme Gemini, ChatGPT ou Claude a besoin : une courte consigne, les erreurs de compilation et les résultats de la vérification avec les lignes de code autour, et la carte mémoire avec les zones libres. Colle-le dans l'IA, recopie la réponse et compile à nouveau – cela marche aussi sur un téléphone.</p>
 <h3>Erreurs à la compilation</h3>
 <p>Chaque erreur reçoit une explication et des corrections cliquables. Un clic modifie la ligne dans l'éditeur et recompile aussitôt (annuler avec ${k(M + 'Z')}) :</p>
 <table>
@@ -28114,6 +28136,7 @@ kap('versionen', 'Wersje – powrót do wcześniejszego stanu', G.prog, `
 
 kap('fehlersuche', 'Szukanie błędów 🐞', G.prog, `
 <p>Przycisk <b>robaka</b> na pasku narzędzi (lub ${k(M + '⇧E')}) znajduje błędy i proponuje poprawki – bez internetu.</p>
+<p><b>📋 Kopiuj dla AI</b> (na górze karty <b>Problemy</b> i w szukaniu błędów) umieszcza w schowku jako jeden tekst wszystko, czego potrzebuje AI, np. Gemini, ChatGPT lub Claude: krótkie polecenie, błędy budowania i wyniki sprawdzania z sąsiednimi wierszami kodu oraz mapę pamięci z wolnymi obszarami. Wklej to do AI, skopiuj odpowiedź i zbuduj ponownie – działa też na telefonie.</p>
 <h3>Błędy przy budowaniu</h3>
 <p>Każdy błąd dostaje wyjaśnienie i klikalne poprawki. Kliknięcie zmienia linię w edytorze i od razu buduje ponownie (cofnięcie przez ${k(M + 'Z')}):</p>
 <table>
@@ -29374,6 +29397,7 @@ kap('versionen', 'Versions – back to an earlier state', 'Programming', `
 
 kap('fehlersuche', 'Find bugs 🐞', 'Programming', `
 <p>The <b>bug</b> button in the toolbar (or ${k(M + '⇧E')}) finds errors and offers fixes – no internet needed.</p>
+<p><b>📋 Copy for AI</b> (at the top of the <b>Problems</b> tab and in Find bugs) puts everything an AI such as Gemini, ChatGPT or Claude needs onto the clipboard as one text: a short request, the build errors and the findings of the check with the code lines around them, and the memory map with the free areas. Paste it into the AI, copy the answer back and build again – this works on a phone, too.</p>
 <h3>Errors when building</h3>
 <p>Every error gets an explanation and clickable fixes. A click changes the line in the editor and rebuilds right away (undo with ${k(M + 'Z')}):</p>
 <table>
@@ -30508,6 +30532,7 @@ const HILFE = [
 <p class="tipp">Typischer Fall: „Gestern lief es noch …“ – im Reiter Versionen den letzten Stand mit „✓ gebaut“ von gestern öffnen und die Unterschiede ansehen.</p>` },
 { id: 'fehlersuche', titel: 'Fehlersuche 🐞', gruppe: 'Programmieren', html: `
 <p>Der Knopf mit dem <b>Käfer</b> in der Werkzeugleiste (oder ${k(M + '⇧E')}) sucht Fehler und bietet Lösungen an – ganz ohne Internet.</p>
+<p><b>📋 Für KI kopieren</b> (oben im Reiter <b>Probleme</b> und in der Fehlersuche) legt alles, was eine KI wie Gemini, ChatGPT oder Claude zum Verbessern braucht, als einen Text in die Zwischenablage: einen kurzen Auftrag, die Baufehler und die Funde der Prüfung mit den Codezeilen drumherum und die Speicherkarte mit den freien Bereichen. Einfach in der KI einfügen, die Antwort zurückkopieren und neu bauen – das geht auch am Handy.</p>
 <h3>Fehler beim Bauen</h3>
 <p>Jeder Fehler bekommt eine Erklärung und Lösungen zum Anklicken. Ein Klick ändert die Zeile im Editor und baut gleich neu (rückgängig mit ${k(M + 'Z')}):</p>
 <table>
@@ -42050,7 +42075,11 @@ function problemeZeigen(r) {
   const p = $('#probleme'); p.innerHTML = '';
   const alle = r.fehler.map(f => ({ ...f, art: 'f' })).concat(r.warnungen.map(w => ({ ...w, art: 'w' })));
   const z = $('#problemzahl'); z.textContent = alle.length; z.className = 'zahl' + (r.fehler.length ? ' rot' : r.warnungen.length ? ' gelb' : '');
-  if (!alle.length) { p.appendChild(el('div', 'leerhinweis', 'Keine Probleme. 👍')); return; }
+  const fuerKi = () => { const k = el('button', 'knopf klein', T('📋 Für KI kopieren', '📋 Copy for AI'));
+    k.title = T('Fehler, Funde der Prüfung und Speicherkarte als fertiger Text – zum Einfügen in Gemini, ChatGPT, Claude …', 'Errors, findings of the check and the memory map as ready-made text – to paste into Gemini, ChatGPT, Claude …');
+    k.onclick = ev => { ev.stopPropagation(); ErisFehlersuche.kiKopieren(P.ergebnis, k); }; return k; };
+  if (!alle.length) { const l = el('div', 'leerhinweis', 'Keine Probleme. 👍'); p.appendChild(l); if (P.ergebnis === r && r.asm && window.ErisFehlersuche) { const z = el('div', 'problem varleiste'); z.appendChild(fuerKi()); p.appendChild(z); } return; }
+  if (window.ErisFehlersuche) { const z = el('div', 'problem varleiste'); z.appendChild(fuerKi()); p.appendChild(z); }
   const kand = r.fehler.length ? variablenKandidaten(r) : [], kandNamen = new Map(kand.map(k => [k.name.toLowerCase(), k]));
   const anlegbar = kand.filter(k => !k.grund);
   if (anlegbar.length || r.autoVar) {
@@ -42365,6 +42394,7 @@ function speicherkarte(r) {
   const frei = []; let p = 0x2000;
   for (const [a, b2] of belegt) { if (b2 < 0x2000) continue; if (a > p) frei.push([p, Math.min(a, 0xC000) - 1]); p = Math.max(p, b2 + 1); if (p >= 0xC000) break; }
   if (p < 0xC000) frei.push([p, 0xBFFF]);
+  ErisStudio.letzteKarte = { r, bloecke, frei: mk || osBau || modulArt ? [] : frei, sys };      // für „Für KI kopieren“
   if (mk) {
     const f = mk.baenke.filter(b => b.frei), nm = b => mk.einfach ? '' : b.fest ? T('feste Bank ', 'fixed bank ') : 'Bank ' + b.nr + ' ';
     if (f.length) s.appendChild(el('div', 'skfrei', T('Noch frei im Modul (längste Strecke mit $FF oder $00): ', 'Still free in the cartridge (longest run of $FF or $00): ') + f.slice(0, 16).map(b => nm(b) + hex4(b.frei.von) + '–' + hex4(b.frei.bis) + ' (' + zahl(b.frei.laenge) + ' Bytes)').join(' · ') + (f.length > 16 ? ' …' : '')));
@@ -58409,6 +58439,41 @@ function fundeText(liste) {
   });
   return kopf + '\n\n' + teile.join('\n\n----\n\n') + '\n';
 }
+// „Für KI kopieren“ (Anregung von Captain Crumble, AtariAge): alles, was eine fremde KI zum Verbessern braucht, als ein Text –
+// Auftrag, Baufehler, Funde der Prüfung (je mit Codezeilen) und die Speicherkarte mit den freien Bereichen
+function kiText(r) {
+  const St = S(), P = St.P, h4 = a => '$' + (a & 0xFFFF).toString(16).toUpperCase().padStart(4, '0'), kurz = f => (f || '').split('/').pop();
+  const u = t => (window.ErisSprache ? ErisSprache.t(t) : t) || t;
+  const aus = (f, n, nur) => { const d = f && St.finde(f, P.haupt), z = d ? (St.textVon(d) || '').split(/\r?\n/) : []; if (!n || n > z.length) return nur ? '\n> ' + nur.trim() : '';
+    const von = Math.max(1, n - 3), bis = Math.min(z.length, n + 3), br = String(bis).length; let t = '';
+    for (let i = von; i <= bis; i++) t += '\n' + (i === n ? '>' : ' ') + String(i).padStart(br) + ' | ' + z[i - 1].slice(0, 160); return t; };
+  const d0 = St.finde(P.haupt, P.haupt), quell = d0 ? St.textVon(d0) || '' : '', eigen = [...new Set((quell.match(/^\s+(?:[\w@?]+\s+)?(basicoff|basicon|romoff|romon|vbion|vbioff|dlion|dlioff|pmon|pmoff|waitsec|waitline|waitkey|waitfire|wait)\b/gim) || []).map(x => x.trim().split(/\s+/).pop().toLowerCase()))];
+  const fehler = (r.fehler || []).slice(0, 25), zahlF = (r.fehler || []).length;
+  let funde = []; if (r.ok && window.ErisPruefung) try { funde = ErisPruefung.pruefen(r, false); } catch (e) { console.warn('KI-Text', e); }
+  const rang = { fehler: 0, warn: 1, hinweis: 2 }; funde = funde.filter(x => x.art in rang).sort((a, b) => rang[a.art] - rang[b.art]); const zahlW = funde.length; funde = funde.slice(0, 20);
+  const o = [];
+  o.push(T('Ich schreibe ein Programm für den Atari 8-Bit (6502-Assembler, MADS-Schreibweise) in Eris Studio. Hauptdatei: ', 'I am writing a program for the Atari 8-bit (6502 assembler, MADS syntax) in Eris Studio. Main file: ') + kurz(P.haupt) + '.');
+  if (fehler.length || funde.length) o.push(T('Bitte behebe die Probleme unten. Regeln:', 'Please fix the problems below. Rules:')
+    + T('\n- Ändere nur die nötigen Stellen und zeige jede geänderte Stelle vollständig, mit Datei und Zeilennummer.', '\n- Change only what is necessary and show every changed part completely, with file and line number.')
+    + T('\n- Benutze kein neues org. Brauchst du Platz, nimm einen freien Bereich aus der Speicherkarte.', '\n- Do not add a new org. If you need room, use a free area from the memory map.')
+    + T('\n- Behalte alle vorhandenen Labelnamen bei.', '\n- Keep all existing label names.')
+    + T('\n- Hältst du einen Hinweis für einen Fehlalarm, sag es, statt etwas zu ändern.', '\n- If you think a note is a false alarm, say so instead of changing something.'));
+  if (eigen.length) o.push(T('Diese Befehle sind Eris-Studio-Befehle und richtig so: ', 'These are Eris Studio commands and correct as they are: ') + eigen.join(', '));
+  if (fehler.length) o.push('=== ' + T('FEHLER BEIM BAUEN', 'BUILD ERRORS') + ' (' + zahlF + ') ===\n\n' + fehler.map((f, i) => (i + 1) + '. ' + kurz(f.datei) + ':' + f.zeile + '  ' + u(f.text) + aus(f.datei, f.zeile, f.quelltext)).join('\n\n') + (zahlF > fehler.length ? '\n\n… +' + (zahlF - fehler.length) : ''));
+  if (funde.length) o.push('=== ' + T('FUNDE DER PRÜFUNG', 'FINDINGS OF THE CHECK') + ' (' + zahlW + ') ===\n\n' + funde.map((x, i) => (i + 1) + '. [' + (x.art === 'fehler' ? T('Fehler', 'error') : x.art === 'warn' ? T('Warnung', 'warning') : T('Hinweis', 'note')) + '] ' + (x.f ? kurz(x.f) + ':' + x.n + '  ' : '') + u(x.text) + (x.tipp ? '\n   ' + u(x.tipp) : '') + (funde.findIndex(y => y.f === x.f && y.n === x.n) < i ? '\n   ' + T('(gleiche Stelle wie oben)', '(same place as above)') : aus(x.f, x.n))).join('\n\n') + (zahlW > funde.length ? '\n\n… +' + (zahlW - funde.length) : ''));
+  if (!fehler.length && !funde.length) o.push(T('Das Programm baut ohne Fehler, und die Prüfung findet nichts.', 'The program builds without errors and the check finds nothing.'));
+  const K = St.letzteKarte;
+  if (r.ok && K && K.r === r) {
+    const z = K.bloecke.filter(b => !K.sys(b)).slice(0, 60).map(b => h4(b.von) + '-' + h4(b.bis) + '  ' + b.laenge + ' Bytes' + (b.bank ? '  Bank ' + b.bank : '') + (b.label ? '  ' + b.label : '') + (b.ort ? '  (' + b.ort + ')' : '') + (b.grafik || b.rot ? '  – ' + b.hinweise.map(u).join(' · ') : ''));
+    const fr = K.frei.filter(f => f[1] - f[0] >= 31).sort((a, b) => a[0] - b[0]).map(f => h4(f[0]) + '-' + h4(f[1]) + '  ' + (f[1] - f[0] + 1) + ' Bytes');
+    o.push('=== ' + T('SPEICHERKARTE', 'MEMORY MAP') + ' ===\n\n' + T('Belegt:', 'Used:') + '\n' + z.join('\n') + (fr.length ? '\n\n' + T('Frei zwischen $2000 und $BFFF (ab $A000 nur ohne BASIC):', 'Free between $2000 and $BFFF (from $A000 only without BASIC):') + '\n' + fr.join('\n') : ''));
+  }
+  return { text: o.join('\n\n') + '\n', fehler: zahlF, funde: zahlW };
+}
+function kiKopieren(r, knopf) {
+  if (!r || !r.asm) return; const k = kiText(r); kopieren(k.text, knopf);
+  S().status(T('📋 Kopiert: ' + k.fehler + ' Fehler, ' + k.funde + ' Funde – jetzt in Gemini, ChatGPT oder Claude einfügen', '📋 Copied: ' + k.fehler + ' errors, ' + k.funde + ' findings – now paste it into Gemini, ChatGPT or Claude'), 'ok');
+}
 function kopieren(text, knopf) {
   const fertig = () => { if (!knopf) return; const alt = knopf.textContent; knopf.textContent = '✓'; setTimeout(() => knopf.textContent = alt, 1200); };
   const notfall = () => { const ta = el('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); fertig(); } catch (e) { } ta.remove(); };
@@ -58550,7 +58615,8 @@ async function zeichnen() {
       box.appendChild(el('div', 'fs-klein', T('Eris Studio hat dein Programm wie der Prozessor durchlaufen – alle Wege ab run/ini, jedem Unterprogramm und jeder Interrupt-Routine – und dabei den Stapel und das Carry mitgezählt.', 'Eris Studio followed your program like the processor – every path from run/ini, every subroutine and interrupt routine – counting the stack and the carry.')));
       { const l = el('div', 'fs-loesungen'), b = el('button', 'knopf klein', T('📋 Alle Funde kopieren', '📋 Copy all findings'));
         b.title = T('Alle Funde mit Codeausschnitt in die Zwischenablage – zum Weitergeben, z. B. als Fehlermeldung', 'All findings with code snippets to the clipboard – to pass on, e.g. as a bug report');
-        b.onclick = () => kopieren(fundeText(ca.slice(0, 40)), b); l.appendChild(b); box.appendChild(l); }
+        b.onclick = () => kopieren(fundeText(ca.slice(0, 40)), b); l.appendChild(b);
+        const ki = el('button', 'knopf klein', T('📋 Für KI kopieren', '📋 Copy for AI')); ki.onclick = () => kiKopieren(r, ki); l.appendChild(ki); box.appendChild(l); }
       for (const x of ca.slice(0, 40)) {
         const k = karte(x.text, x.art === 'fehler' ? 'fs-fehler' : x.art === 'warn' ? 'fs-warn' : '');
         { const b = el('button', 'fs-kopie', '📋'); b.title = T('Fund mit Codeausschnitt kopieren', 'Copy finding with code snippet'); b.onclick = ev => { ev.stopPropagation(); kopieren(fundeText([x]), b); }; k.insertBefore(b, k.firstChild); }
@@ -58917,7 +58983,7 @@ function bauen() {
   document.head.appendChild(st);
   document.body.appendChild(f);
 }
-window.ErisFehlersuche = { oeffnen, zeichnen, absturzAnalyse, deuteFehler, codeAnalyse, bereinigung, bereinigungAktualisieren, grauZeilen, auskommentieren };
+window.ErisFehlersuche = { kiText, kiKopieren, oeffnen, zeichnen, absturzAnalyse, deuteFehler, codeAnalyse, bereinigung, bereinigungAktualisieren, grauZeilen, auskommentieren };
 addEventListener('keydown', ev => { if ((ev.metaKey || ev.ctrlKey) && ev.shiftKey && (ev.key === 'e' || ev.key === 'E')) { ev.preventDefault(); oeffnen(); } });
 })();
 
