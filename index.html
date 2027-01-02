@@ -18296,7 +18296,8 @@ window.ErisWoerterSprachen = {
 "Bau mit Fehlern": "Compilación con errores",
 "1 Hinweis": "1 aviso",
 "📋 Für KI kopieren": "📋 Copiar para IA",
-"Fehler, Funde der Prüfung und Speicherkarte als fertiger Text – zum Einfügen in Gemini, ChatGPT, Claude …": "Errores, hallazgos de la comprobación y mapa de memoria como texto listo – para pegar en Gemini, ChatGPT, Claude …"
+"Fehler, Funde der Prüfung und Speicherkarte als fertiger Text – zum Einfügen in Gemini, ChatGPT, Claude …": "Errores, hallazgos de la comprobación y mapa de memoria como texto listo – para pegar en Gemini, ChatGPT, Claude …",
+"Hauptspeicher 64 KB": "Memoria principal 64 KB"
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "“$1” no está en la carpeta abierta. El navegador solo puede mirar en carpetas que permitas – añade la carpeta superior (p. ej. “Atari”) como carpeta de búsqueda:",
@@ -21740,7 +21741,8 @@ window.ErisWoerterSprachen = {
 "Bau mit Fehlern": "Compilation avec erreurs",
 "1 Hinweis": "1 remarque",
 "📋 Für KI kopieren": "📋 Copier pour l'IA",
-"Fehler, Funde der Prüfung und Speicherkarte als fertiger Text – zum Einfügen in Gemini, ChatGPT, Claude …": "Erreurs, résultats de la vérification et carte mémoire en texte prêt – à coller dans Gemini, ChatGPT, Claude …"
+"Fehler, Funde der Prüfung und Speicherkarte als fertiger Text – zum Einfügen in Gemini, ChatGPT, Claude …": "Erreurs, résultats de la vérification et carte mémoire en texte prêt – à coller dans Gemini, ChatGPT, Claude …",
+"Hauptspeicher 64 KB": "Mémoire principale 64 Ko"
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "“$1” n'est pas dans le dossier ouvert. Le navigateur ne peut regarder que dans les dossiers que tu autorises – ajoute le dossier parent (p. ex. “Atari”) comme dossier de recherche :",
@@ -25184,7 +25186,8 @@ window.ErisWoerterSprachen = {
 "Bau mit Fehlern": "Budowanie z błędami",
 "1 Hinweis": "1 uwaga",
 "📋 Für KI kopieren": "📋 Kopiuj dla AI",
-"Fehler, Funde der Prüfung und Speicherkarte als fertiger Text – zum Einfügen in Gemini, ChatGPT, Claude …": "Błędy, wyniki sprawdzania i mapa pamięci jako gotowy tekst – do wklejenia w Gemini, ChatGPT, Claude …"
+"Fehler, Funde der Prüfung und Speicherkarte als fertiger Text – zum Einfügen in Gemini, ChatGPT, Claude …": "Błędy, wyniki sprawdzania i mapa pamięci jako gotowy tekst – do wklejenia w Gemini, ChatGPT, Claude …",
+"Hauptspeicher 64 KB": "Pamięć główna 64 KB"
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "„$1” nie znajduje się w otwartym folderze. Przeglądarka może zaglądać tylko do folderów, na które pozwolisz – dodaj folder nadrzędny (np. „Atari”) jako folder wyszukiwania:",
@@ -26124,7 +26127,7 @@ kap('debugger', 'Depurador', G.emu, `
 kap('belegung', 'Uso de memoria de tu programa', G.prog, `
 <p>Tras cada compilación, la pestaña <b>Memoria</b> de abajo muestra dónde está tu programa en memoria:</p>
 <ul>
-<li>Una franja para la memoria principal (64 KB) y una por cada <b>banco extra del 130XE</b> usado ($4000–$7FFF). Eris Studio detecta el banco cuando antes un bloque INI ejecuta <code>lda #valor / sta PORTB</code> – la forma habitual de cargar música en un banco.</li>
+<li>Una franja para la memoria principal (64 KB) y una por cada <b>banco extra del 130XE</b> usado ($4000–$7FFF). El <b>banco 0</b> es esa misma ventana de la memoria principal y entonces también tiene su franja. Eris Studio detecta el banco cuando antes un bloque INI ejecuta <code>lda #valor / sta PORTB</code> – la forma habitual de cargar música en un banco.</li>
 <li><b>Pantalla, juego de caracteres y jugadores/misiles</b> como franja estrecha y en la tabla, aunque esa memoria no se cargue. Tras compilar salen del programa (valores fijos para <code>SDLSTL</code>, <code>CHBAS</code>, <code>PMBASE</code>); en cuanto funciona en el emulador, de lo que ANTIC lee de verdad. Rojo significa: allí hay código. Las zonas libres ya descuentan estas áreas.</li>
 <li><b>Rojo</b>: bloques que se solapan en el mismo banco, o bloques en la pila o en los registros de hardware.</li>
 <li>Notas para bloques en la zona del OS, en la zona del DOS, bajo BASIC o bajo la ROM del OS.</li>
@@ -27120,7 +27123,7 @@ kap('debugger', 'Débogueur', G.emu, `
 kap('belegung', 'Occupation mémoire de ton programme', G.prog, `
 <p>Après chaque compilation, l'onglet <b>Mémoire</b> en bas montre où se trouve ton programme en mémoire :</p>
 <ul>
-<li>Une bande pour la mémoire principale (64 Ko) et une pour chaque <b>banque supplémentaire du 130XE</b> utilisée ($4000–$7FFF). Eris Studio reconnaît la banque quand un bloc INI exécute auparavant <code>lda #valeur / sta PORTB</code> – la façon habituelle de charger de la musique dans une banque.</li>
+<li>Une bande pour la mémoire principale (64 Ko) et une pour chaque <b>banque supplémentaire du 130XE</b> utilisée ($4000–$7FFF). La <b>banque 0</b> est cette même fenêtre de la mémoire principale et reçoit alors aussi sa bande. Eris Studio reconnaît la banque quand un bloc INI exécute auparavant <code>lda #valeur / sta PORTB</code> – la façon habituelle de charger de la musique dans une banque.</li>
 <li><b>Écran, jeu de caractères et joueurs/missiles</b> sous forme de fine bande et dans le tableau, même si cette mémoire n'est pas chargée. Après la compilation, ils viennent du programme (valeurs fixes pour <code>SDLSTL</code>, <code>CHBAS</code>, <code>PMBASE</code>) ; dès qu'il tourne dans l'émulateur, de ce qu'ANTIC lit vraiment. Rouge signifie : il y a du code à cet endroit. Les zones libres tiennent compte de ces surfaces.</li>
 <li><b>Rouge</b> : blocs qui se chevauchent dans la même banque, ou blocs sur la pile ou les registres matériels.</li>
 <li>Remarques pour les blocs dans la zone OS, la zone DOS, sous le BASIC ou sous la ROM OS.</li>
@@ -28116,7 +28119,7 @@ kap('debugger', 'Debugger', G.emu, `
 kap('belegung', 'Zajętość pamięci przez program', G.prog, `
 <p>Po każdym budowaniu zakładka <b>Pamięć</b> na dole pokazuje, gdzie w pamięci leży twój program:</p>
 <ul>
-<li>Jeden pas dla pamięci głównej (64 KB) i po jednym dla każdego używanego <b>dodatkowego banku 130XE</b> ($4000–$7FFF). Eris Studio rozpoznaje bank, gdy wcześniej blok INI wykonuje <code>lda #wartość / sta PORTB</code> – zwykły sposób ładowania muzyki do banku.</li>
+<li>Jeden pas dla pamięci głównej (64 KB) i po jednym dla każdego używanego <b>dodatkowego banku 130XE</b> ($4000–$7FFF). <b>Bank 0</b> to to samo okno pamięci głównej i wtedy też dostaje własny pas. Eris Studio rozpoznaje bank, gdy wcześniej blok INI wykonuje <code>lda #wartość / sta PORTB</code> – zwykły sposób ładowania muzyki do banku.</li>
 <li><b>Ekran, zestaw znaków i gracze/pociski</b> jako wąski pasek i w tabeli, nawet jeśli ta pamięć nie jest ładowana. Po zbudowaniu pochodzą z programu (stałe wartości dla <code>SDLSTL</code>, <code>CHBAS</code>, <code>PMBASE</code>), a gdy program działa w emulatorze – z tego, co naprawdę czyta ANTIC. Czerwony oznacza: leży tam kod programu. Wolne obszary uwzględniają te miejsca.</li>
 <li><b>Czerwone</b>: bloki nakładające się w tym samym banku albo bloki na stosie lub w rejestrach sprzętowych.</li>
 <li>Uwagi dla bloków w obszarze OS, obszarze DOS, pod BASIC-iem lub pod ROM-em OS.</li>
@@ -29377,7 +29380,7 @@ kap('debugger', 'Debugger', G.emu, `
 kap('belegung', 'Memory usage of your program', 'Programming', `
 <p>After every build the <b>Memory</b> tab at the bottom shows where your program sits in memory:</p>
 <ul>
-<li>One lane for main memory (64 KB) and one lane for each <b>130XE extra bank</b> used ($4000–$7FFF). Eris Studio detects the bank when an INI block runs <code>lda #value / sta PORTB</code> before – the usual way to load music into a bank.</li>
+<li>One lane for main memory (64 KB) and one lane for each <b>130XE extra bank</b> used ($4000–$7FFF). <b>Bank 0</b> is the same window of the main memory and then gets its own lane too. Eris Studio detects the bank when an INI block runs <code>lda #value / sta PORTB</code> before – the usual way to load music into a bank.</li>
 <li><b>Screen, character set and player/missiles</b> as a narrow strip and in the table, even if that memory is not loaded at all. Right after building they come from the program (fixed values for <code>SDLSTL</code>, <code>CHBAS</code>, <code>PMBASE</code>), and as soon as it runs in the emulator, from what ANTIC really reads. Red means: program code is in there. The free areas take these parts into account.</li>
 <li><b>Red</b>: blocks overlapping in the same bank, or blocks on the stack or the hardware registers.</li>
 <li>Notes for blocks in the OS area, the DOS area, under BASIC or under the OS ROM.</li>
@@ -30513,7 +30516,7 @@ const HILFE = [
 { id: 'belegung', titel: 'Speicherbelegung deines Programms', gruppe: 'Programmieren', html: `
 <p>Nach jedem Bauen zeigt der Reiter <b>Speicher</b> unten, wo dein Programm im Speicher liegt:</p>
 <ul>
-<li>Eine Spur für den Hauptspeicher (64 KB) und für jede benutzte <b>130XE-Zusatzbank</b> eine eigene Spur ($4000–$7FFF). Die Bank erkennt Eris Studio daran, dass ein INI-Block vorher <code>lda #wert / sta PORTB</code> ausführt – so wie du Musik in Bank 4 lädst.</li>
+<li>Eine Spur für den Hauptspeicher (64 KB) und für jede benutzte <b>130XE-Zusatzbank</b> eine eigene Spur ($4000–$7FFF). <b>Bank 0</b> ist derselbe Ausschnitt des Hauptspeichers; sie bekommt dann ebenfalls eine Spur, weil sie genauso weggeschaltet wird. Die Bank erkennt Eris Studio daran, dass ein INI-Block vorher <code>lda #wert / sta PORTB</code> ausführt – so wie du Musik in Bank 4 lädst.</li>
 <li><b>Bildschirm, Zeichensatz und Player/Missiles</b> als schmaler Streifen und in der Tabelle, auch wenn dieser Speicher gar nicht geladen wird. Gleich nach dem Bauen kommen sie aus dem Programm (feste Werte für <code>SDLSTL</code>, <code>CHBAS</code>, <code>PMBASE</code>), und sobald es im Emulator läuft, aus dem, was ANTIC wirklich liest. Rot heißt: dort liegt Programmcode. Die freien Bereiche rechnen diese Flächen mit ab.</li>
 <li><b>Rot</b>: Blöcke, die sich in derselben Bank überschneiden, oder Blöcke auf dem Stapel oder den Hardware-Registern.</li>
 <li>Hinweise bei Blöcken im OS-Bereich, im DOS-Bereich, unter dem BASIC oder unter dem OS-ROM.</li>
@@ -42333,29 +42336,30 @@ function speicherkarte(r) {
   else kopf.innerHTML = '<b>' + zahl(summe) + ' Bytes</b> in ' + (n => n + (n === 1 ? ' Block' : ' Blöcken'))(bloecke.filter(b => !sys(b) && !b.grafik).length) + (banken.length ? ' · Zusatzbänke: ' + banken.join(', ') : '') + (roteDa ? ' · <span style="color:#e5534b">⚠ Überschneidungen!</span>' : '');
   s.appendChild(kopf);
   // Grafik: eine Spur Hauptspeicher (64 KB), je benutzte Zusatzbank eine Spur (16 KB, $4000–$7FFF)
-  const spuren = [{ name: 'Bank 0 (64 KB)', von: 0, bis: 0xFFFF, bank: 0 }, ...banken.map(n => ({ name: 'Bank ' + n + ' ($4000–$7FFF)', von: 0x4000, bis: 0x7FFF, bank: n }))];
+  // „Bank 0“ ist nur das Fenster $4000–$7FFF des Hauptspeichers – wird umgeschaltet, bekommt es eine eigene Spur wie die Zusatzbänke
+  const spuren = [{ name: T('Hauptspeicher 64 KB', 'Main memory 64 KB'), von: 0, bis: 0xFFFF, bank: 0 }, ...(banken.length ? [0, ...banken] : []).map(n => ({ name: 'Bank ' + n, von: 0x4000, bis: 0x7FFF, bank: n, fenster: true }))];
   if (mk && !mk.einfach) {   // Modul: oben der Adressraum mit der festen Bank, darunter je umschaltbarer Bank eine Spur
     spuren[0].name = T('Adressraum 64 KB', '64 KB address space'); spuren[0].modul = -1;
     for (const b of mk.baenke.filter(b => !b.fest).slice(0, 16)) spuren.push({ name: 'Bank ' + b.nr + ' (' + hex4(b.von) + '–' + hex4(b.bis) + ')', von: b.von, bis: b.bis, bank: 0, modul: b.nr });
   }
-  const c = el('canvas'); c.id = 'speicherkarte'; c.style.height = (34 + spuren.length * 30) + 'px'; s.appendChild(c);
+  const c = el('canvas'); c.id = 'speicherkarte'; c.style.height = (34 + spuren.length * 30 + (spuren.length > 1 ? 18 : 0)) + 'px'; s.appendChild(c);
   const tip = el('div', 'sktipp'); s.appendChild(tip);
   const flaechen = [];
   const malen = () => {
     if (!c.clientWidth) return;
     flaechen.length = 0;
     const dpr = devicePixelRatio, w = c.clientWidth * dpr, h = c.clientHeight * dpr; c.width = w; c.height = h;
-    const g = c.getContext('2d'), L = 118 * dpr * (mk && !mk.einfach ? 1.25 : 1), B = w - L - 6 * dpr, sh = 22 * dpr, abst = 30 * dpr;
+    const g = c.getContext('2d'), L = dpr * (mk && !mk.einfach ? 148 : 138), B = w - L - 6 * dpr, sh = 22 * dpr, abst = 30 * dpr;
     g.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--bg0') || '#1e222b'; g.fillRect(0, 0, w, h);
     g.font = (11 * dpr) + 'px sans-serif'; g.textBaseline = 'middle';
     const zonen = [[0x0000, 0x00FF, '#3b2f4a'], [0x0100, 0x01FF, '#2f3b4a'], [0x0200, 0x06FF, '#33363d'], [0x0700, 0x1FFF, '#2d3a33'], [0x4000, 0x7FFF, '#26313a'], [0xA000, 0xBFFF, '#3a3626'], [0xC000, 0xCFFF, '#3a2f2f'], [0xD000, 0xD7FF, '#5a2c2c'], [0xD800, 0xFFFF, '#3a2f2f']];
     spuren.forEach((sp, n) => {
-      const y = 6 * dpr + n * abst, X = a => L + (a - sp.von) / (sp.bis - sp.von + 1) * B;
+      const y = 6 * dpr + n * abst + (n ? 18 * dpr : 0), X = a => L + (a - sp.von) / (sp.bis - sp.von + 1) * B;
       g.fillStyle = '#888'; g.fillText(sp.name, 4 * dpr, y + sh / 2);
       g.fillStyle = '#2a2e36'; g.fillRect(L, y, B, sh);
-      if (sp.bank === 0 && !(sp.modul >= 0)) for (const [a, b2, f] of zonen) { g.fillStyle = f; g.fillRect(X(a), y, X(b2 + 1) - X(a), sh); }
+      if (sp.bank === 0 && !sp.fenster && !(sp.modul >= 0)) for (const [a, b2, f] of zonen) { g.fillStyle = f; g.fillRect(X(a), y, X(b2 + 1) - X(a), sh); }
       for (const b of bloecke) {
-        if (sys(b) || b.bank !== sp.bank || sp.modul !== undefined && (sp.modul < 0 ? !b.fest : b.modulBank !== sp.modul)) continue;
+        if (sys(b) || b.bank !== sp.bank || sp.modul !== undefined && (sp.modul < 0 ? !b.fest : b.modulBank !== sp.modul) || b.bis < sp.von || b.von > sp.bis) continue;
         const x0 = X(Math.max(b.von, sp.von)), x1 = X(Math.min(b.bis, sp.bis) + 1);
         if (b.grafik) {   // unterer Streifen: so bleibt der geladene Block darüber sichtbar
           g.fillStyle = FARBE[b.grafik]; g.fillRect(x0, y + sh - 9 * dpr, Math.max(2 * dpr, x1 - x0), 8 * dpr);
@@ -42368,9 +42372,11 @@ function speicherkarte(r) {
       // Füllbytes im Modul abdunkeln: dort ist noch Platz
       if (mk) for (const b of mk.baenke) if (b.frei && (mk.einfach || (sp.modul < 0 ? b.fest : b.nr === sp.modul))) { g.fillStyle = 'rgba(20,22,28,.62)'; g.fillRect(X(b.frei.von), y + 3 * dpr, X(b.frei.bis + 1) - X(b.frei.von), sh - 6 * dpr); }
     });
-    // Skala
-    const y = 6 * dpr + spuren.length * abst; g.fillStyle = '#888';
-    [0, 0x2000, 0x4000, 0x8000, 0xA000, 0xC000, 0xE000].forEach(a => { const x = L + a / 65536 * B; g.fillRect(x, y - 4 * dpr, 1, 3 * dpr); g.fillText('$' + (a >> 8).toString(16).toUpperCase().padStart(2, '0') + '00', x + 2 * dpr, y + 3 * dpr); });
+    // Skala: direkt unter dem Hauptspeicher, für die Bänke eine eigene darunter
+    const skala = (y, von, bis, marken) => { g.fillStyle = '#888'; for (const a of marken) { const x = L + (a - von) / (bis - von + 1) * B; g.fillRect(x, y - 4 * dpr, 1, 3 * dpr); g.fillText(hex4(a), x + 2 * dpr, y + 3 * dpr); } };
+    skala(6 * dpr + abst, 0, 0xFFFF, [0, 0x2000, 0x4000, 0x8000, 0xA000, 0xC000, 0xE000]);
+    const unten = spuren.slice(1);
+    if (unten.length && unten.every(sp => sp.von === unten[0].von && sp.bis === unten[0].bis)) { const { von, bis } = unten[0], st = (bis - von + 1) / 4; skala(6 * dpr + spuren.length * abst + 18 * dpr, von, bis, [0, 1, 2, 3].map(k => von + k * st)); }
   };
   requestAnimationFrame(malen);
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => requestAnimationFrame(malen)).observe(c);
@@ -42420,7 +42426,7 @@ function speicherkarte(r) {
     const sk = schluessel(b), mal = sk ? einmal.get(sk) : 1; if (sk) { if (gezeigt.has(sk)) continue; gezeigt.add(sk); }
     if (mal > 1) b.hinweise.push(mal + '×');
     const tr = el('tr'); if (b.rot) tr.className = 'segrot';
-    tr.innerHTML = '<td style="white-space:nowrap">' + (b.grafik ? '<i style="display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;background:' + FARBE[b.grafik] + '"></i>' : '') + hex4(b.von) + '</td><td>' + hex4(b.bis) + '</td><td>' + b.laenge + '</td><td>' + (b.modulBank !== undefined ? (mk.einfach ? '–' : b.modulBank + (b.fest ? ' · ' + T('fest', 'fixed') : '')) : sys(b) ? '' : b.bank || (b.os ? 'unter OS' : '0')) + '</td><td>' + esc(b.label) + '</td><td style="color:var(--text3)">' + esc(b.ort) + '</td><td>' + esc(b.hinweise.map(h => ErisSprache.t(h)).join(' · ')) + '</td>';
+    tr.innerHTML = '<td style="white-space:nowrap">' + (b.grafik ? '<i style="display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;background:' + FARBE[b.grafik] + '"></i>' : '') + hex4(b.von) + '</td><td>' + hex4(b.bis) + '</td><td>' + b.laenge + '</td><td>' + (b.modulBank !== undefined ? (mk.einfach ? '–' : b.modulBank + (b.fest ? ' · ' + T('fest', 'fixed') : '')) : sys(b) ? '' : b.bank || (b.os ? 'unter OS' : b.von < 0x8000 && b.bis >= 0x4000 ? '0' : '–')) + '</td><td>' + esc(b.label) + '</td><td style="color:var(--text3)">' + esc(b.ort) + '</td><td>' + esc(b.hinweise.map(h => ErisSprache.t(h)).join(' · ')) + '</td>';
     const zq = b.quelle || r.quelle && r.quelle[b.von]; if (zq) { tr.style.cursor = 'pointer'; tr.onclick = () => gehZuQuelle(zq); }
     tab.appendChild(tr);
   }
