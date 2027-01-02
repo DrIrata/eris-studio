@@ -5389,7 +5389,7 @@ class Vbxe {
     if (this.memBank & 0x80 && this.memCtl & 0x0C) {
       const groesse = 0x1000 << (this.memCtl & 3);
       const a0 = (this.memCtl & 0xF0) << 8 & ~(groesse - 1), a1 = Math.min(0x10000, a0 + groesse);
-      const w = { a0, a1, base: ((this.memBank & 0x7F) * groesse) & 0x7FFFF };
+      const w = { a0, a1, base: ((this.memBank & 0x7F) << 12) & ~(groesse - 1) & 0x7FFFF };   // Banknummer zählt immer in 4 KB, bei größeren Fenstern fallen die unteren Bits weg
       if (this.memCtl & 0x08) a.vbW = w;
       if (this.memCtl & 0x04) a.vbWA = w;
     }
