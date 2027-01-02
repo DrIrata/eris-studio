@@ -1010,6 +1010,9 @@ html.eclipse .paneltitel .vtitel, html.eclipse .paneltitel .ptext { font-family:
 @keyframes joyBlink{50%{opacity:.6}}
 #status .sttakte { color: var(--akzent, #ff9b4a); cursor: help; }
 .emulade { position: absolute; top: 8px; right: 8px; padding: 4px 10px 6px; border-radius: 8px; background: rgba(10,12,18,.82); color: #ffcf9e; font: 11px var(--mono, monospace); pointer-events: none; border: 1px solid rgba(255,140,60,.45); }
+.emuvbxe { position: absolute; left: 8px; right: 8px; top: 8px; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 10px; border-radius: 8px; background: rgba(10,12,18,.92); color: #ffcf9e; font: 12px var(--ui); border: 1px solid rgba(255,140,60,.6); }
+.emuvbxe span { flex: 1 1 180px; }
+.emuvbxe .knopf { width: auto; height: auto; padding: 4px 10px; border: 1px solid var(--linie); background: var(--bg2); color: var(--text); white-space: nowrap; }
 .emulade i { display: block; height: 2px; margin-top: 3px; background: #ff8c3c; border-radius: 2px; }
 .projektarten { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 12px; }
 .projektart { display: grid; grid-template-columns: auto 1fr; gap: 0 8px; align-items: center; padding: 7px 10px; border: 1px solid var(--linie); border-radius: 8px; cursor: pointer; }
@@ -5234,7 +5237,7 @@ const ZYK = [
  2,6,2,8,3,3,5,5,2,2,2,2,4,4,6,6, 2,5,2,8,4,4,6,6,2,4,2,7,4,4,7,7];
 
 // Adressierungsart je Opcode (für Disassembler): 0 impl,1 imm,2 zp,3 zpx,4 zpy,5 abs,6 absx,7 absy,8 indx,9 indy,10 ind,11 rel,12 akku
-const ZUSTAND_OHNE = new Set(['ser', 'kassette', 'sioLetzt', 'modul', 'ed', 'haltepunkte', 'spur', 'beiHalt', 'nachStart', 'tonLesen', 'tonSchreib', 'wachen', 'wachTreffer', 'bedingungen', 'verlaufPuf', 'lastZeile', 'lastBild', 'intStapel', 'vb', 'vbW', 'vbWA', 'vbWB', 'vbWBA', 'profil', 'profilN', 'profilBilder', 'profilI', 'profilIN', 'profilRuf', 'profilCnt', 'wachLog', 'bildLog', 'bildLogN', 'bildLogLetzt', 'basicHandler', 'stopAdressen', 'intMess', 'schreibPruef', 'ausgefuehrt', 'ersterBrk', 'zeitMess', 'wachVerlauf', 'testJoy', 'pruefpunkte', 'waerme', 'warteMap', 'chGesehen']);
+const ZUSTAND_OHNE = new Set(['ser', 'kassette', 'sioLetzt', 'modul', 'ed', 'haltepunkte', 'spur', 'beiHalt', 'nachStart', 'tonLesen', 'tonSchreib', 'wachen', 'wachTreffer', 'bedingungen', 'verlaufPuf', 'lastZeile', 'lastBild', 'intStapel', 'vb', 'vbW', 'vbWA', 'vbWB', 'vbWBA', 'vbFrage', 'vbVor', 'profil', 'profilN', 'profilBilder', 'profilI', 'profilIN', 'profilRuf', 'profilCnt', 'wachLog', 'bildLog', 'bildLogN', 'bildLogLetzt', 'basicHandler', 'stopAdressen', 'intMess', 'schreibPruef', 'ausgefuehrt', 'ersterBrk', 'zeitMess', 'wachVerlauf', 'testJoy', 'pruefpunkte', 'waerme', 'warteMap', 'chGesehen']);
 // beim Zurückspulen (Schnappschüsse im Speicher) zusätzlich nicht kopieren
 const SCHNAPP_OHNE = new Set([...ZUSTAND_OHNE, 'bildIdx', 'tonPuffer', 'tonPufferR', 'rom', 'laufwerke', 'basicRom', 'gtiaLog', 'gtiaStart']);
 SCHNAPP_OHNE.delete('intStapel'); SCHNAPP_OHNE.delete('ed');
@@ -5746,6 +5749,7 @@ class Atari {
 
   kaltstart() {
     if (this.vb) this.vb.reset();
+    this.vbFrage = 0; this.vbVor = 0;
     this.ram.fill(0); this.xram.fill(0);
     // Wie beim echten Rechner steht im freien RAM bei $BFFC/$9FFC kein 0-Byte – sonst hält das
     // Original-XL-OS den leeren Speicher für ein gestecktes Modul und springt hinein.
@@ -5950,6 +5954,12 @@ class Atari {
   hwLies(a) {
     const r = a & 0xFF00;
     if (this.vb && (a & 0xFFE0) === this.vb.basis) return this.vb.lies(a & 0x1F);
+    // Keine VBXE eingebaut, aber das Programm liest ihre Kennung ($D640/$D740): merken, damit die Oberfläche die Karte
+    // anbieten kann. Wer den Speicher nur der Reihe nach durchliest, hat unmittelbar davor $D63F/$D73F gelesen.
+    if (!this.vb && (r === 0xD600 || r === 0xD700)) {
+      if ((a & 0xFF) === 0x40 && this.vbVor !== a - 1) this.vbFrage |= r === 0xD600 ? 1 : 2;
+      this.vbVor = a;
+    }
     if (r === 0xD000) {                       // GTIA
       const k = a & 0x1F;
       if (k < 4) return this.kollPF[k];
@@ -9800,7 +9810,7 @@ function starten(xex, name, fremd) {
   emu.ersterBrk = null;
   E.stapel = []; E.stapelGemeldet = false; E.stapelTakt = 0; emu.sMin = 0xFF;
   spulen = []; spulenZaehler = 0; E.eingaben = []; if (spulenLeiste) { spulenLeiste.remove(); spulenLeiste = null; }
-  E.linealZeile = null;
+  E.linealZeile = null; vbxeHinweisWeg();
   if (E.aus) { E.aus = false; setTimeout(knopfStand, 0); }
   if (fremd) normFuer(name);
   E.letzteXex = xex; E.name = name || ''; E.fremd = !!fremd;
@@ -10599,8 +10609,22 @@ function sapStarten(info, lied) {
   emu.kaltstart(); emu.angehalten = false; if (overlay) overlay.style.display = 'none'; tonStart(); weiter();
   E.sapLaeuft = true;
 }
+// Das laufende Programm hat nach der Grafikkarte VBXE gefragt, es ist aber keine eingebaut: Einbauen anbieten
+let vbxeLeiste = null; const vbxeNein = new Set();
+function vbxeHinweisWeg() { if (vbxeLeiste) { vbxeLeiste.remove(); vbxeLeiste = null; } }
+function vbxeEinbauen(basis) { vbxeHinweisWeg(); emu.vbxeSetzen(basis); merk.set('vbxe', basis); neuStart(); if (window.ErisStudio) ErisStudio.konsole('VBXE ' + TS('bei $', 'at $') + basis.toString(16).toUpperCase() + TS(' – Rechner neu gestartet', ' – computer restarted'), 'info'); }
+function vbxeHinweis() {
+  const basis = emu.vbFrage & 1 ? 0xD640 : 0xD740, name = E.name; emu.vbFrage = 0;
+  if (vbxeLeiste || emu.vb || !canvas || vbxeNein.has(name)) return;
+  const l = vbxeLeiste = el('div', 'emuvbxe');
+  l.appendChild(el('span', null, 'Dieses Programm sucht die Grafikkarte VBXE. Sie ist gerade nicht eingebaut.'));
+  const ja = el('button', 'knopf', 'Einbauen und neu starten'); ja.onclick = ev => { ev.stopPropagation(); vbxeEinbauen(basis); };
+  const nein = el('button', 'knopf', 'Ohne VBXE weiter'); nein.onclick = ev => { ev.stopPropagation(); vbxeNein.add(name); vbxeHinweisWeg(); canvas.focus(); };
+  l.appendChild(ja); l.appendChild(nein); canvas.parentNode.appendChild(l);
+}
 function schleife(t) {
   requestAnimationFrame(schleife);
+  if (emu.vbFrage) vbxeHinweis();
   if (!E.laeuft) { letzteZeit = t; return; }
   // Bildwiederholrate des Bildschirms messen (für die Anzeige und das Koppeln)
   { const d = t - letzteZeit; if (d > 2 && d < 60) { rafMittel += (d - rafMittel) * 0.05; } }
@@ -11586,7 +11610,7 @@ function einstellungen() {
     const l = el('label', 'emuopt'); l.appendChild(el('span', null, 'VBXE: '));
     const sel = el('select');
     for (const [k, t] of [[0, 'keine'], [0xD640, 'eingebaut bei $D640'], [0xD740, 'eingebaut bei $D740']]) { const o = el('option', null, t); o.value = k; if (k === (emu.vb ? emu.vb.basis : 0)) o.selected = true; sel.appendChild(o); }
-    sel.onchange = () => { const b = +sel.value; emu.vbxeSetzen(b); merk.set('vbxe', b); neuStart(); if (window.ErisStudio) ErisStudio.konsole('VBXE ' + (b ? TS('bei $', 'at $') + b.toString(16).toUpperCase() : TS('ausgebaut', 'removed')) + TS(' – Rechner neu gestartet', ' – computer restarted'), 'info'); };
+    sel.onchange = () => { const b = +sel.value; vbxeHinweisWeg(); emu.vbxeSetzen(b); merk.set('vbxe', b); neuStart(); if (window.ErisStudio) ErisStudio.konsole('VBXE ' + (b ? TS('bei $', 'at $') + b.toString(16).toUpperCase() : TS('ausgebaut', 'removed')) + TS(' – Rechner neu gestartet', ' – computer restarted'), 'info'); };
     l.appendChild(sel); d.appendChild(l);
   }
   {
@@ -13803,7 +13827,10 @@ window.ErisWoerter = {
 "KI fragen: erklären und beheben": "Ask the AI: explain and fix",
 "⟳ Bauen und prüfen": "⟳ Build and check",
 "Bau mit Fehlern": "Build has errors",
-"1 Hinweis": "1 note"
+"1 Hinweis": "1 note",
+"Dieses Programm sucht die Grafikkarte VBXE. Sie ist gerade nicht eingebaut.": "This program is looking for the VBXE graphics card. It is not installed right now.",
+"Einbauen und neu starten": "Install and restart",
+"Ohne VBXE weiter": "Continue without VBXE"
 },
 "muster": [
 [
@@ -18297,7 +18324,10 @@ window.ErisWoerterSprachen = {
 "1 Hinweis": "1 aviso",
 "📋 Für KI kopieren": "📋 Copiar para IA",
 "Fehler, Funde der Prüfung und Speicherkarte als fertiger Text – zum Einfügen in Gemini, ChatGPT, Claude …": "Errores, hallazgos de la comprobación y mapa de memoria como texto listo – para pegar en Gemini, ChatGPT, Claude …",
-"Hauptspeicher 64 KB": "Memoria principal 64 KB"
+"Hauptspeicher 64 KB": "Memoria principal 64 KB",
+"Dieses Programm sucht die Grafikkarte VBXE. Sie ist gerade nicht eingebaut.": "Este programa busca la tarjeta gráfica VBXE. Ahora mismo no está instalada.",
+"Einbauen und neu starten": "Instalar y reiniciar",
+"Ohne VBXE weiter": "Seguir sin VBXE"
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "“$1” no está en la carpeta abierta. El navegador solo puede mirar en carpetas que permitas – añade la carpeta superior (p. ej. “Atari”) como carpeta de búsqueda:",
@@ -21742,7 +21772,10 @@ window.ErisWoerterSprachen = {
 "1 Hinweis": "1 remarque",
 "📋 Für KI kopieren": "📋 Copier pour l'IA",
 "Fehler, Funde der Prüfung und Speicherkarte als fertiger Text – zum Einfügen in Gemini, ChatGPT, Claude …": "Erreurs, résultats de la vérification et carte mémoire en texte prêt – à coller dans Gemini, ChatGPT, Claude …",
-"Hauptspeicher 64 KB": "Mémoire principale 64 Ko"
+"Hauptspeicher 64 KB": "Mémoire principale 64 Ko",
+"Dieses Programm sucht die Grafikkarte VBXE. Sie ist gerade nicht eingebaut.": "Ce programme cherche la carte graphique VBXE. Elle n'est pas installée pour le moment.",
+"Einbauen und neu starten": "Installer et redémarrer",
+"Ohne VBXE weiter": "Continuer sans VBXE"
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "“$1” n'est pas dans le dossier ouvert. Le navigateur ne peut regarder que dans les dossiers que tu autorises – ajoute le dossier parent (p. ex. “Atari”) comme dossier de recherche :",
@@ -25187,7 +25220,10 @@ window.ErisWoerterSprachen = {
 "1 Hinweis": "1 uwaga",
 "📋 Für KI kopieren": "📋 Kopiuj dla AI",
 "Fehler, Funde der Prüfung und Speicherkarte als fertiger Text – zum Einfügen in Gemini, ChatGPT, Claude …": "Błędy, wyniki sprawdzania i mapa pamięci jako gotowy tekst – do wklejenia w Gemini, ChatGPT, Claude …",
-"Hauptspeicher 64 KB": "Pamięć główna 64 KB"
+"Hauptspeicher 64 KB": "Pamięć główna 64 KB",
+"Dieses Programm sucht die Grafikkarte VBXE. Sie ist gerade nicht eingebaut.": "Ten program szuka karty graficznej VBXE. Obecnie nie jest zainstalowana.",
+"Einbauen und neu starten": "Zainstaluj i uruchom ponownie",
+"Ohne VBXE weiter": "Kontynuuj bez VBXE"
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "„$1” nie znajduje się w otwartym folderze. Przeglądarka może zaglądać tylko do folderów, na które pozwolisz – dodaj folder nadrzędny (np. „Atari”) jako folder wyszukiwania:",
@@ -26047,7 +26083,7 @@ kap('emulator', 'Emulador', G.emu, `
 <li><b>⚙ Ajustes</b>: escalado entero, overscan completo, POKEY estéreo, Atari NTSC (60 Hz, 262 líneas, $D014 = 15, recordado por programa), suavizado de parpadeo, mezcla de colores PAL (para HIP/CIN), guardar/cargar estado, cargar ROM del OS, usar Eris-OS.</li>
 <li><b>⏻</b> apaga el Atari (pantalla negra) y lo vuelve a encender, <b>✕</b> cierra el emulador – ambos también desde la vista grande.</li>
 <li><b>Memoria</b>: 64 KB (800XL), 128 KB (130XE), 320 KB (Rambo o Compy-Shop), 576 KB (Compy) y 1088 KB – los bancos extra se cambian a través de PORTB ($D301) como en la máquina real.</li>
-<li><b>VBXE</b>: instala la tarjeta gráfica VBXE (núcleo FX 1.26) en $D640 o $D740 – 512 KB de RAM de vídeo, superposición mediante la XDL (SR 320 píxeles con 256 colores, HR 640, LR 160, texto de 80 columnas), 4 paletas de 256 colores, MEMAC A/B (RAM de vídeo en el espacio de direcciones de la CPU y de ANTIC), prioridades frente al campo de juego y los players, y el blitter con listas de órdenes (copiar, superponer, sumar, OR, AND, XOR, zoom, patrón). Además el mapa de colores (MAPON): colores PF0–PF2, paletas y prioridad propios por campo. El blitter termina al instante (BUSY baja a 0 enseguida).</li>
+<li><b>VBXE</b>: instala la tarjeta gráfica VBXE (núcleo FX 1.26) en $D640 o $D740 – 512 KB de RAM de vídeo, superposición mediante la XDL (SR 320 píxeles con 256 colores, HR 640, LR 160, texto de 80 columnas), 4 paletas de 256 colores, MEMAC A/B (RAM de vídeo en el espacio de direcciones de la CPU y de ANTIC), prioridades frente al campo de juego y los players, y el blitter con listas de órdenes (copiar, superponer, sumar, OR, AND, XOR, zoom, patrón). Además el mapa de colores (MAPON): colores PF0–PF2, paletas y prioridad propios por campo. El blitter termina al instante (BUSY baja a 0 enseguida). Si un programa busca la VBXE y no está instalada, el emulador la ofrece por sí mismo: <b>Instalar y reiniciar</b>.</li>
 <li><b>BASIC</b>: lo más rápido es el botón <b>BASIC</b> de la barra del emulador (sí/no). O en ⚙: con “Cargar ROM de BASIC …” cargas tu propia ROM de BASIC de 8 KB (p. ej. ATARIBAS.ROM de Atari800MacX o el Altirra BASIC libre – el original no está incluido) y marcas “Encender BASIC”. Como en el XL/XE, BASIC saluda entonces con READY al encender; los programas y juegos arrancan con BASIC apagado, como si se mantuviera OPTION. BASIC también funciona con Eris-OS (pantalla, gráficos, sonido, coma flotante, D: con SAVE/LOAD).</li>
 <li><b>Colores</b> (⚙): “AltirraSDL” (predeterminado, integrado, ajustado a AltirraSDL), “Vivo” (cercano a Atari800MacX) o “Suave”; controles de tono, saturación, luminancia, contraste y gamma con vista previa en vivo. <b>Ajustar a un archivo …</b> toma un archivo .act/.pal (768 bytes, p. ej. de Atari800MacX o Altirra) como modelo y calcula una paleta Eris a juego. <b>Guardar como .act</b> exporta la paleta actual. Para emuladores sin exportación de paleta (p. ej. AltirraSDL): guarda la <b>carta de colores (.xex)</b>, ejecútala allí, haz una captura y cárgala con <b>Ajustar a una captura …</b> – Eris encuentra la carta en la imagen por sí mismo. La paleta elegida vale en todas partes: emulador, taller (foto, HIP/CIN) y valores de color en el ayudante.</li>
 </ul>
@@ -27043,7 +27079,7 @@ kap('emulator', 'Émulateur', G.emu, `
 <li><b>⚙ Réglages</b> : mise à l'échelle entière, overscan complet, POKEY stéréo, Atari NTSC (60 Hz, 262 lignes, $D014 = 15, mémorisé par programme), lissage du scintillement, mélange des couleurs PAL (pour HIP/CIN), enregistrer/charger l'état, charger une ROM OS, utiliser Eris-OS.</li>
 <li><b>⏻</b> éteint l'Atari (écran noir) et le rallume, <b>✕</b> ferme l'émulateur – les deux aussi depuis la grande vue.</li>
 <li><b>Mémoire</b> : 64 Ko (800XL), 128 Ko (130XE), 320 Ko (Rambo ou Compy-Shop), 576 Ko (Compy) et 1088 Ko – les banques supplémentaires se changent via PORTB ($D301) comme sur la vraie machine.</li>
-<li><b>VBXE</b> : installe la carte graphique VBXE (cœur FX 1.26) en $D640 ou $D740 – 512 Ko de RAM vidéo, superposition via la XDL (SR 320 pixels en 256 couleurs, HR 640, LR 160, texte 80 colonnes), 4 palettes de 256 couleurs, MEMAC A/B (RAM vidéo dans l'espace d'adressage du CPU et d'ANTIC), priorités face au terrain de jeu et aux players, et le blitter avec listes de commandes (copier, superposer, additionner, OR, AND, XOR, zoom, motif). Plus la carte de couleurs (MAPON) : couleurs PF0–PF2, palettes et priorité propres à chaque champ. Le blitter termine instantanément (BUSY retombe aussitôt à 0).</li>
+<li><b>VBXE</b> : installe la carte graphique VBXE (cœur FX 1.26) en $D640 ou $D740 – 512 Ko de RAM vidéo, superposition via la XDL (SR 320 pixels en 256 couleurs, HR 640, LR 160, texte 80 colonnes), 4 palettes de 256 couleurs, MEMAC A/B (RAM vidéo dans l'espace d'adressage du CPU et d'ANTIC), priorités face au terrain de jeu et aux players, et le blitter avec listes de commandes (copier, superposer, additionner, OR, AND, XOR, zoom, motif). Plus la carte de couleurs (MAPON) : couleurs PF0–PF2, palettes et priorité propres à chaque champ. Le blitter termine instantanément (BUSY retombe aussitôt à 0). Si un programme cherche la VBXE alors qu'elle n'est pas installée, l'émulateur la propose de lui-même : <b>Installer et redémarrer</b>.</li>
 <li><b>BASIC</b> : le plus rapide est le bouton <b>BASIC</b> de la barre de l'émulateur (oui/non). Ou dans ⚙ : “Charger une ROM BASIC …” charge ta propre ROM BASIC de 8 Ko (p. ex. ATARIBAS.ROM d'Atari800MacX ou l'Altirra BASIC libre – l'original n'est pas fourni) et coche “Activer le BASIC”. Comme sur XL/XE, le BASIC accueille alors avec READY à l'allumage ; programmes et jeux démarrent BASIC désactivé, comme si OPTION était maintenu. Le BASIC fonctionne aussi avec Eris-OS (écran, graphismes, son, virgule flottante, D: avec SAVE/LOAD).</li>
 <li><b>Couleurs</b> (⚙) : “AltirraSDL” (par défaut, intégrée, ajustée sur AltirraSDL), “Vif” (proche d'Atari800MacX) ou “Doux” ; curseurs de teinte, saturation, luminance, contraste et gamma avec aperçu en direct. <b>Ajuster sur un fichier …</b> prend un fichier .act/.pal (768 octets, p. ex. d'Atari800MacX ou d'Altirra) comme modèle et calcule une palette Eris correspondante. <b>Enregistrer en .act</b> exporte la palette actuelle. Pour les émulateurs sans export de palette (p. ex. AltirraSDL) : enregistre la <b>charte de couleurs (.xex)</b>, lance-la là-bas, fais une capture et charge-la avec <b>Ajuster sur une capture …</b> – Eris trouve la charte dans l'image tout seul. La palette choisie vaut partout : émulateur, atelier (photo, HIP/CIN) et valeurs de couleur dans l'assistant.</li>
 </ul>
@@ -28039,7 +28075,7 @@ kap('emulator', 'Emulator', G.emu, `
 <li><b>⚙ Ustawienia</b>: skalowanie całkowite, pełny overscan, POKEY stereo, Atari NTSC (60 Hz, 262 linie, $D014 = 15, zapamiętywane dla programu), wygładzanie migotania, mieszanie kolorów PAL (dla HIP/CIN), zapis/odczyt stanu, wczytanie ROM-u OS, użycie Eris-OS.</li>
 <li><b>⏻</b> wyłącza Atari (czarny ekran) i włącza ponownie, <b>✕</b> zamyka emulator – oba także z dużego widoku.</li>
 <li><b>Pamięć</b>: 64 KB (800XL), 128 KB (130XE), 320 KB (Rambo lub Compy-Shop), 576 KB (Compy) i 1088 KB – dodatkowe banki przełącza się przez PORTB ($D301) jak na prawdziwym sprzęcie.</li>
-<li><b>VBXE</b>: zainstaluj kartę graficzną VBXE (rdzeń FX 1.26) pod $D640 lub $D740 – 512 KB pamięci wideo, nakładka przez XDL (SR 320 pikseli w 256 kolorach, HR 640, LR 160, tekst 80 kolumn), 4 palety po 256 kolorów, MEMAC A/B (pamięć wideo w przestrzeni adresowej CPU i ANTIC), priorytety względem pola gry i playerów oraz blitter z listami poleceń (kopiowanie, nakładanie, dodawanie, OR, AND, XOR, powiększanie, wzór). Do tego mapa kolorów (MAPON): własne kolory PF0–PF2, palety i priorytet dla każdego pola. Blitter kończy natychmiast (BUSY od razu spada do 0).</li>
+<li><b>VBXE</b>: zainstaluj kartę graficzną VBXE (rdzeń FX 1.26) pod $D640 lub $D740 – 512 KB pamięci wideo, nakładka przez XDL (SR 320 pikseli w 256 kolorach, HR 640, LR 160, tekst 80 kolumn), 4 palety po 256 kolorów, MEMAC A/B (pamięć wideo w przestrzeni adresowej CPU i ANTIC), priorytety względem pola gry i playerów oraz blitter z listami poleceń (kopiowanie, nakładanie, dodawanie, OR, AND, XOR, powiększanie, wzór). Do tego mapa kolorów (MAPON): własne kolory PF0–PF2, palety i priorytet dla każdego pola. Blitter kończy natychmiast (BUSY od razu spada do 0). Jeśli program szuka VBXE, a karta nie jest zainstalowana, emulator sam ją zaproponuje: <b>Zainstaluj i uruchom ponownie</b>.</li>
 <li><b>BASIC</b>: najszybciej przyciskiem <b>BASIC</b> na pasku emulatora (wł./wył.). Albo w ⚙: „Wczytaj ROM BASIC …” wczytuje własny 8-KB ROM BASIC-a (np. ATARIBAS.ROM z Atari800MacX albo darmowy Altirra BASIC – oryginał nie jest dołączony) i zaznacz „Włącz BASIC”. Jak w XL/XE, BASIC wita wtedy po włączeniu napisem READY; programy i gry startują z wyłączonym BASIC-iem, jakby trzymano OPTION. BASIC działa też z Eris-OS (ekran, grafika, dźwięk, liczby zmiennoprzecinkowe, D: z SAVE/LOAD).</li>
 <li><b>Kolory</b> (⚙): „AltirraSDL” (domyślne, wbudowane, dopasowane do AltirraSDL), „Vivid” (blisko Atari800MacX) lub „Soft”; suwaki odcienia, nasycenia, jasności, kontrastu i gammy z podglądem na żywo. <b>Dopasuj do pliku …</b> bierze plik .act/.pal (768 bajtów, np. z Atari800MacX lub Altirry) jako wzór i oblicza pasującą paletę Eris. <b>Zapisz jako .act</b> eksportuje bieżącą paletę. Dla emulatorów bez eksportu palety (np. AltirraSDL): zapisz <b>tablicę kolorów (.xex)</b>, uruchom ją tam, zrób zrzut ekranu i wczytaj go przez <b>Dopasuj do zrzutu …</b> – Eris sam znajdzie tablicę na obrazie. Wybrana paleta obowiązuje wszędzie: w emulatorze, warsztacie (zdjęcie, HIP/CIN) i wartościach kolorów w pomocniku.</li>
 </ul>
@@ -29290,7 +29326,7 @@ kap('emulator', 'Emulator', G.emu, `
 <li><b>⚙ Settings</b>: integer scaling, full overscan, stereo POKEY, NTSC Atari (60 Hz, 262 lines, $D014 = 15, remembered per program), flicker smoothing, PAL colour blending (for HIP/CIN), save/load state, load OS ROM, use Eris-OS.</li>
 <li><b>⏻</b> switches the Atari off (black screen) and on again, <b>✕</b> closes the emulator – both also from the big view.</li>
 <li><b>Memory</b>: 64 KB (800XL), 128 KB (130XE), 320 KB (Rambo or Compy-Shop), 576 KB (Compy) and 1088 KB – the extra banks are switched through PORTB ($D301) just like on the real machine.</li>
-<li><b>VBXE</b>: install the VBXE graphics card (FX core 1.26) at $D640 or $D740 – 512 KB video RAM, overlay via the XDL (SR 320 pixels with 256 colours, HR 640, LR 160, 80-column text), 4 palettes of 256 colours, MEMAC A/B (video RAM in the CPU and ANTIC address space), priorities against playfield and players, and the blitter with command lists (copy, overlay, add, OR, AND, XOR, zoom, pattern). Plus the colour map (MAPON): its own PF0–PF2 colours, palettes and priority per field. The blitter finishes instantly (BUSY drops to 0 at once).</li>
+<li><b>VBXE</b>: install the VBXE graphics card (FX core 1.26) at $D640 or $D740 – 512 KB video RAM, overlay via the XDL (SR 320 pixels with 256 colours, HR 640, LR 160, 80-column text), 4 palettes of 256 colours, MEMAC A/B (video RAM in the CPU and ANTIC address space), priorities against playfield and players, and the blitter with command lists (copy, overlay, add, OR, AND, XOR, zoom, pattern). Plus the colour map (MAPON): its own PF0–PF2 colours, palettes and priority per field. The blitter finishes instantly (BUSY drops to 0 at once). If a program looks for the VBXE while it is not installed, the emulator offers it by itself: <b>Install and restart</b>.</li>
 <li><b>BASIC</b>: quickest with the <b>BASIC</b> button in the emulator toolbar (on/off; the first time it asks for the ROM). Or in ⚙: use “Load BASIC ROM …” to load your own 8 KB BASIC ROM (e.g. ATARIBAS.ROM from Atari800MacX or the free Altirra BASIC – the original is not included) and tick “Turn on BASIC”. As on the XL/XE, BASIC then greets you with READY after power-on; programs and games are started with BASIC switched off, as if OPTION were held. BASIC also runs with Eris-OS (screen, graphics, sound, floating point, D: with SAVE/LOAD).</li>
 <li><b>Colours</b> (⚙): “AltirraSDL” (default, built in, matched to AltirraSDL), “Vivid” (close to Atari800MacX) or “Soft”; sliders for hue, saturation, luminance, contrast and gamma with live preview. <b>Match a file …</b> takes an .act/.pal file (768 bytes, e.g. from Atari800MacX or Altirra) as a model and computes a matching Eris palette. <b>Save as .act</b> exports the current palette. For emulators without palette export (e.g. AltirraSDL): save the <b>colour chart (.xex)</b>, run it there, take a screenshot and load it with <b>Match a screenshot …</b> – Eris finds the chart in the picture by itself. The chosen palette applies everywhere: emulator, workshop (photo, HIP/CIN) and colour values in the helper.</li>
 </ul>
@@ -30889,7 +30925,7 @@ hallo   jsr printf
 <li><b>⚙ Einstellungen</b>: ganzzahlige Vergrößerung, Voller Overscan, Stereo-POKEY, NTSC-Atari (60 Hz, 262 Zeilen, $D014 = 15, wird je Programm gemerkt), Flimmern glätten, PAL-Farbmischung (für HIP/CIN), Zustand speichern/laden, OS-ROM laden, Eris-OS verwenden.</li>
 <li><b>⏻</b> schaltet den Atari aus (schwarzes Bild) und wieder ein, <b>✕</b> schließt den Emulator – beides auch aus der Großansicht.</li>
 <li><b>Speicher</b>: 64 KB (800XL), 128 KB (130XE), 320 KB (Rambo oder Compy-Shop), 576 KB (Compy) und 1088 KB – die Zusatzbänke werden wie beim echten Gerät über PORTB ($D301) umgeschaltet.</li>
-<li><b>VBXE</b>: die Grafikkarte VBXE (FX-Kern 1.26) bei $D640 oder $D740 einbauen – 512 KB Video-RAM, Overlay über die XDL (SR 320 Punkte mit 256 Farben, HR 640, LR 160, 80-Zeichen-Text), 4 Paletten à 256 Farben, MEMAC A/B (Video-RAM im Adressraum von CPU und ANTIC), Prioritäten gegenüber Spielfeld und Spielern und der Blitter mit Befehlslisten (Kopieren, Overlay, Addieren, ODER, UND, XOR, Zoom, Muster). Dazu die Farbkarte (MAPON): je Feld eigene Farben für PF0–PF2, eigene Paletten und Priorität. Der Blitter arbeitet sofort (BUSY ist gleich wieder 0).</li>
+<li><b>VBXE</b>: die Grafikkarte VBXE (FX-Kern 1.26) bei $D640 oder $D740 einbauen – 512 KB Video-RAM, Overlay über die XDL (SR 320 Punkte mit 256 Farben, HR 640, LR 160, 80-Zeichen-Text), 4 Paletten à 256 Farben, MEMAC A/B (Video-RAM im Adressraum von CPU und ANTIC), Prioritäten gegenüber Spielfeld und Spielern und der Blitter mit Befehlslisten (Kopieren, Overlay, Addieren, ODER, UND, XOR, Zoom, Muster). Dazu die Farbkarte (MAPON): je Feld eigene Farben für PF0–PF2, eigene Paletten und Priorität. Der Blitter arbeitet sofort (BUSY ist gleich wieder 0). Fragt ein Programm nach der VBXE, ohne dass sie eingebaut ist, bietet der Emulator sie von selbst an: <b>Einbauen und neu starten</b>.</li>
 <li><b>BASIC</b>: Am schnellsten mit dem Knopf <b>BASIC</b> oben in der Emulator-Leiste (an/aus, beim ersten Mal fragt er nach dem ROM). Oder unter ⚙: mit „BASIC-ROM laden …“ ein eigenes 8-KB-BASIC-ROM laden (z. B. ATARIBAS.ROM aus Atari800MacX oder das freie Altirra BASIC – das Original wird nicht mitgeliefert) und „BASIC einschalten“ ankreuzen. Wie beim XL/XE ist BASIC dann nach dem Einschalten da (READY); Programme und Spiele startet der Emulator automatisch mit abgeschaltetem BASIC, als wäre OPTION gedrückt. BASIC läuft auch mit dem Eris-OS (Bildschirm, Grafik, Ton, Fließkomma, D: mit SAVE/LOAD).</li>
 <li><b>Farben</b> (⚙): „AltirraSDL“ (Standard, fest eingebaut, an AltirraSDL angeglichen), „Kräftig“ (nah an Atari800MacX) oder „Weich“; Regler für Farbton, Sättigung, Helligkeit, Kontrast und Gamma mit Live-Vorschau. <b>An Datei angleichen …</b> nimmt eine .act/.pal-Datei (768 Bytes, z. B. aus Atari800MacX oder Altirra) als Vorbild und berechnet daraus eine eigene, möglichst ähnliche Eris-Palette. <b>Als .act speichern</b> gibt die aktuelle Palette weiter. Für Emulatoren ohne Paletten-Export (z. B. AltirraSDL): <b>Farbtafel (.xex)</b> speichern, dort starten, das ganze Bild fotografieren und mit <b>An Bildschirmfoto angleichen …</b> laden – Eris findet die Tafel im Foto selbst – ganzes Fenster oder nur ein Ausschnitt mit den Farbfeldern. Die gewählte Palette gilt überall: Emulator, Werkstatt (Foto, HIP/CIN) und Farbangaben im Helfer.</li>
 <li>Steckmodule steckst du über 🗂 ein.</li>
