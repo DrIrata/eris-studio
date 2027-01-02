@@ -13790,7 +13790,16 @@ window.ErisWoerter = {
 "⬇ .rom herunterladen": "⬇ Download .rom",
 "⬇ .car herunterladen": "⬇ Download .car",
 "⬇ .cas herunterladen": "⬇ Download .cas",
-"⬇ .atr herunterladen": "⬇ Download .atr"
+"⬇ .atr herunterladen": "⬇ Download .atr",
+"Alles in Ordnung": "Everything fine",
+"Noch nicht gebaut": "Not built yet",
+"👍 Keine typischen Fallen gefunden.": "👍 No typical pitfalls found.",
+"Nach jedem Bau sucht der Helfer nach typischen Fallen: DLI ohne pha/rti, VBI mit rts, Displayliste über einer 1-KB-Grenze, Bildschirm über 4 KB, adc ohne clc, Schreiben ins Hardware- statt ins Schattenregister, fehlendes run …": "After each build the helper looks for typical pitfalls: DLI without pha/rti, VBI ending with rts, display list across a 1 KB boundary, screen across 4 KB, adc without clc, writing to the hardware register instead of the shadow register, missing run …",
+"Der letzte Bau hatte Fehler – die stehen unten unter „Probleme“. Geprüft wird trotzdem, so weit es geht.": "The last build had errors – they are listed below under “Problems”. The check still runs as far as possible.",
+"KI fragen: erklären und beheben": "Ask the AI: explain and fix",
+"⟳ Bauen und prüfen": "⟳ Build and check",
+"Bau mit Fehlern": "Build has errors",
+"1 Hinweis": "1 note"
 },
 "muster": [
 [
@@ -14026,7 +14035,7 @@ window.ErisWoerter = {
 "$1 of $2"
 ],
 [
-"in 1 Blöcken",
+"in 1 Block\\b",
 "in 1 block"
 ],
 [
@@ -15292,6 +15301,10 @@ window.ErisWoerter = {
 [
 "romoff: kein Platz für den Lader – zwischen \\$3000 und \\$8FFF oder auf Seite 6 müssen (\\d+) Bytes frei sein",
 "romoff: no room for the loader – $1 bytes must be free between $3000 and $8FFF or on page 6"
+],
+[
+"(\\d+) Hinweise",
+"$1 notes"
 ]
 ],
 "teile": {
@@ -18265,7 +18278,15 @@ window.ErisWoerterSprachen = {
 "im Emulator gesehen": "visto en el emulador",
 "davor frei: ": "libre antes: ",
 "Player/Missiles": "Jugadores/misiles",
-"Lade-Routine (INI), liegt über dem Block ": "Rutina de carga (INI), está sobre el bloque "
+"Lade-Routine (INI), liegt über dem Block ": "Rutina de carga (INI), está sobre el bloque ",
+"Alles in Ordnung": "Todo en orden",
+"👍 Keine typischen Fallen gefunden.": "👍 No se encontraron trampas típicas.",
+"Nach jedem Bau sucht der Helfer nach typischen Fallen: DLI ohne pha/rti, VBI mit rts, Displayliste über einer 1-KB-Grenze, Bildschirm über 4 KB, adc ohne clc, Schreiben ins Hardware- statt ins Schattenregister, fehlendes run …": "Tras cada compilación el ayudante busca trampas típicas: DLI sin pha/rti, VBI con rts, display list que cruza un límite de 1 KB, pantalla que cruza 4 KB, adc sin clc, escribir en el registro de hardware en vez del registro sombra, falta run …",
+"Der letzte Bau hatte Fehler – die stehen unten unter „Probleme“. Geprüft wird trotzdem, so weit es geht.": "La última compilación tuvo errores – están abajo en “Problemas”. Aun así se comprueba todo lo posible.",
+"KI fragen: erklären und beheben": "Preguntar a la IA: explicar y corregir",
+"⟳ Bauen und prüfen": "⟳ Compilar y comprobar",
+"Bau mit Fehlern": "Compilación con errores",
+"1 Hinweis": "1 aviso"
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "“$1” no está en la carpeta abierta. El navegador solo puede mirar en carpetas que permitas – añade la carpeta superior (p. ej. “Atari”) como carpeta de búsqueda:",
@@ -18486,7 +18507,8 @@ window.ErisWoerterSprachen = {
 "romoff braucht eine normal ladbare Datei \\(\\.xex\\) – mit opt h- oder verschiebbaren Blöcken geht es nicht": "romoff necesita un archivo cargable normal (.xex) – no funciona con opt h- ni con bloques reubicables",
 "romoff: (\\S+) ist belegt – dort liegen die Interrupt-Routinen von romoff": "romoff: $1 está ocupado – allí están las rutinas de interrupción de romoff",
 "romoff: (\\S+) ist belegt – dort liegen die Interrupt-Vektoren": "romoff: $1 está ocupado – allí están los vectores de interrupción",
-"romoff: kein Platz für den Lader – zwischen \\$3000 und \\$8FFF oder auf Seite 6 müssen (\\d+) Bytes frei sein": "romoff: no hay sitio para el cargador – deben quedar $1 bytes libres entre $3000 y $8FFF o en la página 6"
+"romoff: kein Platz für den Lader – zwischen \\$3000 und \\$8FFF oder auf Seite 6 müssen (\\d+) Bytes frei sein": "romoff: no hay sitio para el cargador – deben quedar $1 bytes libres entre $3000 y $8FFF o en la página 6",
+"(\\d+) Hinweise": "$1 avisos"
 },
 "teile": {
 "nicht gefunden": "no encontrado",
@@ -21696,7 +21718,15 @@ window.ErisWoerterSprachen = {
 "im Emulator gesehen": "vu dans l'émulateur",
 "davor frei: ": "libre avant : ",
 "Player/Missiles": "Joueurs/missiles",
-"Lade-Routine (INI), liegt über dem Block ": "Routine de chargement (INI), placée sur le bloc "
+"Lade-Routine (INI), liegt über dem Block ": "Routine de chargement (INI), placée sur le bloc ",
+"Alles in Ordnung": "Tout est en ordre",
+"👍 Keine typischen Fallen gefunden.": "👍 Aucun piège typique trouvé.",
+"Nach jedem Bau sucht der Helfer nach typischen Fallen: DLI ohne pha/rti, VBI mit rts, Displayliste über einer 1-KB-Grenze, Bildschirm über 4 KB, adc ohne clc, Schreiben ins Hardware- statt ins Schattenregister, fehlendes run …": "Après chaque compilation, l'assistant cherche les pièges typiques : DLI sans pha/rti, VBI avec rts, display list à cheval sur une limite de 1 Ko, écran à cheval sur 4 Ko, adc sans clc, écriture dans le registre matériel au lieu du registre fantôme, run manquant …",
+"Der letzte Bau hatte Fehler – die stehen unten unter „Probleme“. Geprüft wird trotzdem, so weit es geht.": "La dernière compilation contenait des erreurs – elles sont listées en bas sous « Problèmes ». La vérification se fait quand même autant que possible.",
+"KI fragen: erklären und beheben": "Demander à l'IA : expliquer et corriger",
+"⟳ Bauen und prüfen": "⟳ Compiler et vérifier",
+"Bau mit Fehlern": "Compilation avec erreurs",
+"1 Hinweis": "1 remarque"
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "“$1” n'est pas dans le dossier ouvert. Le navigateur ne peut regarder que dans les dossiers que tu autorises – ajoute le dossier parent (p. ex. “Atari”) comme dossier de recherche :",
@@ -21917,7 +21947,8 @@ window.ErisWoerterSprachen = {
 "romoff braucht eine normal ladbare Datei \\(\\.xex\\) – mit opt h- oder verschiebbaren Blöcken geht es nicht": "romoff exige un fichier chargeable normal (.xex) – impossible avec opt h- ou des blocs translatables",
 "romoff: (\\S+) ist belegt – dort liegen die Interrupt-Routinen von romoff": "romoff : $1 est occupé – les routines d’interruption de romoff s’y trouvent",
 "romoff: (\\S+) ist belegt – dort liegen die Interrupt-Vektoren": "romoff : $1 est occupé – les vecteurs d’interruption s’y trouvent",
-"romoff: kein Platz für den Lader – zwischen \\$3000 und \\$8FFF oder auf Seite 6 müssen (\\d+) Bytes frei sein": "romoff : pas de place pour le chargeur – $1 octets doivent être libres entre $3000 et $8FFF ou en page 6"
+"romoff: kein Platz für den Lader – zwischen \\$3000 und \\$8FFF oder auf Seite 6 müssen (\\d+) Bytes frei sein": "romoff : pas de place pour le chargeur – $1 octets doivent être libres entre $3000 et $8FFF ou en page 6",
+"(\\d+) Hinweise": "$1 remarques"
 },
 "teile": {
 "nicht gefunden": "introuvable",
@@ -25127,7 +25158,15 @@ window.ErisWoerterSprachen = {
 "im Emulator gesehen": "widziane w emulatorze",
 "davor frei: ": "wolne przed: ",
 "Player/Missiles": "Gracze/pociski",
-"Lade-Routine (INI), liegt über dem Block ": "Procedura ładująca (INI), leży na bloku "
+"Lade-Routine (INI), liegt über dem Block ": "Procedura ładująca (INI), leży na bloku ",
+"Alles in Ordnung": "Wszystko w porządku",
+"👍 Keine typischen Fallen gefunden.": "👍 Nie znaleziono typowych pułapek.",
+"Nach jedem Bau sucht der Helfer nach typischen Fallen: DLI ohne pha/rti, VBI mit rts, Displayliste über einer 1-KB-Grenze, Bildschirm über 4 KB, adc ohne clc, Schreiben ins Hardware- statt ins Schattenregister, fehlendes run …": "Po każdym budowaniu pomocnik szuka typowych pułapek: DLI bez pha/rti, VBI z rts, display lista przekraczająca granicę 1 KB, ekran przekraczający 4 KB, adc bez clc, zapis do rejestru sprzętowego zamiast do rejestru-cienia, brak run …",
+"Der letzte Bau hatte Fehler – die stehen unten unter „Probleme“. Geprüft wird trotzdem, so weit es geht.": "Ostatnie budowanie miało błędy – są poniżej w „Problemy”. Sprawdzanie i tak działa, na ile to możliwe.",
+"KI fragen: erklären und beheben": "Zapytaj SI: wyjaśnij i napraw",
+"⟳ Bauen und prüfen": "⟳ Zbuduj i sprawdź",
+"Bau mit Fehlern": "Budowanie z błędami",
+"1 Hinweis": "1 uwaga"
 },
 "muster": {
 "„(.+)\" liegt nicht im geöffneten Ordner\\. Der Browser darf nur in Ordner schauen, die du freigibst – füge den übergeordneten Ordner \\(z\\. B\\. „Atari\"\\) als Suchordner hinzu:": "„$1” nie znajduje się w otwartym folderze. Przeglądarka może zaglądać tylko do folderów, na które pozwolisz – dodaj folder nadrzędny (np. „Atari”) jako folder wyszukiwania:",
@@ -25348,7 +25387,8 @@ window.ErisWoerterSprachen = {
 "romoff braucht eine normal ladbare Datei \\(\\.xex\\) – mit opt h- oder verschiebbaren Blöcken geht es nicht": "romoff wymaga zwykłego pliku ładowalnego (.xex) – nie działa z opt h- ani z blokami relokowalnymi",
 "romoff: (\\S+) ist belegt – dort liegen die Interrupt-Routinen von romoff": "romoff: $1 jest zajęte – leżą tam procedury przerwań romoff",
 "romoff: (\\S+) ist belegt – dort liegen die Interrupt-Vektoren": "romoff: $1 jest zajęte – leżą tam wektory przerwań",
-"romoff: kein Platz für den Lader – zwischen \\$3000 und \\$8FFF oder auf Seite 6 müssen (\\d+) Bytes frei sein": "romoff: brak miejsca na program ładujący – między $3000 a $8FFF lub na stronie 6 musi być wolne $1 bajtów"
+"romoff: kein Platz für den Lader – zwischen \\$3000 und \\$8FFF oder auf Seite 6 müssen (\\d+) Bytes frei sein": "romoff: brak miejsca na program ładujący – między $3000 a $8FFF lub na stronie 6 musi być wolne $1 bajtów",
+"(\\d+) Hinweise": "Uwagi: $1"
 },
 "teile": {
 "nicht gefunden": "nie znaleziono",
@@ -42261,7 +42301,7 @@ function speicherkarte(r) {
   const kopf = el('div', 'skkopf');
   const summe = bloecke.filter(b => !sys(b) && !b.grafik).reduce((t, b) => t + b.laenge, 0);
   if (mk) kopf.innerHTML = '<b>' + T('Steckmodul', 'Cartridge') + ' ' + mk.art + ' ' + mk.kb + ' KB</b>' + (mk.einfach ? '' : ' · ' + mk.baenke.length + ' ' + T('Bänke zu', 'banks of') + ' ' + mk.gross / 1024 + ' KB');
-  else kopf.innerHTML = '<b>' + zahl(summe) + ' Bytes</b> in ' + bloecke.filter(b => !sys(b) && !b.grafik).length + ' Blöcken' + (banken.length ? ' · Zusatzbänke: ' + banken.join(', ') : '') + (roteDa ? ' · <span style="color:#e5534b">⚠ Überschneidungen!</span>' : '');
+  else kopf.innerHTML = '<b>' + zahl(summe) + ' Bytes</b> in ' + (n => n + (n === 1 ? ' Block' : ' Blöcken'))(bloecke.filter(b => !sys(b) && !b.grafik).length) + (banken.length ? ' · Zusatzbänke: ' + banken.join(', ') : '') + (roteDa ? ' · <span style="color:#e5534b">⚠ Überschneidungen!</span>' : '');
   s.appendChild(kopf);
   // Grafik: eine Spur Hauptspeicher (64 KB), je benutzte Zusatzbank eine Spur (16 KB, $4000–$7FFF)
   const spuren = [{ name: 'Bank 0 (64 KB)', von: 0, bis: 0xFFFF, bank: 0 }, ...banken.map(n => ({ name: 'Bank ' + n + ' ($4000–$7FFF)', von: 0x4000, bis: 0x7FFF, bank: n }))];
@@ -42350,7 +42390,7 @@ function speicherkarte(r) {
     const sk = schluessel(b), mal = sk ? einmal.get(sk) : 1; if (sk) { if (gezeigt.has(sk)) continue; gezeigt.add(sk); }
     if (mal > 1) b.hinweise.push(mal + '×');
     const tr = el('tr'); if (b.rot) tr.className = 'segrot';
-    tr.innerHTML = '<td>' + (b.grafik ? '<i style="display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;background:' + FARBE[b.grafik] + '"></i>' : '') + hex4(b.von) + '</td><td>' + hex4(b.bis) + '</td><td>' + b.laenge + '</td><td>' + (b.modulBank !== undefined ? (mk.einfach ? '–' : b.modulBank + (b.fest ? ' · ' + T('fest', 'fixed') : '')) : sys(b) ? '' : b.bank || (b.os ? 'unter OS' : '0')) + '</td><td>' + esc(b.label) + '</td><td style="color:var(--text3)">' + esc(b.ort) + '</td><td>' + esc(b.hinweise.map(h => ErisSprache.t(h)).join(' · ')) + '</td>';
+    tr.innerHTML = '<td style="white-space:nowrap">' + (b.grafik ? '<i style="display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;background:' + FARBE[b.grafik] + '"></i>' : '') + hex4(b.von) + '</td><td>' + hex4(b.bis) + '</td><td>' + b.laenge + '</td><td>' + (b.modulBank !== undefined ? (mk.einfach ? '–' : b.modulBank + (b.fest ? ' · ' + T('fest', 'fixed') : '')) : sys(b) ? '' : b.bank || (b.os ? 'unter OS' : '0')) + '</td><td>' + esc(b.label) + '</td><td style="color:var(--text3)">' + esc(b.ort) + '</td><td>' + esc(b.hinweise.map(h => ErisSprache.t(h)).join(' · ')) + '</td>';
     const zq = b.quelle || r.quelle && r.quelle[b.von]; if (zq) { tr.style.cursor = 'pointer'; tr.onclick = () => gehZuQuelle(zq); }
     tab.appendChild(tr);
   }
@@ -51061,11 +51101,12 @@ ed.on('change', (cm, ch) => {
 });
 function zeichnePruefen() {
   const kopf = el('div', 'hbkopf');
-  const jetzt = el('button', 'knopf klein', TH('⟳ Bauen und prüfen', '⟳ Build and check')); jetzt.onclick = () => S.bauen();
-  kopf.append(el('b', null, P.ergebnis ? funde.length ? funde.length + ' Hinweis' + (funde.length === 1 ? '' : 'e') : 'Alles in Ordnung' : 'Noch nicht gebaut'), el('span', 'hluecke'), jetzt);
+  const jetzt = el('button', 'knopf klein', TL('⟳ Bauen und prüfen', '⟳ Build and check')); jetzt.onclick = () => S.bauen();
+  kopf.append(el('b', null, P.ergebnis ? funde.length ? funde.length + ' Hinweis' + (funde.length === 1 ? '' : 'e') : P.ergebnis.ok ? 'Alles in Ordnung' : 'Bau mit Fehlern' : 'Noch nicht gebaut'), el('span', 'hluecke'), jetzt);
   inhalt.appendChild(kopf);
   if (!P.ergebnis) { inhalt.appendChild(el('div', 'hleer', 'Nach jedem Bau sucht der Helfer nach typischen Fallen: DLI ohne pha/rti, VBI mit rts, Displayliste über einer 1-KB-Grenze, Bildschirm über 4 KB, adc ohne clc, Schreiben ins Hardware- statt ins Schattenregister, fehlendes run …')); return; }
   if (!P.ergebnis.ok) inhalt.appendChild(el('div', 'hnotiz', 'Der letzte Bau hatte Fehler – die stehen unten unter „Probleme“. Geprüft wird trotzdem, so weit es geht.'));
+  if (!funde.length && !P.ergebnis.ok) return;
   if (!funde.length) { inhalt.appendChild(el('div', 'hleer', '👍 Keine typischen Fallen gefunden.')); return; }
   const SYM = { fehler: '✖', warn: '⚠', hinweis: 'ℹ' };
   for (const f of funde) {
